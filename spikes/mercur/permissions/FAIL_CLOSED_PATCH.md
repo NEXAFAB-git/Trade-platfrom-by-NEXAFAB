@@ -56,4 +56,4 @@ See [ROUTE_SECURITY_REVIEW.md](./ROUTE_SECURITY_REVIEW.md) for the sellerless-ro
 
 ## Delivery choice
 
-Prefer an upstream Mercur fix if maintainers accept it. Otherwise maintain a small, version-pinned fork or a reproducible package patch in the IMPEX build. Do not rely on a manual edit inside `node_modules`, and do not ship until the patch is automatically applied and tested in CI.
+Prefer an upstream Mercur fix if maintainers accept it. Otherwise maintain a small, version-pinned Mercur source fork and change this middleware plus its existing Jest tests directly. The companion `MERCUR_FORK_PATCH_STRATEGY.md` records the delivery plan. Mercur's internal patch registry is intended for external Medusa packages; this middleware is Mercur's own source. Do not rely on a manual edit inside `node_modules`, and do not ship until the forked package is built and the core plus template integration tests pass.
