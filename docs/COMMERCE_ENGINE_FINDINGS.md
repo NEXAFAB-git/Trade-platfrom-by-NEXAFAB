@@ -1,142 +1,116 @@
-# Commerce Engine Findings — Medusa vs Saleor
+# Commerce Engine Findings — Mercur, Medusa, and Saleor
 
 Audit date: 2026-12-27
 Status: Source-level comparison. No third-party code has been copied or deployed.
 
 ## Executive decision
 
-**Advance Medusa to the first hands-on proof of concept. Keep Saleor as the comparison candidate, not the preferred foundation at this stage.**
+**Mercur is now the first candidate for a disposable IMPEX marketplace proof of concept.** It is built on Medusa and already provides multi-vendor seller accounts, seller teams, shared master catalog, seller-specific offers, per-seller order splitting, commissions, and payout foundations.
 
-This is a provisional engineering decision, not production approval.
+Medusa's official B2B Starter remains a useful reference for buyer-company accounts and RFQ/quote workflows, but its current version is Medusa 2.25.5 while Mercur 2.5.1 pins Medusa to >=2.22.3 <2.24.0. Do not combine the packages without a deliberate port and compatibility tests.
 
-The decisive factor is that Medusa has a current, active, official MIT-licensed B2B starter with concrete company, employee, quote, approval, and spending-limit modules. Saleor has a documented marketplace recipe, but vendor-specific authorization and the vendor portal are explicitly left to the application layer. IMPEX would still need custom supplier/vendor workflows on Medusa, but it can start from more of the buyer-side B2B workflow.
+Saleor remains a comparison fallback. Its official marketplace recipe requires the application layer to implement vendor identity, vendor portal, and vendor-level authorization.
 
-## 1. Medusa source findings
+Detailed Mercur fit, source findings, constraints, and security gates: [MERCUR_FIT_ASSESSMENT.md](./MERCUR_FIT_ASSESSMENT.md).
 
-Repositories inspected:
-- Core: https://github.com/medusajs/medusa
-- Official B2B starter: https://github.com/medusajs/b2b-starter
+## 1. Mercur — first POC candidate
 
-The current B2B starter repository is active (not archived), uses Medusa v2.25.5 dependencies in its backend package, and declares MIT licensing.
+Repository: https://github.com/mercurjs/mercur
 
 Source inspected:
-- `apps/backend/package.json`
-- Company and Employee models
-- Quote and Approval models
-- Store company and quote API middleware/routes
-- Quote creation workflow
-- Cart completion validation hook
-- Quote integration tests
+- `packages/core/package.json`
+- Seller and SellerMember models
+- Offer model and offer pricing/inventory documentation
+- Vendor global middleware and seller context
+- Vendor offer and order middleware/routes
+- Seller scope middleware and permission resolver
+- Route-permission static test
+- Payout documentation
+- Current release history
 
-### Existing capabilities in the starter
-- Company records with multiple employees.
-- Employee admin flag and spending limit.
-- Customer-linked employee accounts.
-- Company approval settings and approval workflow.
-- Quote lifecycle with merchant/customer negotiation states.
-- Quote messages and draft-order/order-edit workflow.
-- Integration tests for quote creation, retrieval, and acceptance.
+### Strengths
+- Public, non-archived repository; latest reviewed release commit was 2026-12-22.
+- MIT-licensed open-source core.
+- Seller onboarding and multi-member seller accounts.
+- Shared master product catalog with seller-specific offers and inventory.
+- Vendor dashboard and operator dashboard.
+- Multi-seller checkout split into per-seller orders.
+- Commission calculation and payout data/workflows.
 
-### Important distinction
-These company accounts are buyer-side customer organizations. They do **not** implement a complete multi-supplier marketplace. IMPEX still needs a supplier business/listing model, supplier-side permissions, RFQ distribution, quote comparison, and buyer/seller transaction boundaries.
+### Limitations and gates
+- Buyer business accounts and buyer-side RFQs/quotes still need IMPEX modules.
+- Seller accounts have one settlement currency.
+- Mercur's permission middleware grants all permissions if no permission resolver is configured; IMPEX must install a real fail-closed resolver and test roles.
+- Core package 2.5.1 pins Medusa to >=2.22.3 <2.24.0.
+- Advanced capabilities such as vendor KYC and some automated settlement/split payout features are listed under Enterprise; review exact boundaries before use.
+- Trade Intelligence, landed cost, and external shipment intelligence remain custom IMPEX domains.
 
-### Security review — do not adopt unmodified
-The source review identified authorization gaps that must be resolved before any production reuse:
+## 2. Medusa and its official B2B Starter — reference candidate
 
-1. In `apps/backend/src/api/store/companies/middlewares.ts`, the store company routes require customer authentication, but the company-specific GET/POST/DELETE routes do not consistently add a company-admin or membership guard.
-2. In `apps/backend/src/api/store/companies/[id]/route.ts`, GET retrieves a company by the supplied ID without visibly checking that the authenticated customer is a member of that company. POST updates by supplied ID; DELETE deletes by supplied ID.
-3. In `apps/backend/src/api/store/companies/[id]/employees/[employeeId]/route.ts`, the GET and DELETE handlers do not visibly enforce that the caller belongs to the company in the URL. The middleware adds a company-admin guard for POST, but not for those GET/DELETE methods.
-4. The quote list and quote retrieval routes do explicitly filter by the authenticated customer ID, which is a stronger ownership pattern. That does not establish safety for every related route or workflow.
-5. The repository has integration tests for the quote workflow, but this source pass did not establish negative cross-company authorization coverage for the company/employee routes.
+Repositories:
+- Core: https://github.com/medusajs/medusa
+- Current B2B starter: https://github.com/medusajs/b2b-starter
 
-These are source-review findings, not a live penetration test. Verify the exact deployed commit and reproduce with adversarial integration tests before drawing a final vulnerability conclusion.
+The current B2B starter is active and MIT-licensed. It includes company, employee, spending-limit, approval, and quote modules/workflows. The reviewed backend package uses Medusa 2.25.5.
 
-**IMPEX requirement:** every company, employee, supplier listing, RFQ, quote, order, document, and background workflow must be scoped to the authenticated business membership and role. Never trust a path ID or client-supplied business ID as authorization.
+### Important security review
+The source review found company/employee route handlers where membership and role checks are not consistently visible. In particular, company-specific GET/update/delete and employee GET/delete paths need adversarial cross-company testing and hardening before reuse. Quote list/detail routes do filter by the authenticated customer ID.
 
-### Medusa licensing boundary
-The core repository describes an open-core model. The core MIT license does not cover all enterprise packages. The current Enterprise License identifies RBAC and SSO materials as commercial-license code. IMPEX must not copy or depend on enterprise-only source unless a valid commercial license is obtained. Use independently implemented authorization and standard MIT modules where possible.
+### Compatibility warning
+The B2B starter's Medusa 2.25.5 dependencies are outside Mercur 2.5.1's declared Medusa peer range. Use it as a source of design patterns only unless a compatible port is built and tested.
 
-## 2. Saleor source and documentation findings
+The older `medusajs/b2b-starter-medusa` repository is deprecated/archived. Do not start a new implementation from that old repository.
 
-Repositories inspected:
+### Licensing boundary
+Medusa core is MIT, but the current Enterprise License identifies RBAC/SSO materials and other Enterprise packages as commercial-license code. Do not copy or depend on those materials without a valid license.
+
+## 3. Saleor — comparison fallback
+
+Repositories:
 - Core: https://github.com/saleor/saleor
 - Dashboard: https://github.com/saleor/saleor-dashboard
 
-License evidence:
-- Core and dashboard declare BSD-3-Clause.
-- The Paper storefront is separately licensed and must be evaluated independently.
+### Strengths
+- BSD-3-Clause core and dashboard.
+- Mature GraphQL commerce core and dashboard.
+- Official marketplace recipe and app/webhook extension model.
 
-Official Saleor marketplace recipe:
-- https://docs.saleor.io/recipes/marketplace
+### Limitations
+- Official marketplace recipe says vendor identity and vendor-based permissions are not built in.
+- Vendor portal and vendor-level ownership enforcement must be implemented in the application layer.
+- Saleor permissions documentation warns channel permissions are a soft visibility control, not a full object-level security boundary.
+- Buyer company accounts, RFQ/quote negotiation, and supplier-specific marketplace workflows need substantial custom work.
 
-The recipe states that Saleor does not provide a built-in vendor entity or vendor-based permissions. Vendor access rules must be enforced by the application, and a separate vendor portal must be built. The recipe explicitly warns that OIDC alone does not authorize a vendor to modify only its own resources.
+## 4. Comparative conclusion
 
-Saleor permissions documentation also warns that channel permissions are a soft visibility control, not a complete object-level security boundary.
+| IMPEX requirement | Mercur | Medusa B2B Starter | Saleor |
+|---|---|---|---|
+| Supplier accounts and teams | Existing | Custom | Custom |
+| Shared catalog with competing seller offers | Existing | Custom | Marketplace recipe/custom |
+| Vendor dashboard | Existing | Not marketplace vendor portal | Custom |
+| Seller order splitting | Existing | Custom | Custom |
+| Commission/payout foundation | Existing | Custom | Custom |
+| Buyer company memberships | Custom | Existing pattern (security hardening needed) | Custom |
+| RFQ and quote negotiation | Custom | Existing pattern (security hardening needed) | Custom |
+| Trade Intelligence | Custom | Custom | Custom |
+| Landed Cost | Custom | Custom | Custom |
+| Shipment intelligence | Custom | Custom | Custom |
+| Seller isolation | Built-in seller context and filters; verify roles | Must harden company/employee routes | Application-enforced |
+| License | MIT core; Enterprise boundary applies | MIT starter/core; Medusa Enterprise boundary applies | BSD core/dashboard; ecosystem licenses vary |
 
-### IMPEX impact
-Saleor is technically capable and its marketplace recipe is relevant, but IMPEX would need to build:
-- Vendor/supplier identity and membership model.
-- Vendor portal and role/permission enforcement.
-- Supplier ownership checks on every product/listing mutation.
-- RFQ and quote negotiation model.
-- Buyer organization and multi-user purchasing model.
-- Marketplace operator workflows.
+## 5. Recommended next engineering action
 
-This is a substantial custom layer for IMPEX's central marketplace use case.
+Run a disposable Mercur-based spike first:
+1. Install a compatible version of Mercur and Medusa.
+2. Prove seller membership isolation and implement a fail-closed permission resolver.
+3. Create two sellers and offers for the same master product.
+4. Add a buyer-company/membership module.
+5. Add a minimal RFQ/quote workflow and verify quote privacy.
+6. Complete checkout and verify the per-seller order group.
+7. Validate seller settlement currency, payout provider requirements, and custom module extension points.
 
-## 3. Comparative conclusion
-
-| IMPEX requirement | Medusa B2B Starter | Saleor |
-|---|---|---|
-| Buyer company accounts | Existing custom module in starter | Custom application model required |
-| Company employees | Existing custom module in starter | Custom application model required |
-| Buyer spending limits | Existing starter workflow | Custom application logic |
-| Approval workflow | Existing starter workflow | Custom application logic |
-| Quote negotiation | Existing quote module/workflow | Custom application logic |
-| Multi-supplier marketplace | Custom supplier module still required | Official marketplace recipe, but app-level vendor security/portal required |
-| Product/order commerce primitives | Native modules | Native core |
-| Tenant isolation | Must harden and independently prove | Must implement at app layer; channel permissions alone are insufficient |
-| License | MIT core/starter; enterprise boundary applies | BSD-3-Clause core/dashboard; other ecosystem parts need separate review |
-
-## 4. Next proof-of-concept scope
-
-Build a disposable Medusa-based spike and do not connect it to production data.
-
-### Slice A — identity and company isolation
-1. Create two buyer companies and two users per company.
-2. Give each company an admin and a regular employee.
-3. Verify users can only retrieve their own company and coworkers.
-4. Verify regular employees cannot invite/remove users or change company settings.
-5. Attempt cross-company GET, update, and delete by substituting IDs in paths and request bodies.
-6. Verify unauthorized requests fail without revealing whether another company's record exists.
-
-### Slice B — supplier marketplace boundary
-1. Create two supplier businesses.
-2. Create listings owned by each supplier.
-3. Verify suppliers can only create/update/archive their own listings.
-4. Verify buyers can discover public/approved listings but cannot access private supplier administration data.
-5. Verify operator-only approval and moderation paths.
-
-### Slice C — RFQ and quote
-1. Buyer company creates an RFQ.
-2. RFQ is shared only with selected suppliers.
-3. Each supplier submits its own quote.
-4. Buyer compares offers with currency and unit basis preserved.
-5. Buyer accepts one quote and creates an order snapshot.
-6. Other suppliers cannot read competitor quotes.
-
-### Pass criteria
-- All negative authorization tests pass.
-- No essential workflow requires copying enterprise-only code.
-- Custom modules do not require forking Medusa core.
-- A measured implementation estimate shows that Medusa materially reduces work versus a custom commerce backend.
-
-## 5. Decision gate
-
-Medusa is the first candidate for a throwaway spike because the active official B2B starter covers more of the buyer-side workflow. **Do not copy the starter wholesale.** Extract concepts and implement hardened IMPEX-specific modules after the negative authorization tests.
-
-If the authorization hardening becomes invasive, or if the B2B starter proves unsuitable for the marketplace model, compare a custom Medusa integration against Saleor again before production selection.
+Do not copy the Medusa B2B starter into Mercur without resolving the Medusa version mismatch. Do not copy any upstream source into IMPEX during the evaluation.
 
 ## Audit boundaries
 
-This is source-level inspection and documentation review, not a full dependency vulnerability scan, legal opinion, live security test, or deployment test. No code from Medusa or Saleor has been copied into IMPEX.
+This is source-level inspection and documentation review, not a full dependency vulnerability scan, legal opinion, live penetration test, or production deployment test. No third-party source was copied into IMPEX.
