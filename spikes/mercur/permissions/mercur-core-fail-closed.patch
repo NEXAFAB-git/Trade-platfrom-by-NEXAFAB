@@ -1,15 +1,14 @@
 diff --git a/packages/core/src/api/utils/permissions-middleware.ts b/packages/core/src/api/utils/permissions-middleware.ts
-index 60602ab..IMPEXFAILCLOSED 100644
 --- a/packages/core/src/api/utils/permissions-middleware.ts
 +++ b/packages/core/src/api/utils/permissions-middleware.ts
-@@
+@@ -19,6 +19,5 @@
  import {
    getPermissionCatalog,
 -  grantAll,
    satisfiesRight,
    validatePermissionCatalog,
  } from "../../permissions"
-@@
+@@ -72,9 +71,25 @@
 -    const resolver = getResolver(req)
      const actorId = req.auth_context?.actor_id
  
@@ -41,4 +40,3 @@ index 60602ab..IMPEXFAILCLOSED 100644
      }
  
      const actor: PermissionActor = {
-@@
