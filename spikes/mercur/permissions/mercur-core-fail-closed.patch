@@ -8,7 +8,7 @@ diff --git a/packages/core/src/api/utils/permissions-middleware.ts b/packages/co
    satisfiesRight,
    validatePermissionCatalog,
  } from "../../permissions"
-@@ -72,9 +71,25 @@
+@@ -72,10 +71,26 @@
 -    const resolver = getResolver(req)
      const actorId = req.auth_context?.actor_id
  
