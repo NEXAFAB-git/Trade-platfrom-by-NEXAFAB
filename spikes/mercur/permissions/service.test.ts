@@ -1,4 +1,4 @@
-import { SellerRole } from "@mercurjs/types";
+import { SellerRole, SellerStatus } from "@mercurjs/types";
 import type {
   PermissionDefinition,
   PermissionActor,
@@ -34,8 +34,11 @@ const membership = {
 describe("PermissionsModuleService", () => {
   it("loads the active seller membership using all identity fields", async () => {
     const listSellerMembers = jest.fn().mockResolvedValue([membership]);
+    const listSellers = jest.fn().mockResolvedValue([
+      { id: "sel_1", status: SellerStatus.OPEN },
+    ]);
     const service = new PermissionsModuleService({
-      seller: { listSellerMembers },
+      seller: { listSellerMembers, listSellers },
     } as any);
 
     const permissions = await service.resolvePermissions(actor, catalog);
@@ -57,8 +60,9 @@ describe("PermissionsModuleService", () => {
 
   it("returns no grants when the membership does not exist", async () => {
     const listSellerMembers = jest.fn().mockResolvedValue([]);
+    const listSellers = jest.fn();
     const service = new PermissionsModuleService({
-      seller: { listSellerMembers },
+      seller: { listSellerMembers, listSellers },
     } as any);
 
     await expect(service.resolvePermissions(actor, catalog)).resolves.toEqual({});
@@ -68,8 +72,9 @@ describe("PermissionsModuleService", () => {
     const listSellerMembers = jest.fn().mockResolvedValue([
       { ...membership, member_id: "mem_other" },
     ]);
+    const listSellers = jest.fn();
     const service = new PermissionsModuleService({
-      seller: { listSellerMembers },
+      seller: { listSellerMembers, listSellers },
     } as any);
 
     await expect(service.resolvePermissions(actor, catalog)).resolves.toEqual({});
@@ -77,8 +82,9 @@ describe("PermissionsModuleService", () => {
 
   it("does not call the seller service when actor context is incomplete", async () => {
     const listSellerMembers = jest.fn();
+    const listSellers = jest.fn();
     const service = new PermissionsModuleService({
-      seller: { listSellerMembers },
+      seller: { listSellerMembers, listSellers },
     } as any);
 
     await expect(
@@ -87,8 +93,44 @@ describe("PermissionsModuleService", () => {
     expect(listSellerMembers).not.toHaveBeenCalled();
   });
 
+
+  it("limits pending-approval sellers to onboarding actions", async () => {
+    const seller = {
+      listSellerMembers: jest.fn().mockResolvedValue([
+        { ...membership, role_id: SellerRole.SELLER_ADMINISTRATION },
+      ]),
+      listSellers: jest.fn().mockResolvedValue([
+        { id: "sel_1", status: SellerStatus.PENDING_APPROVAL },
+      ]),
+    };
+    const service = new PermissionsModuleService({ seller } as any);
+
+    const permissions = await service.resolvePermissions(
+      { ...actor, seller_member_id: "selmem_1" },
+      catalog,
+    );
+
+    expect(permissions.store).toBe("edit");
+    expect(permissions.payouts).toBe("view");
+    expect(permissions.payout_accounts).toBe("edit");
+    expect(permissions.offers).toBeUndefined();
+    expect(permissions.orders).toBeUndefined();
+  });
+
+  it("denies operational permissions to suspended sellers", async () => {
+    const seller = {
+      listSellerMembers: jest.fn().mockResolvedValue([membership]),
+      listSellers: jest.fn().mockResolvedValue([
+        { id: "sel_1", status: SellerStatus.SUSPENDED },
+      ]),
+    };
+    const service = new PermissionsModuleService({ seller } as any);
+
+    await expect(service.resolvePermissions(actor, catalog)).resolves.toEqual({});
+  });
+
   it("grants admin-surface rights only to explicitly allowlisted actor IDs", async () => {
-    const seller = { listSellerMembers: jest.fn() };
+    const seller = { listSellerMembers: jest.fn(), listSellers: jest.fn() };
     const service = new PermissionsModuleService(
       { seller } as any,
       { options: { admin_actor_ids: ["user_approved"] } } as any,
@@ -109,5 +151,6 @@ describe("PermissionsModuleService", () => {
     expect(permissions["sellers.approval"]).toBe("edit");
     expect(permissions.offers).toBe("manage");
     expect(seller.listSellerMembers).not.toHaveBeenCalled();
+    expect(seller.listSellers).not.toHaveBeenCalled();
   });
 });
