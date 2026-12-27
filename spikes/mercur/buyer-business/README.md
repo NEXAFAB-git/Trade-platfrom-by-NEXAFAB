@@ -24,14 +24,14 @@ These are initial least-privilege defaults for the POC, not a final product perm
 - Actor ID and selected business ID are mandatory.
 - Exactly one active membership must match both actor ID and business ID.
 - Exactly one business record must match the selected business ID.
-- Only active businesses are authorized.
+- Active businesses receive role-based permissions. Pending businesses grant their owner onboarding-only access (`business:read`, `business:edit`, `members:manage`); pending non-owners and suspended/unknown businesses receive no permissions.
 - Revoked memberships, unknown roles, missing records, ambiguous records, and cross-business substitutions return no permissions.
 - The selected business and role must come from server-authenticated context and database records, never from a client-supplied role.
 
 ## Important limitations before production
 
 1. Add a database uniqueness constraint for active `(business_id, actor_id)` memberships or an equivalent transactional invariant.
-2. Add owner membership creation atomically with business creation.
+2. Implemented: `createBusinessWithOwner` creates the pending business and its owner membership in one Medusa-managed database transaction. CI compilation/unit validation is pending; live PostgreSQL rollback/concurrency tests remain required.
 3. Add invitation acceptance with expiring, single-use tokens and race-safe consumption.
 4. Add HTTP routes that resolve the actor and selected business from trusted server context.
 5. Add buyer-side IDOR tests for every business, RFQ, quote, message, order, and shipment endpoint.
