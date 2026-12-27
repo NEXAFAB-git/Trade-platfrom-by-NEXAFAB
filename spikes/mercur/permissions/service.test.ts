@@ -7,6 +7,7 @@ import type {
 import PermissionsModuleService from "./service";
 
 const catalog: PermissionDefinition[] = [
+  { key: "store", group: "store", surface: ["admin", "vendor"], rights: ["view", "edit"] },
   { key: "orders", group: "orders", surface: ["admin", "vendor"], rights: ["view", "edit", "manage"] },
   { key: "offers", group: "offers", surface: ["admin", "vendor"], rights: ["view", "edit", "manage"] },
   { key: "inventory_items", group: "inventory", surface: ["admin", "vendor"], rights: ["view", "edit", "manage"] },
@@ -52,6 +53,10 @@ describe("PermissionsModuleService", () => {
       {
         select: ["id", "seller_id", "member_id", "role_id", "is_owner"],
       },
+    );
+    expect(listSellers).toHaveBeenCalledWith(
+      { id: "sel_1" },
+      { select: ["id", "status"] },
     );
     expect(permissions.offers).toBe("edit");
     expect(permissions.inventory_items).toBe("edit");
