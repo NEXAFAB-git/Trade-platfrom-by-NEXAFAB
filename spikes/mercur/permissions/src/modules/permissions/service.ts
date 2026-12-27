@@ -1,11 +1,11 @@
-import {
+import { SellerRole } from "@mercurjs/types";
+import type {
   IPermissionResolver,
   PermissionActor,
   PermissionDefinition,
   PermissionMap,
-  SellerRole,
 } from "@mercurjs/types";
-import { InternalModuleDeclaration } from "@medusajs/framework/types";
+import type { InternalModuleDeclaration } from "@medusajs/framework/types";
 
 import {
   resolveAllSurfacePermissions,
