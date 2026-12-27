@@ -49,3 +49,8 @@ Social login and OTP login are outside the initial scope.
 Build in tested milestones, keep domain modules clearly separated, enforce business-level data isolation on the server, preserve source provenance, and use deterministic calculations for cost estimates. Reuse existing projects only after reviewing their source code, license, maintenance status, and security implications.
 
 The production technology stack remains provisional until the commerce proof of concept and security tests are complete.
+
+
+## Database schema
+
+The canonical IMPEX database schema and migration rules live in [`database/schema/README.md`](database/schema/README.md). `main` is the schema source of truth; spike environments must test the same migrations against isolated databases.
