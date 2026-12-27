@@ -87,8 +87,35 @@ export function resolveCatalogPermissions(
     permissions[definition.key] = right;
   }
 
-  // Do not synthesize implied rights. Every grant must be explicitly present
-  // in the role policy and supported by the registered catalog.
+  // Enforce catalog prerequisites as well as explicit role grants. Iterate
+  // because a prerequisite may itself depend on another permission.
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const definition of catalog) {
+      const granted = permissions[definition.key];
+      if (!granted) {
+        continue;
+      }
+
+      const prerequisitesSatisfied = (definition.requires ?? []).every(
+        (requirement) => {
+          const prerequisite = permissions[requirement.key];
+          return (
+            !!prerequisite &&
+            PERMISSION_RIGHT_RANK[prerequisite] >=
+              PERMISSION_RIGHT_RANK[requirement.right]
+          );
+        },
+      );
+
+      if (!prerequisitesSatisfied) {
+        delete permissions[definition.key];
+        changed = true;
+      }
+    }
+  }
+
   return permissions;
 }
 
