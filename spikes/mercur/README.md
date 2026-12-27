@@ -3,7 +3,18 @@
 Branch: `spike/mercur-poc`
 Tracking issue: https://github.com/NEXAFAB-git/Trade-platfrom-by-NEXAFAB/issues/1
 
-This is a disposable engineering spike, not the production IMPEX architecture. Use synthetic data only. Do not merge the spike into `main` until the acceptance gates pass.
+This is an integration-first development branch for the IMPEX commerce foundation—not a separate product or a disposable rewrite. The work must remain straightforward to merge into `main`. Use synthetic data only. Do not merge until the acceptance gates pass.
+
+## Merge-first development rules
+
+- Treat the latest `main` as the integration baseline; keep this branch synchronized and resolve conflicts here, not during the final merge.
+- Keep new work additive under `spikes/mercur/` until a feature has passed its acceptance gates. Do not rewrite or duplicate existing IMPEX application contracts.
+- Integrate through explicit adapters and stable interfaces. Reuse existing IMPEX identity, RabbitMQ messaging, and shipment capabilities rather than creating competing systems.
+- Keep Mercur/Medusa commerce concerns and Redis infrastructure behind a bounded commerce integration. Do not move IMPEX agent messaging onto Redis or replace RabbitMQ.
+- Keep commits small and feature-focused. Avoid formatting or unrelated changes to existing application files.
+- Run the pinned-upstream build and authorization suite on every spike push and PR to `main`; review the PR diff for accidental changes outside the agreed scope.
+- Before merge, move only accepted modules and integration wiring into their final production paths, then run the complete IMPEX CI suite against the combined tree.
+- See [Merge readiness and integration contract](./MERGE_READINESS.md) for the merge sequence and hard gates.
 
 ## Runtime baseline
 
