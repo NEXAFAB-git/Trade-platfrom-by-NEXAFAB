@@ -1,4 +1,11 @@
-import { MedusaService } from "@medusajs/framework/utils";
+import type { Context } from "@medusajs/framework/types";
+import {
+  InjectManager,
+  InjectTransactionManager,
+  MedusaContext,
+  MedusaService,
+} from "@medusajs/framework/utils";
+import type { EntityManager } from "@medusajs/framework/mikro-orm/knex";
 
 import {
   resolveBuyerAccess,
@@ -7,10 +14,67 @@ import {
 import BuyerBusiness from "./models/buyer-business";
 import BuyerMembership from "./models/buyer-membership";
 
+type CreateBusinessWithOwnerInput = {
+  name: string;
+  legal_name?: string | null;
+  country_code: string;
+  owner_actor_id: string;
+};
+
 class BuyerBusinessModuleService extends MedusaService({
   BuyerBusiness,
   BuyerMembership,
 }) {
+  /**
+   * Creates the buyer business and its first owner membership in one
+   * Medusa-managed database transaction. The owner role is assigned here,
+   * never accepted from caller input.
+   */
+  @InjectTransactionManager()
+  protected async createBusinessWithOwner_(
+    input: CreateBusinessWithOwnerInput,
+    @MedusaContext() sharedContext?: Context<EntityManager>,
+  ) {
+    const business = await this.createBuyerBusinesses(
+      {
+        name: input.name,
+        legal_name: input.legal_name ?? null,
+        country_code: input.country_code,
+        status: "active",
+        created_by_actor_id: input.owner_actor_id,
+      },
+      sharedContext,
+    );
+
+    const ownerMembership = await this.createBuyerMemberships(
+      {
+        business_id: business.id,
+        actor_id: input.owner_actor_id,
+        role: "owner",
+        status: "active",
+      },
+      sharedContext,
+    );
+
+    return { business, ownerMembership };
+  }
+
+  @InjectManager()
+  async createBusinessWithOwner(
+    input: CreateBusinessWithOwnerInput,
+    @MedusaContext() sharedContext?: Context<EntityManager>,
+  ) {
+    if (
+      !input.name?.trim() ||
+      !input.country_code?.trim() ||
+      !input.owner_actor_id?.trim()
+    ) {
+      throw new Error("Business name, country code, and owner actor are required");
+    }
+
+    return this.createBusinessWithOwner_(input, sharedContext);
+  }
+
   async resolveActorPermissions(actor: BuyerActorContext) {
     if (!actor.actor_id || !actor.business_id) {
       return {};
