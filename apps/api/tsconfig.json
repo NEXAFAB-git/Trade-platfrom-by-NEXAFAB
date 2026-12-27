@@ -8,8 +8,16 @@
     "esModuleInterop": true,
     "resolveJsonModule": true,
     "outDir": ".medusa/server",
-    "declaration": false
+    "declaration": false,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
   },
-  "include": ["src/**/*.ts", "medusa-config.ts"],
-  "exclude": ["node_modules", ".medusa"]
+  "include": [
+    "src/**/*.ts",
+    "medusa-config.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    ".medusa"
+  ]
 }
