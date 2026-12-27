@@ -1,0 +1,80 @@
+name: IMPEX API CI
+
+on:
+  push:
+    branches:
+      - feature/impex-api-bootstrap
+    paths:
+      - "apps/api/**"
+      - ".github/workflows/impex-api-ci.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "apps/api/**"
+      - ".github/workflows/impex-api-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: impex-api-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api-build-and-postgres-migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: impex
+          POSTGRES_USER: impex
+          POSTGRES_PASSWORD: impex-ci-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U impex -d impex"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: apps/api
+    env:
+      DATABASE_URL: postgres://impex:impex-ci-password@localhost:5432/impex
+      REDIS_URL: redis://localhost:6379
+      JWT_SECRET: ci-only-jwt-secret-not-for-production
+      COOKIE_SECRET: ci-only-cookie-secret-not-for-production
+      STORE_CORS: http://localhost:3000
+      ADMIN_CORS: http://localhost:7000
+      VENDOR_CORS: http://localhost:7001
+      AUTH_CORS: http://localhost:3000,http://localhost:7000,http://localhost:7001
+      IMPEX_ADMIN_ACTOR_IDS: ""
+      FILE_BACKEND_URL: http://localhost:9000/static
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+          cache-dependency-path: apps/api/package.json
+      - name: Install API dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build Medusa API
+        run: npm run build
+      - name: Apply PostgreSQL migrations to disposable CI database
+        run: npm run db:migrate
