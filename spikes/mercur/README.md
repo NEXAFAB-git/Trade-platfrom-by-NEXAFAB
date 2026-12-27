@@ -1,0 +1,78 @@
+# Mercur Proof-of-Concept Spike
+
+Branch: `spike/mercur-poc`
+Tracking issue: https://github.com/NEXAFAB-git/Trade-platfrom-by-NEXAFAB/issues/1
+
+This is a disposable engineering spike, not the production IMPEX architecture. Use synthetic data only. Do not merge the spike into `main` until the acceptance gates pass.
+
+## Runtime baseline
+
+- Node.js 24.22.1+ (or 22.23.4+)
+- Bun 1.3+
+- PostgreSQL 14+
+- Redis for shared caching in multi-instance environments
+- Mercur `@mercurjs/core` 2.5.1
+- Medusa v2.23.2 (Mercur 2.5.1 peer range is `>=2.22.3 <2.24.0`)
+
+Do not combine the Medusa 2.25.5 B2B Starter with this spike without a deliberate port and compatibility tests.
+
+## Bootstrap
+
+Use the official Mercur basic template:
+
+```bash
+bun create mercur-app@latest impex-mercur-poc --template basic
+cd impex-mercur-poc
+bun run dev
+```
+
+Follow the official template's database setup prompts/configuration. Keep local secrets in ignored `.env` files only. Never commit development seed passwords, API keys, JWT secrets, cookie secrets, or provider credentials.
+
+Expected local surfaces:
+- Backend API: `http://localhost:9000`
+- Operator dashboard: `http://localhost:9000/dashboard`
+- Vendor panel: `http://localhost:9000/seller`
+
+## Mandatory first task: fail-closed authorization
+
+Mercur's permission middleware intentionally grants all permissions when the `permissions` module is not configured. The upstream integration tests explicitly verify this behavior.
+
+Before exposing any vendor or operator route:
+1. Register an IMPEX-owned `permissions` module implementing `IPermissionResolver`.
+2. Resolve grants from the authenticated actor and server-loaded seller membership.
+3. Deny by default when a resolver, role, or permission mapping is missing.
+4. Never accept role or permission grants from request payloads.
+5. Add functional negative tests for all seller roles and cross-seller ID substitution.
+6. Add buyer-company membership and RFQ/quote privacy tests before implementing buyer workflows.
+
+## POC implementation order
+
+1. Verify upstream Mercur build, migrations, and integration tests.
+2. Implement and test the fail-closed permission resolver.
+3. Create two suppliers with multiple members and distinct roles.
+4. Create one master product with two independent supplier offers.
+5. Add explicit offer unit, price basis, MOQ, packaging, origin/manufacturing evidence, and certifications.
+6. Add buyer businesses and memberships.
+7. Add RFQ, RFQ items, supplier invitations, private quotes, and quote acceptance.
+8. Verify per-seller order splitting and commission/payout behavior.
+9. Record compatibility, currency, security, operational, and license findings.
+
+## Exit criteria
+
+- [ ] Compatible versions pinned and reproducible
+- [ ] Build and relevant integration tests pass
+- [ ] Permission resolver fails closed
+- [ ] Cross-seller authorization tests pass
+- [ ] Buyer-company and RFQ/quote isolation tests pass
+- [ ] Supplier offer comparison preserves currency, unit, price basis, MOQ, and terms
+- [ ] Per-seller order group behavior verified
+- [ ] Payout/settlement limitations documented
+- [ ] No unapproved Enterprise-only dependency
+- [ ] Actual development time saved and maintenance cost recorded
+
+## References
+
+- [Mercur fit assessment](../../docs/MERCUR_FIT_ASSESSMENT.md)
+- [Commerce POC plan](../../docs/COMMERCE_POC_PLAN.md)
+- [Authorization test matrix](../../docs/AUTHORIZATION_TEST_MATRIX.md)
+- [Tracking issue](https://github.com/NEXAFAB-git/Trade-platfrom-by-NEXAFAB/issues/1)
