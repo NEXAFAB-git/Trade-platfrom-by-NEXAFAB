@@ -5,14 +5,23 @@ const BuyerMembership = model
     id: model.id({ prefix: "ibmem" }).primaryKey(),
     business_id: model.text().searchable(),
     actor_id: model.text().searchable(),
-    role: model.text(),
-    status: model.text().default("active"),
+    role: model.enum([
+      "owner",
+      "procurement_manager",
+      "buyer",
+      "finance",
+      "viewer",
+    ]),
+    status: model.enum(["active", "revoked"]).default("active"),
   })
   .indexes([
     {
       on: ["business_id", "actor_id"],
       unique: true,
       where: { status: "active" },
+    },
+    {
+      on: ["actor_id", "business_id"],
     },
   ]);
 
