@@ -1,6 +1,6 @@
 # IMPEX buyer-business module prototype
 
-Status: source prototype. Seller/buyer authorization and invitation-policy tests compile and run in the pinned Mercur CI. Database migrations, transactional invitation consumption, live PostgreSQL, and HTTP routes remain unvalidated.
+Status: source prototype. Seller/buyer authorization tests passed in pinned Mercur CI run #43's predecessor (run #52094687941). The latest buyer-invitation implementation is being validated in a new pinned Mercur CI run. Database migrations, live PostgreSQL, and HTTP routes remain unvalidated.
 
 ## Models
 
@@ -33,7 +33,7 @@ These are initial least-privilege defaults for the POC, not a final product perm
 
 1. Implemented in the Medusa model: a partial unique index enforces active `(business_id, actor_id)` uniqueness. A generated and applied PostgreSQL migration plus concurrent-write tests are still required.
 2. Implemented: `createBusinessWithOwner` creates the pending business and its owner membership in one Medusa-managed database transaction. CI compilation/unit validation is pending; live PostgreSQL rollback/concurrency tests remain required.
-3. Invitation model and pure acceptance policy added. Remaining: issue high-entropy raw tokens once, store only a SHA-256 digest, send only to the invited address, and consume with a conditional database update inside the same transaction as membership creation. The acceptance endpoint must use the authenticated actor ID and verified email from server context—not request-body identity. Race tests and HTTP routes remain required.
+3. Invitation model, email/expiry/role policy, and service methods added. `createInvitation` generates a 256-bit token, stores only its SHA-256 digest, and returns the raw token once to a trusted caller. `acceptInvitation` checks the verified email and uses a conditional database update plus membership creation in one transaction. The HTTP caller must supply actor ID and verified email from authenticated server context—not request-body identity. Concurrent PostgreSQL acceptance tests and HTTP routes remain required.
 4. Add HTTP routes that resolve the actor and selected business from trusted server context.
 5. Add buyer-side IDOR tests for every business, RFQ, quote, message, order, and shipment endpoint.
 6. Add PostgreSQL migration and integration tests, including concurrent membership creation/revocation.
