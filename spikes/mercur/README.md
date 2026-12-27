@@ -76,3 +76,19 @@ Before exposing any vendor or operator route:
 - [Commerce POC plan](../../docs/COMMERCE_POC_PLAN.md)
 - [Authorization test matrix](../../docs/AUTHORIZATION_TEST_MATRIX.md)
 - [Tracking issue](https://github.com/NEXAFAB-git/Trade-platfrom-by-NEXAFAB/issues/1)
+
+
+## Mandatory CI
+
+GitHub Actions workflow: [Mercur POC CI](../../.github/workflows/mercur-poc-ci.yml).
+
+The workflow runs on pushes to this spike branch, pull requests targeting `main` that change the spike, and manual dispatch. It:
+
+1. Checks out the exact reviewed Mercur commit `34abab32c76c96138820f64a83422624c579122a`.
+2. Installs the pinned Bun workspace dependencies.
+3. Applies the IMPEX fail-closed middleware patch and its regression tests.
+4. Copies the IMPEX permission resolver and role-policy tests into the pinned Mercur test checkout.
+5. Builds the Mercur workspace.
+6. Runs Mercur's unit suite, including the IMPEX authorization tests.
+
+A green workflow is required before treating this spike as validated. A workflow being configured or queued is not a passing test. The GitHub repository's branch-protection setting for required status checks must also be enabled by a repository administrator; this workflow file alone does not enforce merge blocking.
