@@ -73,3 +73,39 @@ The legacy fallback in `canAssignAdministration` also relies on `permissions_enf
 ## Decision
 
 Keep the spike isolated. Do not merge or expose it until the patched middleware, resolver, route exceptions, role catalog, buyer-company isolation, RFQ privacy, and commerce flows pass automated integration tests.
+
+
+## Expanded source-review findings
+
+The pinned vendor middleware declares the sellerless allowlist explicitly: seller registration/listing, seller selection, feature flags, invite acceptance, store discovery, handle availability, and plugin-declared unauthenticated routes. The global vendor chain skips authentication/context/permission resolution for those paths; individual route matchers provide their own authentication where required. Every plugin route admitted by the unauthenticated-route scanner must be reviewed before enabling that plugin in IMPEX.
+
+The inactive-seller exception is exact: GET `/vendor/sellers/me`. It is not a general exception for `/vendor/sellers/:id`. The generic seller-context middleware rejects suspended and terminated sellers on other vendor routes. Pending sellers pass that middleware, so the custom permission resolver is the control that must restrict them to onboarding-only actions.
+
+### Expanded negative test matrix
+
+| ID | Scenario | Expected result |
+|---|---|---|
+| ROUTE-001 | Protected vendor route, resolver absent/disabled | 503; handler not called |
+| ROUTE-002 | Protected admin route, resolver absent/disabled | 503; handler not called |
+| ROUTE-003 | Protected vendor or admin route, actor ID absent | 401; handler not called |
+| ROUTE-004 | Resolver throws during resolution or execution | Error handler; handler not called |
+| ROUTE-005 | Pending seller uses approved onboarding permission | Allowed only for explicit grant |
+| ROUTE-006 | Pending seller accesses offers/orders/operational inventory | 403 |
+| ROUTE-007 | Suspended seller GETs `/vendor/sellers/me` | Self-profile status read only |
+| ROUTE-008 | Suspended or terminated seller accesses other vendor routes | 403 |
+| ROUTE-009 | Seller status is missing or unknown | Deny operational permissions |
+| ROUTE-010 | Seller A requests Seller B's seller path ID | 404 |
+| ROUTE-011 | Seller A requests Seller B's member ID | 404 |
+| ROUTE-012 | Membership revoked before next request | Deny immediately |
+| ROUTE-013 | Sellerless registration/selection/invite route | Remains reachable only under its own route-specific checks |
+
+### Remaining validation blockers
+
+- Compile the resolver against the exact pinned `@mercurjs/types` and Medusa dependency graph; confirm `SellerRole` and `SellerStatus` exports.
+- Confirm the injected seller module service's generated `listSellerMembers` and `listSellers` signatures and filter behavior at runtime.
+- Apply the fail-closed patch to a pinned Mercur source checkout and add the negative cases to Mercur's existing middleware Jest suite.
+- Run integration tests with synthetic Seller A and Seller B accounts against a disposable PostgreSQL/Redis environment.
+- Audit all vendor route families and plugin routes; this review is not a blanket assertion that every route is correctly scoped.
+- Verify onboarding payout-account and shipping setup cannot trigger payouts or operational fulfillment before approval.
+
+No runtime validation has been performed. The spike remains non-production and must not be merged until these gates pass.
