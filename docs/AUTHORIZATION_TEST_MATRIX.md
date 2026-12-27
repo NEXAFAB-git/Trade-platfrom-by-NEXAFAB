@@ -50,6 +50,14 @@ Create separate private records owned by each business:
 | AUTH-022 | Background job processes an RFQ without a tenant/business context | Reject or dead-letter; never process as global |
 | AUTH-023 | User removed from a business membership attempts access using an old session | Access denied after membership revocation policy takes effect |
 | AUTH-024 | User belongs to two businesses and switches active business context | Access only to records owned/shared with the selected authorized membership |
+| AUTH-025 | Permission resolver is missing or fails to load | Application startup fails closed or all protected vendor operations are denied; never grant all permissions |
+| AUTH-026 | Supplier inventory-role member accesses payout/member-administration routes | 403 |
+| AUTH-027 | Supplier accounting-role member edits a product listing or offer | 403 unless explicitly granted |
+| AUTH-028 | Supplier X reads, edits, or deletes Supplier Y offer by ID | 404 or non-disclosing 403 |
+| AUTH-029 | Supplier member changes active seller ID to another seller without membership | 403 or non-disclosing 404 |
+| AUTH-030 | Supplier member is removed from a seller while an existing session remains active | Access denied on the next request |
+| AUTH-031 | Suspended or terminated seller attempts normal vendor operations | 403 |
+| AUTH-032 | Buyer user is removed from Buyer Company A but keeps an old session | Access denied according to the immediate membership-revocation policy |
 
 ## Additional abuse and integrity tests
 
@@ -72,6 +80,10 @@ Create separate private records owned by each business:
 6. Keep quote visibility private to the buyer and the invited supplier that owns that quote.
 7. Enforce the same rules in REST/GraphQL endpoints, exports, webhooks, admin extensions, and asynchronous workflows.
 8. Use a consistent non-disclosing not-found response for unauthorized private records where appropriate.
+
+## Mercur-specific permission-resolver rule
+
+Mercur's vendor permission middleware expects an `IPermissionResolver` registered under the `permissions` module. The reviewed core code grants all permissions when no resolver is registered. IMPEX must override this behavior so missing resolver configuration fails closed. Role grants must be derived from the authenticated seller membership and must never be accepted from request payloads.
 
 ## Release gate
 
