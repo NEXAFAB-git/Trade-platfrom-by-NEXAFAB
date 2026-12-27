@@ -54,10 +54,10 @@ Build in a disposable branch/environment with synthetic data only. Do not use pr
 ### Slice C — supplier catalog and offers
 1. Create one master product.
 2. Create one offer from Supplier X and one offer from Supplier Y for that product.
-3. Give each offer its own SKU, unit basis, price, stock, and lead time.
+3. Give each offer its own SKU, explicit unit of measure, price basis (for example per kg or per piece), MOQ, packaging, origin/manufacturing evidence, stock, and lead time.
 4. Test quantity tiers and more than one price currency.
 5. Verify each supplier can manage only its own offer and inventory.
-6. Verify buyers see approved offers and can compare supplier prices without seeing private supplier data.
+6. Verify buyers see approved offers and can compare normalized supplier prices without seeing private supplier data.
 
 ### Slice D — buyer business and RFQ
 1. Implement BuyerBusiness and BuyerMembership as an IMPEX-owned module.
