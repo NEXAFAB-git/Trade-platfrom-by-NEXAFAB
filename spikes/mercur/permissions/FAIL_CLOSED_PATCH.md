@@ -18,7 +18,7 @@ This means a correctly implemented resolver is bypassed if the authenticated act
 
 ## Required replacement
 
-Replace the fallback with explicit denial:
+Replace the fallback with explicit denial. The current draft patch also renames the middleware response parameter from `_res` to `res`, because the denial branches write an HTTP response. It moves resolver lookup inside `try` so dependency-resolution errors reach the error handler.
 
 ```ts
 if (!actorId) {
@@ -49,6 +49,10 @@ Remove the now-unused `grantAll` import. Do not set `permissions_enforced = fals
 - Resolver exception reaches error handling and never reaches the route handler.
 - Valid actor + resolver continues to enforce the returned permission map.
 - Sellerless/onboarding routes intentionally excluded from the permission middleware continue to behave as designed.
+
+The updated patch file is `mercur-core-fail-closed.patch`. A source review caught and corrected an earlier draft defect where the new branches referenced `res` while the upstream function parameter was named `_res`.
+
+See [ROUTE_SECURITY_REVIEW.md](./ROUTE_SECURITY_REVIEW.md) for the sellerless-route exceptions, lifecycle behavior, and integration test requirements.
 
 ## Delivery choice
 
