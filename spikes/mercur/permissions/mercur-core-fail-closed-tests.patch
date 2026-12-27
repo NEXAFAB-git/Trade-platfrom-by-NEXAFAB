@@ -4,7 +4,7 @@ diff --git a/packages/core/src/api/utils/__tests__/permissions-middleware.unit.s
 @@ -58,12 +58,45 @@
  describe("permissions middleware", () => {
 -  it("allows everything when the permissions module is not configured", async () => {
-+  it("denies protected requests when the permissions module is not configured", async () => {
++  it.each(["vendor", "admin"] as const)("denies protected %s requests when the permissions module is not configured", async (surface) => {
      const req = makeReq()
 -    const { allowed } = await run(req, "payouts", "edit")
 +    const response = makeRes()
@@ -22,7 +22,7 @@ diff --git a/packages/core/src/api/utils/__tests__/permissions-middleware.unit.s
 +    expect(req.permissions_enforced).toBeUndefined()
 +  })
 +
-+  it("denies protected requests when the authenticated actor ID is missing", async () => {
++  it.each(["vendor", "admin"] as const)("denies protected %s requests when the authenticated actor ID is missing", async (surface) => {
 +    const resolver = {
 +      resolvePermissions: jest.fn(async (): Promise<PermissionMap> => ({})),
 +    }
