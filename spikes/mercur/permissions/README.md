@@ -12,6 +12,7 @@ Status: source prototype only. It has **not** been compiled or runtime-tested ag
 - `mercur-core-fail-closed-tests.patch`: upstream middleware regression-test patch for missing resolver/actor and resolver errors.
 - `FAIL_CLOSED_PATCH.md`: explanation and required middleware regression tests.
 - `ROUTE_SECURITY_REVIEW.md`: source-level review of vendor/admin middleware, sellerless route exceptions, seller lifecycle handling, and path scoping.
+- `MERCUR_FORK_PATCH_STRATEGY.md`: recommended delivery path for the fail-closed correction in a version-pinned Mercur fork.
 
 ## Registration
 
@@ -47,5 +48,5 @@ The module dependency injects the main `seller` service into the `permissions` m
 2. `IMPEX_ADMIN_ACTOR_IDS` must contain explicit platform-admin user IDs. An authenticated admin session alone does not receive platform-wide grants.
 3. This prototype only covers the Mercur permission catalog. BuyerBusiness/RFQ/quote authorization remains a separate IMPEX authorization layer.
 4. Mercur allows pending-approval sellers through the generic seller-context middleware so onboarding can continue. The resolver narrows their permission grants, while the suspended/terminated self-profile GET remains intentionally readable to show account status. See `ROUTE_SECURITY_REVIEW.md`; every sellerless route and lifecycle exception still needs integration testing.
-5. **This module does not close Mercur's built-in fail-open branch when the resolver is missing or `actor_id` is absent.** In the reviewed upstream middleware, either condition grants the whole catalog and sets `permissions_enforced = false`. The corrected patch is included, but it has not been applied to a bootstrapped Mercur app or tested against the installed package.
+5. **This module does not close Mercur's built-in fail-open branch when the resolver is missing or `actor_id` is absent.** In the reviewed upstream middleware, either condition grants the whole catalog and sets `permissions_enforced = false`. The correction must be made in a pinned Mercur fork (or accepted upstream); the diff files are review artifacts only.
 6. Do not deploy or merge until the API package builds and tests pass against the pinned Mercur/Medusa versions.
