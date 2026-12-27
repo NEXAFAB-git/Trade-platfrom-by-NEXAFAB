@@ -41,13 +41,12 @@ describe("IMPEX Mercur seller role policy", () => {
     expect(permissions.payout_accounts).toBeUndefined();
   });
 
-  it("requires an explicit base order grant for return permissions", () => {
+  it("denies child permissions when catalog prerequisites are missing", () => {
     const permissions = resolveCatalogPermissions("vendor", catalog, {
       "orders.returns": "edit",
     });
 
-    // Catalog dependencies are not silently synthesized by the resolver.
-    expect(permissions["orders.returns"]).toBe("edit");
+    expect(permissions["orders.returns"]).toBeUndefined();
     expect(permissions.orders).toBeUndefined();
   });
 
