@@ -1,6 +1,6 @@
 # IMPEX Domain Model
 
-Status: Stack-neutral domain design draft. Validate during the commerce proof of concept before implementation.
+Status: Canonical logical data model. Physical PostgreSQL migrations are maintained under `database/schema/` on `main`; update this model and its migration history together when domain contracts change.
 
 ## 1. Identity and business accounts
 
