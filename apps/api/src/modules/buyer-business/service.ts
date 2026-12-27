@@ -53,7 +53,7 @@ class BuyerBusinessModuleService extends MedusaService({
    * never accepted from caller input.
    */
   @InjectTransactionManager()
-  protected async createBusinessWithOwner_(
+  protected async provisionBusinessWithOwnerTransaction_(
     input: CreateBusinessWithOwnerInput,
     @MedusaContext() sharedContext?: Context<EntityManager>,
   ) {
@@ -82,7 +82,7 @@ class BuyerBusinessModuleService extends MedusaService({
   }
 
   @InjectManager()
-  async createBusinessWithOwner(
+  async provisionBusinessWithOwner(
     input: CreateBusinessWithOwnerInput,
     @MedusaContext() sharedContext?: Context<EntityManager>,
   ) {
@@ -94,7 +94,7 @@ class BuyerBusinessModuleService extends MedusaService({
       throw new Error("Business name, country code, and owner actor are required");
     }
 
-    return this.createBusinessWithOwner_(input, sharedContext);
+    return this.provisionBusinessWithOwnerTransaction_(input, sharedContext);
   }
 
   /**
@@ -104,7 +104,7 @@ class BuyerBusinessModuleService extends MedusaService({
    * and supply the actor ID from authenticated server context.
    */
   @InjectTransactionManager()
-  protected async createInvitation_(
+  protected async issueInvitationTransaction_(
     input: CreateBuyerInvitationInput & {
       token_hash: string;
       expires_at: Date;
@@ -128,7 +128,7 @@ class BuyerBusinessModuleService extends MedusaService({
   }
 
   @InjectManager()
-  async createInvitation(
+  async issueInvitation(
     input: CreateBuyerInvitationInput,
     @MedusaContext() sharedContext?: Context<EntityManager>,
   ) {
@@ -145,7 +145,7 @@ class BuyerBusinessModuleService extends MedusaService({
     const token = randomBytes(32).toString("base64url");
     const token_hash = createHash("sha256").update(token).digest("hex");
     const expires_at = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    const invitation = await this.createInvitation_(
+    const invitation = await this.issueInvitationTransaction_(
       { ...input, token_hash, expires_at },
       sharedContext,
     );
