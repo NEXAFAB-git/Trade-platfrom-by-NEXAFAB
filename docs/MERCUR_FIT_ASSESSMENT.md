@@ -97,17 +97,25 @@ This directly supports a marketplace where multiple Pakistani or international s
 - Offer detail read/update/delete handlers call seller-offer ownership validation.
 - Vendor order list applies a seller-link filter; order detail validates that the order belongs to the active seller.
 - Seller-specific path parameters are checked against the active seller context.
+- Mercur's lifecycle documentation warns that pending-approval sellers receive the full Vendor API by design so they can complete setup; role permissions alone do not restrict access by seller status. IMPEX must add a lifecycle gate: onboarding-only permissions while pending, normal role permissions only when open, and no operational permissions when suspended or terminated. The spike resolver prototype now models this rule, but it still requires API-level integration tests.
 - The repository includes a static route-permission test that checks authenticated vendor/admin routes declare permission requirements.
 - Upstream integration tests explicitly verify that vendor routes allow all permissions when the permissions module is not configured, and enforce restrictions when a test resolver is registered. This confirms the fallback is intentional and must be overridden for IMPEX.
 
 ### Critical configuration requirement
-Mercur's permission middleware resolves an `IPermissionResolver` from a module named `permissions`. The reviewed `withMercur` basic template does not register a permission resolver. The middleware explicitly grants all permissions and marks them unenforced when the resolver is absent.
+Mercur's permission middleware resolves an `IPermissionResolver` from a module named `permissions`. The reviewed `withMercur` basic template does not register a permission resolver. Its `rbac` feature flag is opt-in and must be explicitly enabled when using role-based permissions.
+
+The middleware has two fail-open branches: it grants all permissions when the resolver is absent, and it also grants all permissions when `auth_context.actor_id` is absent—even if a resolver is registered. This second branch means a custom resolver alone cannot guarantee fail-closed behavior.
+
+A supported membership lookup path has now been identified for the POC: Medusa module configuration can inject the main `seller` service into the custom `permissions` module through its `dependencies` property. The resolver can use Mercur's `listSellerMembers` service method with seller-member ID, seller ID, and actor ID filters. This avoids importing Mercur's private model or accessing its tables directly, but it is a version-sensitive dependency that needs integration tests.
 
 Therefore:
 - Seller membership isolation and role-based authorization are different controls.
-- Do not assume the five seller roles are enforced just because role IDs exist in the data model.
-- IMPEX must register a real server-side permission resolver (or use a separately licensed/approved implementation) before exposing vendor role-sensitive actions.
-- The resolver must derive permissions from the authenticated member and seller membership; never trust a role supplied by the client.
+- Enable `featureFlags.rbac: true` explicitly.
+- Register the custom `permissions` module and inject `seller` as a dependency.
+- Check seller status through the Seller service: pending suppliers receive onboarding-only permissions; suspended, terminated, or unknown statuses receive no operational permissions.
+- Derive permissions from a verified server-side membership; never trust a role supplied by the client.
+- Maintain a small, version-pinned Mercur patch/fork (or obtain an upstream fix) that denies requests when the resolver or actor ID is missing. The exact patch and regression tests are recorded in `spikes/mercur/permissions/FAIL_CLOSED_PATCH.md`.
+- Use an explicit platform-admin actor allowlist; do not give broad admin permissions to every authenticated admin session by default.
 - Add functional negative tests for every role and resource. Static route coverage tests alone are insufficient.
 
 ### Required security tests

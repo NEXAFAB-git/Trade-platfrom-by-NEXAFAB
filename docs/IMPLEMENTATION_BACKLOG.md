@@ -13,8 +13,10 @@ Status: Planning backlog derived from the current product scope, domain model, a
 - [x] Compare current Medusa B2B starter and Saleor marketplace source/documentation.
 - [x] Inspect Mercur multi-vendor marketplace source, runtime, license, and permission model.
 - [x] Record Mercur fit, compatibility, currency, payout, and security constraints.
+- [x] Create isolated `spike/mercur-poc` branch and bootstrap runbook.
 - [x] Record Medusa B2B starter authorization gaps requiring hardening.
 - [x] Define cross-business authorization and supplier-ownership test matrix.
+- [x] Draft isolated Mercur permissions module, explicit seller-role grants, seller lifecycle gate, and fail-closed middleware patch proposal (source prototype only; not runtime-validated).
 - [ ] Scaffold disposable Mercur spike with synthetic data.
 - [ ] Implement fail-closed Mercur permission resolver and buyer-business authorization.
 - [ ] Add and pass negative cross-company and cross-supplier authorization tests.
