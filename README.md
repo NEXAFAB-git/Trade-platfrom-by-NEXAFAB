@@ -39,6 +39,7 @@ Social login and OTP login are outside the initial scope.
 - [Domain model](docs/DOMAIN_MODEL.md)
 - [Reuse and open-source audit](docs/REUSE_AUDIT.md)
 - [Commerce engine findings](docs/COMMERCE_ENGINE_FINDINGS.md)
+- [Authorization test matrix](docs/AUTHORIZATION_TEST_MATRIX.md)
 - [Commerce proof-of-concept plan](docs/COMMERCE_POC_PLAN.md)
 - [Implementation backlog](docs/IMPLEMENTATION_BACKLOG.md)
 
