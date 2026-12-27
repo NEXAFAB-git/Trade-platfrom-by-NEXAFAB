@@ -1,11 +1,12 @@
 # IMPEX buyer-business module prototype
 
-Status: source prototype. The access-policy tests are written, but the module has not yet been validated against a live PostgreSQL database or HTTP routes.
+Status: source prototype. Seller/buyer authorization and invitation-policy tests compile and run in the pinned Mercur CI. Database migrations, transactional invitation consumption, live PostgreSQL, and HTTP routes remain unvalidated.
 
 ## Models
 
 - `BuyerBusiness`: one buyer organization, its display/legal name, country, lifecycle status, and creator actor ID.
-- `BuyerMembership`: a user's membership in one buyer business, with a business-scoped role and active/revoked status.
+- `BuyerMembership`: a user's membership in one buyer business, with a business-scoped role and active/revoked status. A partial unique index enforces at most one active `(business_id, actor_id)` membership.
+- `BuyerInvitation`: an email-bound invitation with a hashed-token slot, restricted non-owner role, expiry, status, and acceptance/revocation audit fields. Raw invitation tokens must never be persisted.
 
 The module deliberately stores the Medusa actor ID as a string. It does not create a second authentication system or replace Medusa's identity provider.
 
@@ -30,9 +31,9 @@ These are initial least-privilege defaults for the POC, not a final product perm
 
 ## Important limitations before production
 
-1. Add a database uniqueness constraint for active `(business_id, actor_id)` memberships or an equivalent transactional invariant.
+1. Implemented in the Medusa model: a partial unique index enforces active `(business_id, actor_id)` uniqueness. A generated and applied PostgreSQL migration plus concurrent-write tests are still required.
 2. Implemented: `createBusinessWithOwner` creates the pending business and its owner membership in one Medusa-managed database transaction. CI compilation/unit validation is pending; live PostgreSQL rollback/concurrency tests remain required.
-3. Add invitation acceptance with expiring, single-use tokens and race-safe consumption.
+3. Invitation model and pure acceptance policy added. Remaining: issue high-entropy raw tokens once, store only a SHA-256 digest, send only to the invited address, and consume with a conditional database update inside the same transaction as membership creation. The acceptance endpoint must use the authenticated actor ID and verified email from server context—not request-body identity. Race tests and HTTP routes remain required.
 4. Add HTTP routes that resolve the actor and selected business from trusted server context.
 5. Add buyer-side IDOR tests for every business, RFQ, quote, message, order, and shipment endpoint.
 6. Add PostgreSQL migration and integration tests, including concurrent membership creation/revocation.
