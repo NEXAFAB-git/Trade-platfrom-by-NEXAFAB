@@ -1,94 +1,126 @@
-# Commerce Engine Proof of Concept
+# Commerce Foundation Proof of Concept
 
-Status: Medusa-first disposable spike; Saleor retained as a comparison fallback. No production engine has been selected or installed.
+Status: Mercur-first disposable spike. No production engine has been selected or installed.
 
 ## Objective
 
-Measure whether an existing commerce foundation reduces IMPEX implementation effort without forcing trade intelligence, landed cost, shipment management, or supplier marketplace rules into unsuitable abstractions.
+Prove whether Mercur materially reduces IMPEX's multi-supplier marketplace work while leaving buyer organizations, RFQs/quotes, Trade Intelligence, Landed Cost, and shipment intelligence in clean IMPEX-owned modules.
+
+Detailed evidence: [COMMERCE_ENGINE_FINDINGS.md](./COMMERCE_ENGINE_FINDINGS.md) and [MERCUR_FIT_ASSESSMENT.md](./MERCUR_FIT_ASSESSMENT.md).
 
 ## Candidate priority
 
-### 1. Medusa v2 + official B2B Starter (first spike)
-- Current Medusa core and official B2B starter use MIT licensing for the reviewed core/starter source.
-- Core includes product, customer, pricing, cart, order, payment, inventory, fulfillment, sales-channel, and workflow building blocks.
-- Official B2B starter provides company, employee, spending-limit, approval, and quote workflows.
-- Enterprise-only RBAC/SSO packages have a separate commercial-license boundary. Do not copy or depend on those materials without a valid license.
-- The B2B starter is a buyer-side B2B commerce starter, not a complete multi-supplier marketplace.
+### 1. Mercur + compatible Medusa v2 (first spike)
+- MIT-licensed Mercur core with vendor onboarding, seller teams, shared master catalog, seller-specific offers, commissions, order groups, and payout foundations.
+- Reviewed Mercur core v2.5.1 pins Medusa to >=2.22.3 <2.24.0 (workspace resolves 2.23.2).
+- Runtime guidance: Node.js 24.22.1+ or 22.23.4+, Bun 1.3+, PostgreSQL 14+, Redis for shared multi-instance caching.
+- Seller account has one settlement currency; test whether this fits IMPEX suppliers.
+- The basic Mercur template does not register a permission resolver. Without a resolver, its permission middleware grants all permissions. IMPEX must register a real fail-closed resolver before testing or exposing role-sensitive vendor routes.
+- Some advanced capabilities are Enterprise-licensed; keep the POC on open-source packages only unless explicitly approved.
 
-**Security gate:** Source inspection found company/employee route handlers where membership and role checks are not consistently visible. Do not copy or deploy the starter unmodified. First implement adversarial cross-company tests and harden every company/employee route.
+### 2. Medusa official B2B Starter (reference only)
+- Current official starter has buyer companies, employees, spending limits, approvals, and quote workflows.
+- Reviewed starter uses Medusa 2.25.5, which is outside Mercur 2.5.1's peer dependency range.
+- Source review identified company/employee routes requiring security hardening.
+- Use as a design reference or port selected modules only after resolving version compatibility and passing adversarial tests.
+- Do not use the deprecated archived `medusajs/b2b-starter-medusa` repository.
 
-### 2. Saleor (fallback comparison)
-- BSD-3-Clause core and dashboard.
-- Paper storefront has a separate license and must be reviewed independently.
-- Official marketplace recipe requires vendor identity, vendor portal, and vendor-level authorization to be implemented at the application layer.
-- Channel permissions are not a full object-level tenant isolation boundary.
+### 3. Saleor (fallback)
+- BSD-3-Clause commerce core and dashboard.
+- Its official marketplace recipe leaves vendor identity, vendor portal, and vendor authorization to the application layer.
+- Reconsider only if Mercur's currency, security, or maintenance constraints fail the POC.
 
-### Deferred
-Vendure is excluded from the first hands-on comparison because its GPLv3 framework model and paid B2B capabilities need a separate licensing/product decision.
+## POC scope
 
-Detailed evidence and source-level caveats: [COMMERCE_ENGINE_FINDINGS.md](./COMMERCE_ENGINE_FINDINGS.md).
+Build in a disposable branch/environment with synthetic data only. Do not use production/customer data.
 
-## Medusa spike scope
+### Slice A — Mercur runtime and compatibility
+1. Scaffold using the official Mercur CLI/template.
+2. Pin the compatible Mercur/Medusa versions.
+3. Run migrations and seed the development environment.
+4. Verify backend, operator dashboard, and vendor dashboard start.
+5. Record Node, Bun, PostgreSQL, Redis, and memory requirements.
+6. Build and run the upstream integration tests relevant to seller, offer, order, and permissions.
 
-Build in a disposable branch/environment with synthetic data only.
+### Slice B — vendor identity and security
+1. Create Supplier X and Supplier Y.
+2. Create two members per supplier with distinct roles.
+3. Register a server-side permission resolver that fails closed.
+4. Verify every vendor route is scoped to the active seller and the caller's role.
+5. Attempt cross-seller reads/writes/deletes by changing IDs.
+6. Remove a member and verify access is revoked on the next request.
+7. Suspend a seller and verify normal operations are blocked.
 
-### Slice A — buyer identity and company isolation
-1. Create two buyer companies and two users per company.
-2. Assign a company admin and a regular employee in each company.
-3. Verify users can retrieve only their own company and coworkers.
-4. Verify regular employees cannot invite/remove users or change company settings.
-5. Attempt cross-company GET, update, and delete by substituting company and employee IDs in paths and request bodies.
-6. Verify failures do not disclose whether another company's record exists.
+### Slice C — supplier catalog and offers
+1. Create one master product.
+2. Create one offer from Supplier X and one offer from Supplier Y for that product.
+3. Give each offer its own SKU, unit basis, price, stock, and lead time.
+4. Test quantity tiers and more than one price currency.
+5. Verify each supplier can manage only its own offer and inventory.
+6. Verify buyers see approved offers and can compare supplier prices without seeing private supplier data.
 
-### Slice B — supplier marketplace boundary
-1. Create two supplier businesses.
-2. Create listings owned by each supplier.
-3. Verify suppliers can only create, update, and archive their own listings.
-4. Verify buyers can discover approved public listings but cannot read supplier administration data.
-5. Verify operator-only supplier approval and moderation paths.
+### Slice D — buyer business and RFQ
+1. Implement BuyerBusiness and BuyerMembership as an IMPEX-owned module.
+2. Create Buyer A with two users (admin and buyer).
+3. Create Buyer B with a separate membership.
+4. Implement RFQ, RFQ items, supplier invitations, supplier quotes, quote messages, and validity.
+5. Send one RFQ to both suppliers.
+6. Verify each supplier can see only its invitation and its own quote.
+7. Verify Buyer A can compare quotes but Buyer B cannot read them.
+8. Accept one quote and create an immutable accepted-quote/order snapshot.
 
-### Slice C — RFQ and quote lifecycle
-1. Buyer company creates an RFQ with multiple line items and explicit units.
-2. RFQ is shared only with selected suppliers.
-3. Each supplier submits its own quote.
-4. Buyer compares quotes while preserving original currency, unit basis, validity, and delivery terms.
-5. Buyer accepts one quote and creates an immutable order snapshot.
-6. Other suppliers cannot read competitor quotes or private RFQ communications.
+### Slice E — checkout, orders, and payouts
+1. Complete a cart containing offers from both suppliers.
+2. Verify the resulting order group and one order per supplier.
+3. Verify each supplier sees only its own order.
+4. Verify buyer sees the order group and relevant seller-specific order data.
+5. Verify commission arithmetic with decimal-safe calculations.
+6. Test payout account onboarding, payout workflow triggers, refunds/reversals, and settlement currency.
+7. Record any Enterprise-only dependency or provider-specific limitation.
 
-### Slice D — integration boundaries
-1. Expose commerce data through documented APIs/events.
-2. Confirm a separate IMPEX domain service can integrate without direct database coupling.
-3. Verify custom modules and workflows can be added without forking Medusa core.
-4. Confirm the spike does not require enterprise-only code.
+### Slice F — IMPEX module boundaries
+1. Confirm Trade Intelligence can be a separate module/service with documented APIs/events.
+2. Confirm Landed Cost can run as a deterministic calculation module without opaque checkout hooks.
+3. Confirm external Shipment Intelligence is separate from Medusa fulfillment/order status.
+4. Confirm custom IMPEX code can be maintained without forking Mercur core.
+
+## Security acceptance
+
+Use [AUTHORIZATION_TEST_MATRIX.md](./AUTHORIZATION_TEST_MATRIX.md) and add Mercur-specific cases for:
+- Missing permission resolver fails closed.
+- Seller role separation (admin, inventory, order, accounting, support).
+- Cross-seller ID substitution for products, offers, orders, payouts, and members.
+- Buyer-business isolation for RFQs, quotes, messages, orders, and documents.
+- Revoked membership and suspended seller access.
+- Webhook and background-job tenant context.
 
 ## Evaluation scorecard
 
-Score each criterion from 1 (poor) to 5 (excellent), with evidence and implementation notes:
-- Company accounts and membership fit
-- Supplier ownership and vendor portal fit
-- RFQ and quote extension effort
-- Order lifecycle customization
+Score each criterion from 1 (poor) to 5 (excellent), recording evidence and engineering time:
+- Runtime installation and upgrade complexity
+- Seller accounts and membership
+- Supplier offer/catalog fit
+- Buyer company membership fit
+- RFQ/quote workflow effort
 - Multi-currency and unit normalization
-- Authorization and tenant isolation
-- API/webhook integration quality
-- Database and operational complexity
-- Upgrade path and ecosystem health
-- License and commercial-feature exposure
-- Actual engineering time saved versus custom implementation
-
-Do not score from marketing pages alone. Run the vertical slice and record actual implementation effort.
+- Vendor role enforcement and tenant isolation
+- Multi-seller order splitting
+- Commission and payout provider fit
+- API/webhook/event integration
+- Deployment and resource footprint
+- License and Enterprise-feature exposure
+- Actual development time saved versus custom implementation
 
 ## Decision gates
 
-- **Pass:** all required workflows work, negative authorization tests pass, no essential capability depends on unapproved paid packages, and no core fork is required.
-- **Conditional:** commerce primitives are useful but supplier/RFQ/permissions need custom modules with a manageable maintenance burden.
-- **Reject:** access control cannot be proven, hardening requires extensive invasive changes, or license/operational cost defeats reuse.
+- **Pass:** all required workflows work, negative authorization tests pass, and no essential feature depends on unapproved Enterprise packages.
+- **Conditional:** Mercur handles seller/catalog/order workflows but buyer accounts, RFQs, currency, or payout behavior need custom modules with a manageable maintenance burden.
+- **Reject:** tenant isolation cannot be proven, currency/payout constraints are unacceptable, or customizations require a long-lived core fork.
 
 ## Explicit exclusions
 
-- Do not build Trade Intelligence inside the commerce engine.
+- Do not build Trade Intelligence inside Mercur.
 - Do not put landed-cost calculations into opaque checkout hooks without an independently testable calculation service.
-- Do not use commerce order status as the source of truth for shipment tracking.
+- Do not use commerce order status as the source of truth for external shipment tracking.
 - Do not copy upstream code into IMPEX during evaluation.
-- Do not use production/customer data in the spike.
-- Do not select the production stack until POC results and dependency/license review are documented.
+- Do not select the production stack until the POC results and dependency/license review are documented.
