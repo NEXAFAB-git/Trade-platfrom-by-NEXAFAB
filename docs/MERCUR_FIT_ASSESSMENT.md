@@ -18,6 +18,7 @@ This recommendation is provisional until the security, currency, payout, compati
 - Repository: https://github.com/mercurjs/mercur
 - The repository is public and not archived.
 - Latest reviewed release commit: 2026-12-22, version 2.5.1.
+- GitHub Actions for that commit completed successfully for both **Lint** and **Build & Integration Test**. This is upstream CI evidence, not an IMPEX integration test.
 - `@mercurjs/core` declares MIT licensing.
 - The repository uses an open-core model. The README lists advanced capabilities such as EAN matching/deduplication, Buy Box, master-data governance, multi-channel stock sync, automated split payouts, and vendor KYC under Mercur Enterprise. Do not rely on these without confirming the license and feature boundary.
 - No Mercur source has been copied into IMPEX.
@@ -97,6 +98,7 @@ This directly supports a marketplace where multiple Pakistani or international s
 - Vendor order list applies a seller-link filter; order detail validates that the order belongs to the active seller.
 - Seller-specific path parameters are checked against the active seller context.
 - The repository includes a static route-permission test that checks authenticated vendor/admin routes declare permission requirements.
+- Upstream integration tests explicitly verify that vendor routes allow all permissions when the permissions module is not configured, and enforce restrictions when a test resolver is registered. This confirms the fallback is intentional and must be overridden for IMPEX.
 
 ### Critical configuration requirement
 Mercur's permission middleware resolves an `IPermissionResolver` from a module named `permissions`. The reviewed `withMercur` basic template does not register a permission resolver. The middleware explicitly grants all permissions and marks them unenforced when the resolver is absent.
