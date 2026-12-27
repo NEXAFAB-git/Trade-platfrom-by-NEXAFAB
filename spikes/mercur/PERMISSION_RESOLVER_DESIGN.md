@@ -84,7 +84,7 @@ The spike prototype therefore uses this configuration:
 }
 ```
 
-The resolver receives `seller` in its constructor and calls `listSellerMembers` with all three identity filters: `id`, `seller_id`, and `member_id`. It verifies the returned record again before reading `role_id`. This uses the supported Seller module service and does not import Mercur's private model or query its tables.
+The resolver receives `seller` in its constructor, calls `listSellerMembers` with all three identity filters (`id`, `seller_id`, and `member_id`), and separately reads the seller's `status` through `listSellers`. It verifies the returned record again before reading `role_id`. This uses the supported Seller module service and does not import Mercur's private model or query its tables.
 
 This dependency is a deliberate coupling to Mercur's Seller service API. Medusa warns that injected module dependencies can break if the dependency is not provided or its API changes; pin versions and cover this boundary with integration tests.
 
