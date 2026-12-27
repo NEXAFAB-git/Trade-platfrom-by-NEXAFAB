@@ -65,7 +65,7 @@ describe("IMPEX buyer business access policy", () => {
     expect(resolveBuyerAccess(actor, [membership, membership], [business])).toEqual({});
   });
 
-  it("denies suspended, pending, or missing businesses", () => {
+  it("allows pending business owners onboarding-only access", () => {\n    const permissions = resolveBuyerAccess(actor, [{ ...membership, role: "owner" }], [{ ...business, status: "pending" }]);\n\n    expect(permissions["business:read"]).toBe(true);\n    expect(permissions["business:edit"]).toBe(true);\n    expect(permissions["members:manage"]).toBe(true);\n    expect(permissions["rfq:create"]).toBeUndefined();\n    expect(permissions["orders:view"]).toBeUndefined();\n  });\n\n  it("denies pending business non-owners and suspended or missing businesses", () => {\n    expect(resolveBuyerAccess(actor, [membership], [{ ...business, status: "pending" }])).toEqual({});
     expect(
       resolveBuyerAccess(actor, [membership], [{ ...business, status: "suspended" }]),
     ).toEqual({});
