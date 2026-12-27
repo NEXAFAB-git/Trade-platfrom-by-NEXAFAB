@@ -20,7 +20,7 @@ Configure these variables in the IMPEX API deployment environment (not in Git):
 | `RESEND_API_KEY` | Yes | Secret API key for the NEXAFAB Resend account |
 | `IMPEX_APP_URL` | Yes | Public HTTPS base URL of the IMPEX application |
 
-The sender is deliberately fixed in the adapter to `IMPEX by NEXAFAB <contact@nexafab.pk>`. Before production, verify that `nexafab.pk` is authenticated in the same Resend account and that SPF, DKIM, and DMARC are correctly configured. Do not add API keys to GitHub source, frontend variables, logs, or invitation records.
+The sender is deliberately fixed in the adapter to `IMPEX by NEXAFAB <contact@nexafab.pk>`. The Resend account currently reports `nexafab.pk` as verified with sending enabled. A dedicated domain-scoped `sending_access` key named `IMPEX Invitations - send only` has been created. Its one-time secret must be added to the IMPEX backend deployment as `RESEND_API_KEY`; it has not been written to GitHub. Do not add API keys to source, frontend variables, logs, or invitation records.
 
 The Resend ChatGPT connector authorization is not automatically available to a separately deployed IMPEX backend. The backend needs its own runtime API key configured through the deployment's secret manager.
 
