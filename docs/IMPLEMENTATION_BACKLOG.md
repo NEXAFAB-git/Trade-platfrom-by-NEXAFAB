@@ -12,6 +12,7 @@ Status: Planning backlog derived from the current product scope, domain model, a
 - [x] Define the Medusa/Saleor commerce proof-of-concept plan.
 - [x] Compare current Medusa B2B starter and Saleor marketplace source/documentation.
 - [x] Record Medusa B2B starter authorization gaps requiring hardening.
+- [x] Define cross-business authorization and supplier-ownership test matrix.
 - [ ] Build disposable Medusa spike with synthetic data.
 - [ ] Add and pass negative cross-company and supplier-ownership authorization tests.
 - [ ] Run the commerce proof of concept and record measured results.
