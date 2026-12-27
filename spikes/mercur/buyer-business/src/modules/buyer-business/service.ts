@@ -40,7 +40,7 @@ class BuyerBusinessModuleService extends MedusaService({
         name: input.name,
         legal_name: input.legal_name ?? null,
         country_code: input.country_code,
-        status: "active",
+        status: "pending",
         created_by_actor_id: input.owner_actor_id,
       },
       sharedContext,
