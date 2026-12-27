@@ -6,7 +6,10 @@ Status: source prototype only. It has **not** been compiled or runtime-tested ag
 
 - `src/modules/permissions/index.ts`: registers the service under the exact `permissions` module key expected by Mercur.
 - `src/modules/permissions/service.ts`: resolves the authenticated vendor membership through the injected Mercur seller service and returns role-based permissions.
-- `src/modules/permissions/role-policy.ts`: explicit role-to-catalog grants.
+- `src/modules/permissions/role-policy.ts`: explicit role-to-catalog grants with prerequisite enforcement.
+- `role-policy.test.ts` and `service.test.ts`: unit-test prototypes; not yet run.
+- `mercur-core-fail-closed.patch`: version-pinned patch draft for the upstream grant-all fallback.
+- `FAIL_CLOSED_PATCH.md`: explanation and required middleware regression tests.
 
 ## Registration
 
@@ -41,5 +44,5 @@ The module dependency injects the main `seller` service into the `permissions` m
 1. The role grants are an initial least-privilege proposal. Product owners must approve them before production.
 2. `IMPEX_ADMIN_ACTOR_IDS` must contain explicit platform-admin user IDs. An authenticated admin session alone does not receive platform-wide grants.
 3. This prototype only covers the Mercur permission catalog. BuyerBusiness/RFQ/quote authorization remains a separate IMPEX authorization layer.
-4. **This module does not close Mercur's built-in fail-open branch when the resolver is missing or `actor_id` is absent.** In the reviewed upstream middleware, either condition grants the whole catalog and sets `permissions_enforced = false`. IMPEX must maintain a small Mercur core fork/patch that returns an error for either condition on protected routes, then add integration tests proving the branch is unreachable.
+4. **This module does not close Mercur's built-in fail-open branch when the resolver is missing or `actor_id` is absent.** In the reviewed upstream middleware, either condition grants the whole catalog and sets `permissions_enforced = false`. The draft patch is included, but it has not been applied to a bootstrapped Mercur app or tested against the installed package.
 5. Do not deploy or merge until the API package builds and tests pass against the pinned Mercur/Medusa versions.
