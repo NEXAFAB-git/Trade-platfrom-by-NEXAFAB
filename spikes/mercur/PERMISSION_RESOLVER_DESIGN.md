@@ -73,6 +73,19 @@ Medusa's module-isolation documentation says modules cannot access other modules
 
 Therefore, do not assume a `permissions` module service can simply resolve Mercur's `seller` service or the application Query service. The next implementation gate is to prove a supported way to provide the permission module with a read-only membership lookup. If no supported dependency boundary exists, implement the lookup at an application-level boundary or maintain a small, reviewed Mercur patch; do not bypass module isolation by importing Mercur's private SellerMember model or querying its tables directly.
 
+
+## Permission catalog findings
+
+The reviewed core catalog defines permission keys and their allowed surfaces, but the role names are not wired to built-in permission presets. IMPEX must own and test that mapping. Important catalog keys include:
+
+- Store/team: `store`, `members`, `members.invites`, `roles`, `roles.owner`.
+- Commerce: `products`, `product_changes`, `offers`, `orders`, `orders.returns`, `orders.edits`, `orders.refunds`.
+- Stock/fulfillment: `inventory_items`, `reservations`, `stock_locations`, `shipping_profiles`, `shipping_options`, `fulfillment_sets`.
+- Finance: `payouts`, `payout_accounts`, `commission_lines`.
+- Customer context: `customers`, `customer_groups`.
+
+The `sellers`, `sellers.approval`, and `sellers.premium` keys are admin-only; do not grant them to vendor roles. Some child permissions declare prerequisites (for example, `payout_accounts` requires `payouts:view`, and `orders.returns` requires `orders:view`). The catalog validator checks those dependency definitions, but the resolver still needs explicit role grants. Do not grant `manage` by default or infer it from a role label.
+
 ## Buyer permissions are separate
 
 Mercur's resolver is designed around its admin/vendor permission surfaces. IMPEX buyer-business authorization must be implemented separately:
