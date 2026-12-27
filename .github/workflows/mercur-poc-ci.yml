@@ -88,6 +88,8 @@ jobs:
           cp ../impex/spikes/mercur/buyer-business/src/modules/buyer-business/access-policy.ts packages/core/src/modules/buyer-business/access-policy.ts
           cp ../impex/spikes/mercur/buyer-business/src/modules/buyer-business/models/*.ts packages/core/src/modules/buyer-business/models/
           sed 's|"./src/modules/buyer-business/access-policy"|"../access-policy"|g' ../impex/spikes/mercur/buyer-business/access-policy.test.ts > packages/core/src/modules/buyer-business/__tests__/access-policy.unit.spec.ts
+          sed 's|"./src/modules/buyer-business/invitation-policy"|"../invitation-policy"|g' ../impex/spikes/mercur/buyer-business/invitation-policy.test.ts > packages/core/src/modules/buyer-business/__tests__/invitation-policy.unit.spec.ts
+          cp ../impex/spikes/mercur/buyer-business/src/modules/buyer-business/invitation-policy.ts packages/core/src/modules/buyer-business/invitation-policy.ts
 
       - name: Build Mercur workspace with IMPEX modules
         working-directory: upstream
