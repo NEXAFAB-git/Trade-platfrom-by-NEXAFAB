@@ -78,7 +78,18 @@ jobs:
           sed 's|"./service"|"../service"|g' ../impex/spikes/mercur/permissions/service.test.ts > packages/core/src/modules/permissions/__tests__/service.unit.spec.ts
           sed 's|"./role-policy"|"../role-policy"|g' ../impex/spikes/mercur/permissions/role-policy.test.ts > packages/core/src/modules/permissions/__tests__/role-policy.unit.spec.ts
 
-      - name: Build Mercur workspace with IMPEX module
+      - name: Install IMPEX buyer-business module into pinned test checkout
+        working-directory: upstream
+        run: |
+          mkdir -p packages/core/src/modules/buyer-business/models
+          mkdir -p packages/core/src/modules/buyer-business/__tests__
+          cp ../impex/spikes/mercur/buyer-business/src/modules/buyer-business/index.ts packages/core/src/modules/buyer-business/index.ts
+          cp ../impex/spikes/mercur/buyer-business/src/modules/buyer-business/service.ts packages/core/src/modules/buyer-business/service.ts
+          cp ../impex/spikes/mercur/buyer-business/src/modules/buyer-business/access-policy.ts packages/core/src/modules/buyer-business/access-policy.ts
+          cp ../impex/spikes/mercur/buyer-business/src/modules/buyer-business/models/*.ts packages/core/src/modules/buyer-business/models/
+          sed 's|"./src/modules/buyer-business/access-policy"|"../access-policy"|g' ../impex/spikes/mercur/buyer-business/access-policy.test.ts > packages/core/src/modules/buyer-business/__tests__/access-policy.unit.spec.ts
+
+      - name: Build Mercur workspace with IMPEX modules
         working-directory: upstream
         run: bun run build
 
