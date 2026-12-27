@@ -63,7 +63,6 @@ export const SELLER_ROLE_GRANTS: Record<string, Record<string, PermissionRight>>
   },
   [SellerRole.INVENTORY_MANAGEMENT]: {
     products: "view",
-    product_changes: "edit",
     offers: "edit",
     inventory_items: "edit",
     reservations: "edit",
