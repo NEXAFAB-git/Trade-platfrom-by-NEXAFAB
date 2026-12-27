@@ -1,0 +1,58 @@
+diff --git a/packages/core/src/api/utils/__tests__/permissions-middleware.unit.spec.ts b/packages/core/src/api/utils/__tests__/permissions-middleware.unit.spec.ts
+--- a/packages/core/src/api/utils/__tests__/permissions-middleware.unit.spec.ts
++++ b/packages/core/src/api/utils/__tests__/permissions-middleware.unit.spec.ts
+@@ -58,12 +58,45 @@
+ describe("permissions middleware", () => {
+-  it("allows everything when the permissions module is not configured", async () => {
++  it("denies protected requests when the permissions module is not configured", async () => {
+     const req = makeReq()
+-    const { allowed } = await run(req, "payouts", "edit")
++    const response = makeRes()
++    const next = jest.fn()
+ 
+-    expect(allowed).toHaveBeenCalled()
+-    expect(req.permissions?.orders).toBe("manage")
++    await resolvePermissionsMiddleware("vendor")(req, response.api, next)
++
++    expect(response.res.statusCode).toBe(503)
++    expect(response.res.body).toEqual(
++      expect.objectContaining({ code: "PERMISSIONS_NOT_CONFIGURED" })
++    )
++    expect(next).not.toHaveBeenCalled()
++    expect(req.permissions_enforced).toBeUndefined()
++  })
++
++  it("denies protected requests when the authenticated actor ID is missing", async () => {
++    const resolver = {
++      resolvePermissions: jest.fn(async (): Promise<PermissionMap> => ({})),
++    }
++    const req = makeReq(resolver)
++    ;(req as any).auth_context = { actor_type: "member" }
++    const response = makeRes()
++    const next = jest.fn()
++
++    await resolvePermissionsMiddleware("vendor")(req, response.api, next)
++
++    expect(response.res.statusCode).toBe(401)
++    expect(response.res.body).toEqual(
++      expect.objectContaining({ code: "MISSING_ACTOR_CONTEXT" })
++    )
++    expect(next).not.toHaveBeenCalled()
++    expect(resolver.resolvePermissions).not.toHaveBeenCalled()
++  })
++
++  it("forwards resolver errors to the error handler without continuing", async () => {
++    const error = new Error("resolver unavailable")
++    const resolver = {
++      resolvePermissions: jest.fn().mockRejectedValue(error),
++    }
++    const req = makeReq(resolver)
++    const next = jest.fn()
++
++    await resolvePermissionsMiddleware("vendor")(req, makeRes().api, next)
++
++    expect(next).toHaveBeenCalledWith(error)
++    expect(req.permissions_enforced).toBeUndefined()
+   })
+ 
+   it("passes the seller context to the resolver", async () => {
