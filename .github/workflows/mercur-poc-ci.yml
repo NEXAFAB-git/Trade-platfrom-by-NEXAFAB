@@ -84,4 +84,4 @@ jobs:
 
       - name: Run upstream and IMPEX unit tests
         working-directory: upstream
-        run: bun run test:unit -- --runInBand
+        run: bun --cwd integration-tests run test:unit --runInBand
