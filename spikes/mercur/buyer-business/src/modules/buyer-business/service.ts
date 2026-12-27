@@ -13,6 +13,7 @@ import {
 } from "./access-policy";
 import BuyerBusiness from "./models/buyer-business";
 import BuyerMembership from "./models/buyer-membership";
+import BuyerInvitation from "./models/buyer-invitation";
 
 type CreateBusinessWithOwnerInput = {
   name: string;
@@ -24,6 +25,7 @@ type CreateBusinessWithOwnerInput = {
 class BuyerBusinessModuleService extends MedusaService({
   BuyerBusiness,
   BuyerMembership,
+  BuyerInvitation,
 }) {
   /**
    * Creates the buyer business and its first owner membership in one
