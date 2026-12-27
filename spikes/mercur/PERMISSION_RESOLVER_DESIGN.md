@@ -32,6 +32,9 @@ Reviewed upstream commit: `34abab32c76c96138820f64a83422624c579122a`.
 - Unknown role: return an empty permission map.
 - Missing seller membership: return an empty permission map.
 - Stale or revoked membership: deny on the next request.
+- Seller status `open`: apply the verified seller role's grants.
+- Seller status `pending_approval`: restrict grants to onboarding-only actions, intersected with the member's own role grants.
+- Seller status `suspended`, `terminated`, or unknown: deny operational permissions.
 - Role grants must be derived from the server-side seller membership, never from a request body, header, query string, or client state.
 - Verify that the membership row matches all three identifiers: `seller_member_id`, `seller_id`, and `actor_id` (which must equal the membership's `member_id`).
 
