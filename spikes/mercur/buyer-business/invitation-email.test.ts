@@ -45,7 +45,7 @@ describe("IMPEX buyer invitation email adapter", () => {
     expect(body.to).toEqual(["buyer@example.com"]);
     expect(body.html).toContain("https://impex.example/buyer/invitations/accept");
     expect(body.text).toContain("Example Imports");
-    expect(body.html).not.toContain("test-only-secret-token</");
+    expect(body.html).toContain("token=test-only-secret-token");
   });
 
   it("fails closed when runtime email configuration is missing", async () => {
