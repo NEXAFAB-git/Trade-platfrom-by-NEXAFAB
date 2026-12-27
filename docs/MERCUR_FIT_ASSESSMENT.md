@@ -97,6 +97,7 @@ This directly supports a marketplace where multiple Pakistani or international s
 - Offer detail read/update/delete handlers call seller-offer ownership validation.
 - Vendor order list applies a seller-link filter; order detail validates that the order belongs to the active seller.
 - Seller-specific path parameters are checked against the active seller context.
+- Mercur's lifecycle documentation warns that pending-approval sellers receive the full Vendor API by design so they can complete setup; role permissions alone do not restrict access by seller status. IMPEX must add a lifecycle gate: onboarding-only permissions while pending, normal role permissions only when open, and no operational permissions when suspended or terminated. The spike resolver prototype now models this rule, but it still requires API-level integration tests.
 - The repository includes a static route-permission test that checks authenticated vendor/admin routes declare permission requirements.
 - Upstream integration tests explicitly verify that vendor routes allow all permissions when the permissions module is not configured, and enforce restrictions when a test resolver is registered. This confirms the fallback is intentional and must be overridden for IMPEX.
 
@@ -111,6 +112,7 @@ Therefore:
 - Seller membership isolation and role-based authorization are different controls.
 - Enable `featureFlags.rbac: true` explicitly.
 - Register the custom `permissions` module and inject `seller` as a dependency.
+- Check seller status through the Seller service: pending suppliers receive onboarding-only permissions; suspended, terminated, or unknown statuses receive no operational permissions.
 - Derive permissions from a verified server-side membership; never trust a role supplied by the client.
 - Maintain a small, version-pinned Mercur patch/fork (or obtain an upstream fix) that denies requests when the resolver or actor ID is missing. The exact patch and regression tests are recorded in `spikes/mercur/permissions/FAIL_CLOSED_PATCH.md`.
 - Use an explicit platform-admin actor allowlist; do not give broad admin permissions to every authenticated admin session by default.
