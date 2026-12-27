@@ -1,10 +1,9 @@
-import {
-  PERMISSION_RIGHT_RANK,
+import { PERMISSION_RIGHT_RANK, SellerRole } from "@mercurjs/types";
+import type {
   PermissionDefinition,
   PermissionMap,
   PermissionRight,
   PermissionSurface,
-  SellerRole,
 } from "@mercurjs/types";
 
 export const SELLER_ROLE_GRANTS: Record<string, Record<string, PermissionRight>> = {
