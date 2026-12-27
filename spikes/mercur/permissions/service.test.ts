@@ -134,6 +134,52 @@ describe("PermissionsModuleService", () => {
     await expect(service.resolvePermissions(actor, catalog)).resolves.toEqual({});
   });
 
+  it("returns no grants when the returned membership belongs to another seller", async () => {
+    const seller = {
+      listSellerMembers: jest.fn().mockResolvedValue([
+        { ...membership, seller_id: "sel_other" },
+      ]),
+      listSellers: jest.fn(),
+    };
+    const service = new PermissionsModuleService({ seller } as any);
+
+    await expect(service.resolvePermissions(actor, catalog)).resolves.toEqual({});
+    expect(seller.listSellers).not.toHaveBeenCalled();
+  });
+
+  it.each([SellerStatus.TERMINATED, "UNKNOWN_STATUS"])(
+    "denies operational permissions for seller status %s",
+    async (status) => {
+      const seller = {
+        listSellerMembers: jest.fn().mockResolvedValue([membership]),
+        listSellers: jest.fn().mockResolvedValue([
+          { id: "sel_1", status },
+        ]),
+      };
+      const service = new PermissionsModuleService({ seller } as any);
+
+      await expect(service.resolvePermissions(actor, catalog)).resolves.toEqual({});
+    },
+  );
+
+  it("returns no grants when seller lookup is missing or ambiguous", async () => {
+    for (const sellers of [
+      [],
+      [
+        { id: "sel_1", status: SellerStatus.OPEN },
+        { id: "sel_1", status: SellerStatus.OPEN },
+      ],
+    ]) {
+      const seller = {
+        listSellerMembers: jest.fn().mockResolvedValue([membership]),
+        listSellers: jest.fn().mockResolvedValue(sellers),
+      };
+      const service = new PermissionsModuleService({ seller } as any);
+
+      await expect(service.resolvePermissions(actor, catalog)).resolves.toEqual({});
+    }
+  });
+
   it("grants admin-surface rights only to explicitly allowlisted actor IDs", async () => {
     const seller = { listSellerMembers: jest.fn(), listSellers: jest.fn() };
     const service = new PermissionsModuleService(
