@@ -1,7 +1,5 @@
-import {
-  PermissionDefinition,
-  SellerRole,
-} from "@mercurjs/types";
+import { SellerRole } from "@mercurjs/types";
+import type { PermissionDefinition } from "@mercurjs/types";
 
 import {
   resolveAllSurfacePermissions,
