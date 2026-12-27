@@ -50,7 +50,7 @@ Mercur separates:
 - **Offer price:** seller-specific price rows attached to the shared variant price set using the offer ID.
 - **Offer inventory:** inventory items linked to the offer, not globally to the master variant.
 
-This directly supports a marketplace where multiple Pakistani or international suppliers can offer the same product while keeping their own SKU, price, stock, shipping profile, and lead time.
+This directly supports a marketplace where multiple Pakistani or international suppliers can offer the same product while keeping their own SKU, price, stock, shipping profile, and lead time. However, the reviewed Offer model does not provide dedicated fields for all IMPEX commercial details such as price basis (per kg/per piece/per set), unit of measure, MOQ, packaging, manufacturing country, or certification evidence. These should be explicit IMPEX offer fields/relations rather than buried in unvalidated free-form metadata.
 
 ### 3. Marketplace governance
 - Operator-managed seller approval, suspension, and termination.
@@ -78,7 +78,7 @@ This directly supports a marketplace where multiple Pakistani or international s
 | Supplier onboarding and profiles | Strong | Add trade-specific verification fields and evidence |
 | Multi-user supplier businesses | Strong | Map supplier business terminology and required roles |
 | Same product from multiple suppliers | Strong | Add HS classification review, origin/manufacturing evidence, product specifications |
-| Supplier-specific offers/prices/stock | Strong | Validate multiple currencies and quantity/unit conventions |
+| Supplier-specific offers/prices/stock | Strong | Add explicit unit-of-measure, price basis, MOQ, packaging, origin/manufacturing evidence, and certifications; validate currencies and quantity tiers |
 | Buyer business accounts with multiple buyers | Not established as first-class in reviewed core | Implement BuyerBusiness, BuyerMembership, roles, invitations, and access checks |
 | RFQs | No RFQ/quote domain found in reviewed repository tree | Implement RFQ, RFQ items, supplier invitations, supplier quotes, messages, validity, and acceptance |
 | Negotiated quote to order | No buyer RFQ flow found | Implement immutable accepted quote/order snapshot and integration with Medusa order workflows |
