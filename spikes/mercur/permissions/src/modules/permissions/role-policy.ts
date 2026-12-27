@@ -6,6 +6,37 @@ import type {
   PermissionSurface,
 } from "@mercurjs/types";
 
+export const PENDING_SELLER_ONBOARDING_GRANTS: Record<string, PermissionRight> = {
+  store: "edit",
+  members: "manage",
+  "members.invites": "manage",
+  payouts: "view",
+  payout_accounts: "edit",
+  shipping_profiles: "manage",
+  shipping_options: "manage",
+  fulfillment_sets: "manage",
+};
+
+export function restrictToOnboardingGrants(
+  roleGrants: Record<string, PermissionRight>,
+): Record<string, PermissionRight> {
+  const restricted: Record<string, PermissionRight> = {};
+
+  for (const [key, roleRight] of Object.entries(roleGrants)) {
+    const onboardingRight = PENDING_SELLER_ONBOARDING_GRANTS[key];
+    if (!onboardingRight) {
+      continue;
+    }
+
+    restricted[key] =
+      PERMISSION_RIGHT_RANK[roleRight] <= PERMISSION_RIGHT_RANK[onboardingRight]
+        ? roleRight
+        : onboardingRight;
+  }
+
+  return restricted;
+}
+
 export const SELLER_ROLE_GRANTS: Record<string, Record<string, PermissionRight>> = {
   [SellerRole.SELLER_ADMINISTRATION]: {
     store: "edit",
