@@ -1,4 +1,4 @@
-import { SellerRole } from "@mercurjs/types";
+import { SellerRole, SellerStatus } from "@mercurjs/types";
 import type {
   IPermissionResolver,
   PermissionActor,
@@ -11,6 +11,7 @@ import {
   resolveAllSurfacePermissions,
   resolveCatalogPermissions,
   SELLER_ROLE_GRANTS,
+  restrictToOnboardingGrants,
 } from "./role-policy";
 
 type SellerMembership = {
@@ -22,6 +23,10 @@ type SellerMembership = {
 };
 
 type SellerMembershipReader = {
+  listSellers(
+    filters: { id: string },
+    config?: { select?: string[] },
+  ): Promise<Array<{ id: string; status: string }>>;
   listSellerMembers(
     filters: {
       id: string;
@@ -122,7 +127,31 @@ class PermissionsModuleService implements IPermissionResolver {
       return {};
     }
 
-    return resolveCatalogPermissions("vendor", catalog, grants);
+    const sellers = await this.seller_.listSellers(
+      { id: actor.seller_id },
+      { select: ["id", "status"] },
+    );
+
+    if (sellers.length !== 1 || sellers[0].id !== actor.seller_id) {
+      return {};
+    }
+
+    if (sellers[0].status === SellerStatus.OPEN) {
+      return resolveCatalogPermissions("vendor", catalog, grants);
+    }
+
+    if (sellers[0].status === SellerStatus.PENDING_APPROVAL) {
+      return resolveCatalogPermissions(
+        "vendor",
+        catalog,
+        restrictToOnboardingGrants(grants),
+      );
+    }
+
+    // Suspended, terminated, and unknown lifecycle states receive no
+    // operational permissions. The seller profile/status endpoint remains
+    // independently accessible only where Mercur's route explicitly allows it.
+    return {};
   }
 }
 
