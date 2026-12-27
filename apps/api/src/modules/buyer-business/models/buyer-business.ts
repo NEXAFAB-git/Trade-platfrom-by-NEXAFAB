@@ -5,7 +5,7 @@ const BuyerBusiness = model.define("impex_buyer_business", {
   name: model.text().searchable(),
   legal_name: model.text().nullable(),
   country_code: model.text(),
-  status: model.text().default("pending"),
+  status: model.enum(["pending", "active", "suspended"]).default("pending"),
   created_by_actor_id: model.text(),
 });
 
