@@ -1,6 +1,6 @@
 # Mercur Permission Resolver Design
 
-Status: Source-validated design plus an uncompiled resolver prototype. The seller-service dependency path is identified; runtime validation and the upstream fail-closed middleware patch remain blocking gates.
+Status: Source-validated design and implemented seller resolver prototype. Seller resolver source, middleware fail-closed patch, and seller unit tests passed pinned Mercur CI run #3. Live application/database/HTTP runtime validation remains a blocking gate; buyer-business validation is tracked separately.
 
 ## Why this exists
 
@@ -137,4 +137,4 @@ Mercur's resolver is designed around its admin/vendor permission surfaces. IMPEX
 
 ## Implementation caveat
 
-No resolver code has been committed yet. The dependency-injection boundary and the missing-actor bypass must be resolved before implementation. The isolated spike remains unmerged.
+The seller resolver implementation is committed under `permissions/src/modules/permissions/`; its unit tests passed the seller-only pinned CI run. The fail-closed middleware patch is applied and regression-tested in the CI checkout. The buyer-business module has since been added and is undergoing its own CI validation. None of these checks proves live PostgreSQL, HTTP route, or full IMPEX runtime integration. The isolated branch remains unmerged.
