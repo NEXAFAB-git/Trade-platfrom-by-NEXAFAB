@@ -1,6 +1,6 @@
 # IMPEX buyer-business module prototype
 
-Status: source prototype. Seller/buyer authorization tests passed in pinned Mercur CI run #43's predecessor (run #52094687941). The latest buyer-invitation implementation is being validated in a new pinned Mercur CI run. Database migrations, live PostgreSQL, and HTTP routes remain unvalidated.
+Status: isolated source prototype on `spike/mercur-poc`. The latest pinned Mercur CI run #52095971452 passed the workspace build and then-current authorization/invitation policy tests. A Resend email adapter and adapter tests have now been added; a new CI run is required to validate those latest changes. No production route, live PostgreSQL migration, provider credential, or real email delivery has been verified.
 
 ## Models
 
@@ -20,6 +20,17 @@ The module deliberately stores the Medusa actor ID as a string. It does not crea
 
 These are initial least-privilege defaults for the POC, not a final product permission catalogue.
 
+## Invitation email
+
+All invitations are intended to be sent centrally from `IMPEX by NEXAFAB <contact@nexafab.pk>` using the NEXAFAB-owned Resend account. The adapter is in `src/modules/buyer-business/invitation-email.ts` and requires backend-only `RESEND_API_KEY` and public HTTPS `IMPEX_APP_URL` environment variables. The adapter uses an invitation-specific idempotency key and returns the Resend message ID. It does not log or persist the raw token.
+
+The connected Resend app in ChatGPT is not automatically an API credential for the deployed IMPEX backend. The runtime API key must be configured separately in the deployment secret manager. The domain's sender authentication and actual delivery are not yet verified.
+
+See:
+- [Email delivery setup](EMAIL_DELIVERY_SETUP.md)
+- [HTTP integration plan](INVITATION_HTTP_INTEGRATION_PLAN.md)
+- [Invitation API contract](INVITATION_API_CONTRACT.md)
+
 ## Fail-closed rules
 
 - Actor ID and selected business ID are mandatory.
@@ -31,12 +42,13 @@ These are initial least-privilege defaults for the POC, not a final product perm
 
 ## Important limitations before production
 
-1. Implemented in the Medusa model: a partial unique index enforces active `(business_id, actor_id)` uniqueness. A generated and applied PostgreSQL migration plus concurrent-write tests are still required.
-2. Implemented: `createBusinessWithOwner` creates the pending business and its owner membership in one Medusa-managed database transaction. CI compilation/unit validation is pending; live PostgreSQL rollback/concurrency tests remain required.
-3. Invitation model, email/expiry/role policy, and service methods added. `createInvitation` generates a 256-bit token, stores only its SHA-256 digest, and returns the raw token once to a trusted caller. `acceptInvitation` checks the verified email and uses a conditional database update plus membership creation in one transaction. The HTTP caller must supply actor ID and verified email from authenticated server context—not request-body identity. Concurrent PostgreSQL acceptance tests and HTTP routes remain required.
-4. Add HTTP routes that resolve the actor and selected business from trusted server context.
-5. Add buyer-side IDOR tests for every business, RFQ, quote, message, order, and shipment endpoint.
-6. Add PostgreSQL migration and integration tests, including concurrent membership creation/revocation.
-7. Define owner transfer, last-owner protection, member removal, and business suspension workflows.
+1. The Medusa model defines a partial unique index for active `(business_id, actor_id)` membership. A generated and applied PostgreSQL migration plus concurrent-write tests are still required.
+2. `createBusinessWithOwner` creates the pending business and its owner membership in one Medusa-managed database transaction. Live PostgreSQL rollback/concurrency tests remain required.
+3. `createInvitation` generates a 256-bit token, stores only its SHA-256 digest, and returns the raw token once to a trusted caller. `acceptInvitation` checks the verified email and uses a conditional database update plus membership creation in one transaction.
+4. The Resend adapter is source code only. It has not yet been connected to a live Medusa route or real provider credentials.
+5. HTTP routes must resolve actor ID, verified email, and selected business from trusted server context—not request-body fields. They must enforce owner-only invitation creation and business-scoped list/revoke/resend access.
+6. Provider webhooks, verified delivery events, durable retry/outbox handling, and provider delivery audit records remain to be implemented.
+7. PostgreSQL migration and concurrent acceptance tests remain required.
+8. Define owner transfer, last-owner protection, member removal, and business suspension workflows.
 
 No endpoint should expose this module's generated CRUD methods directly without explicit authorization and field allowlists.
