@@ -14,7 +14,8 @@
     "@medusajs/cli": "2.23.2",
     "@medusajs/framework": "2.23.2",
     "@medusajs/medusa": "2.23.2",
-    "@mercurjs/core": "2.5.1"
+    "@mercurjs/core": "2.5.1",
+    "@mercurjs/types": "2.5.1"
   },
   "devDependencies": {
     "@medusajs/test-utils": "2.23.2",
