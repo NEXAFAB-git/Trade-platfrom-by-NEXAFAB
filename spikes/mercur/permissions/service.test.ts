@@ -1,7 +1,7 @@
-import {
+import { SellerRole } from "@mercurjs/types";
+import type {
   PermissionDefinition,
   PermissionActor,
-  SellerRole,
 } from "@mercurjs/types";
 
 import PermissionsModuleService from "./service";
