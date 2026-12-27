@@ -1,13 +1,13 @@
 # Permission resolver prototype
 
-Status: source prototype only. It has **not** been compiled or runtime-tested against a bootstrapped Mercur app.
+Status: seller resolver source and unit tests passed pinned Mercur CI run #3. This validates compilation and unit tests in the pinned upstream checkout, not a bootstrapped application, live database, or HTTP runtime.
 
 ## Files
 
 - `src/modules/permissions/index.ts`: registers the service under the exact `permissions` module key expected by Mercur.
 - `src/modules/permissions/service.ts`: resolves the authenticated vendor membership and seller lifecycle status through the injected Mercur seller service; pending sellers receive onboarding-only grants, open sellers receive role-based grants, and suspended/terminated sellers receive no operational grants.
 - `src/modules/permissions/role-policy.ts`: explicit role-to-catalog grants with prerequisite enforcement.
-- `role-policy.test.ts` and `service.test.ts`: unit-test prototypes; not yet run.
+- `role-policy.test.ts` and `service.test.ts`: seller role-policy and resolver unit tests; passed in pinned Mercur CI run #3.
 - `mercur-core-fail-closed.patch`: corrected version-pinned patch draft for the upstream grant-all fallback.
 - `mercur-core-fail-closed-tests.patch`: upstream middleware regression-test patch for missing resolver/actor and resolver errors.
 - `FAIL_CLOSED_PATCH.md`: explanation and required middleware regression tests.
