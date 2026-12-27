@@ -11,6 +11,7 @@ const catalog: PermissionDefinition[] = [
   { key: "orders", group: "orders", surface: ["admin", "vendor"], rights: ["view", "edit", "manage"] },
   { key: "orders.returns", group: "orders", surface: ["admin", "vendor"], rights: ["view", "edit", "manage"], requires: [{ key: "orders", right: "view" }] },
   { key: "offers", group: "offers", surface: ["vendor", "admin"], rights: ["view", "edit", "manage"] },
+  { key: "product_changes", group: "products", surface: ["vendor", "admin"], rights: ["view", "edit"] },
   { key: "payouts", group: "payouts", surface: ["vendor", "admin"], rights: ["view", "edit"] },
   { key: "payout_accounts", group: "payouts", surface: ["vendor"], rights: ["view", "edit"], requires: [{ key: "payouts", right: "view" }] },
   { key: "sellers.approval", group: "sellers", surface: ["admin"], rights: ["edit"] },
@@ -35,6 +36,7 @@ describe("IMPEX Mercur seller role policy", () => {
     );
 
     expect(permissions.offers).toBe("edit");
+    expect(permissions["product_changes"]).toBeUndefined();
     expect(permissions.payouts).toBeUndefined();
     expect(permissions.payout_accounts).toBeUndefined();
   });
