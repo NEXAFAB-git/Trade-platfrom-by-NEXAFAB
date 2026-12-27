@@ -91,14 +91,31 @@ export function resolveBuyerAccess(
 
   if (
     businesses.length !== 1 ||
-    businesses[0].id !== actor.business_id ||
-    businesses[0].status !== "active"
+    businesses[0].id !== actor.business_id
   ) {
     return {};
   }
 
   const role = memberships[0].role as BuyerRole;
   if (!BUYER_ROLES.includes(role)) {
+    return {};
+  }
+
+  // Newly registered businesses remain pending until reviewed. Their owner
+  // can complete basic onboarding, but cannot transact before activation.
+  if (businesses[0].status === "pending") {
+    if (role !== "owner") {
+      return {};
+    }
+
+    return {
+      "business:read": true,
+      "business:edit": true,
+      "members:manage": true,
+    };
+  }
+
+  if (businesses[0].status !== "active") {
     return {};
   }
 
