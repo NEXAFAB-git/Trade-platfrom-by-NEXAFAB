@@ -10,11 +10,17 @@ Status: Planning backlog derived from the current product scope, domain model, a
 - [x] Record reuse and open-source license findings.
 - [x] Draft the stack-neutral IMPEX domain model.
 - [x] Define the Medusa/Saleor commerce proof-of-concept plan.
+- [x] Compare current Medusa B2B starter and Saleor marketplace source/documentation.
+- [x] Record Medusa B2B starter authorization gaps requiring hardening.
+- [ ] Build disposable Medusa spike with synthetic data.
+- [ ] Add and pass negative cross-company and supplier-ownership authorization tests.
 - [ ] Run the commerce proof of concept and record measured results.
 - [ ] Confirm production architecture and technology stack.
 - [ ] Review data-source licensing and coverage for each intended trade-data market.
 
 ## Phase 1 — Identity and business foundation
+
+Before reusing any commerce starter, prove company membership and role enforcement with adversarial tests. The Medusa B2B starter source review found company/employee routes that need explicit verification and hardening; see `docs/COMMERCE_ENGINE_FINDINGS.md`.
 
 - [ ] Implement email/password registration and sign-in.
 - [ ] Add secure password hashing and rate-limited authentication endpoints.
