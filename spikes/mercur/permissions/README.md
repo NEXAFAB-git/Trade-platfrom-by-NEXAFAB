@@ -37,7 +37,7 @@ module.exports = withMercur({
 });
 ```
 
-The module dependency injects the main `seller` service into the `permissions` module. The service uses the supported `listSellerMembers` service method; it does not import Mercur's private SellerMember model or query its tables.
+The module dependency injects the main `seller` service into the `permissions` module. The service uses the supported `listSellerMembers` and `listSellers` service methods to verify membership and lifecycle status; it does not import Mercur's private SellerMember/Seller models or query their tables.
 
 ## Important limitations / gates
 
