@@ -1,0 +1,141 @@
+# IMPEX Domain Model
+
+Status: Stack-neutral domain design draft. Validate during the commerce proof of concept before implementation.
+
+## 1. Identity and business accounts
+
+### User
+Represents an individual login identity.
+- Stable UUID
+- Normalized, unique email address
+- Password hash (never plaintext)
+- Email verification timestamp and account status
+- Created/updated timestamps
+
+### Business
+Represents a legal or trading entity using IMPEX.
+- Stable UUID
+- Legal/display name
+- Country and business profile details
+- Verification/review status
+- Created/updated timestamps
+
+### BusinessMembership
+Connects users to businesses.
+- User ID and business ID
+- Role and membership status
+- Invitation/acceptance timestamps
+
+A user may belong to more than one business unless a later product rule explicitly restricts this. All private business data must be authorized through an active membership. Frontend filtering is not a security boundary.
+
+## 2. Marketplace
+
+### Product
+A normalized product concept with name, description, category, and optional HS-code references. Do not assume every product has one universally correct HS code; classification may require review.
+
+### SupplierListing
+A business-owned offer to supply a product.
+- Supplier business
+- Product reference
+- Listing status
+- Origin/manufacturing details where declared
+- Minimum order quantity and lead-time fields where known
+
+### OfferPrice
+A price statement attached to a listing.
+- Amount and currency
+- Unit basis (for example, piece, kg, tonne, or set)
+- Quantity breaks if supplied
+- Validity period and source/verification status
+
+Never compare prices without normalizing currency, unit basis, quantity, and relevant commercial terms.
+
+## 3. RFQ and order workflow
+
+### RFQ
+A buyer-business request for quotation with status, requested delivery destination, requested date, and buyer-visible details.
+
+### RFQItem
+Product, quantity, unit, specifications, and optional supporting documents.
+
+### RFQInvitation
+Supplier business invited to respond, with response status and timestamps.
+
+### SupplierQuote / SupplierQuoteItem
+A supplier's priced response with currency, unit basis, validity, delivery terms, and notes. Keep the supplier's original quote data and any normalized comparison values distinct.
+
+### Order / OrderItem
+An accepted commercial transaction between buyer and seller businesses. Preserve the accepted quote snapshot so later listing or quote edits do not rewrite the agreed terms.
+
+## 4. Trade Intelligence
+
+### TradeSearch
+Stores a user's saved search criteria. The initial filter set remains exactly:
+1. HS Code / Product
+2. Import / Export
+3. Origin Country
+4. Destination Country
+5. Container ID
+6. Vessel Name / IMO
+7. Shipment Status
+8. Date Range
+
+### TradeRecord
+A normalized import/export or shipment-data record with source identifiers, source URL/provider, retrieval timestamp, source update timestamp where available, and raw-source reference or controlled snapshot.
+
+Keep source-reported values separate from normalized values. Do not imply that all providers cover every country, commodity, or shipment.
+
+## 5. Landed Cost
+
+### CostScenario
+A user's saved calculation inputs: product/HS classification, origin, destination, quantity, unit, currency, and applicable commercial assumptions.
+
+### CostComponent
+An itemized component such as goods value, freight, insurance, duty, tax, handling, or other declared charges. Applicability depends on route, customs rules, and the available data.
+
+### RateSnapshot
+The exchange rate, tariff/duty source, and effective date used by a calculation.
+
+Every result should retain:
+- Calculation version
+- Input snapshot
+- Currency and unit basis
+- Source and effective dates
+- Assumptions and missing inputs
+- Itemized result components
+
+Estimates must be clearly distinguished from official customs assessments or binding rulings.
+
+## 6. Shipment Management
+
+### Shipment
+A shipment associated with an order where applicable, with parties, route, container/vessel references, current status, and expected/actual milestones where known.
+
+### ShipmentEvent
+Append-only event history with event type, event time, received time, source, source identifier, location if provided, and evidence/provenance.
+
+The main dashboard query must return active shipments and their current statuses only. Completed/delivered shipments belong in a separate Shipment History view. Historical events remain available on the shipment detail page.
+
+## 7. Cross-cutting records
+
+### SourceProvenance
+Tracks provider/source, source record ID, source URL, retrieval time, source update time, and normalization version for imported data.
+
+### AuditEvent
+Tracks security-relevant and business-critical actions with actor, business context, action, target, timestamp, and safe metadata. Do not store passwords, tokens, or unnecessary sensitive payloads.
+
+## 8. Data isolation and visibility
+
+- Public approved supplier listings may be discoverable by other authenticated or public users according to product policy.
+- RFQs, supplier responses, orders, cost scenarios, and business documents are private to authorized business members unless explicitly shared.
+- Enforce access checks on every API operation and background job.
+- Background jobs must carry an explicit business/tenant context.
+- Avoid a generic `tenant_id` added mechanically to every table; define ownership and sharing rules per domain entity, then enforce them consistently.
+
+## 9. Open questions for proof of concept
+
+- Whether commerce engine company accounts and multi-business memberships fit IMPEX without expensive enterprise extensions.
+- Whether RFQ and quote workflows can be modeled cleanly as extensions without forking core code.
+- How multi-currency offers and quantity/unit normalization should be represented.
+- Whether trade-data records should live in a separate schema/service from commerce data.
+- Which shipment status vocabulary and terminal-state rules are required by selected data providers.
