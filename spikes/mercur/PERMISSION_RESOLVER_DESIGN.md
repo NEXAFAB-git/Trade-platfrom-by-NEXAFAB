@@ -1,6 +1,6 @@
 # Mercur Permission Resolver Design
 
-Status: Source-validated design for the isolated spike. Runtime implementation remains blocked pending a verified cross-module membership lookup path.
+Status: Source-validated design plus an uncompiled resolver prototype. The seller-service dependency path is identified; runtime validation and the upstream fail-closed middleware patch remain blocking gates.
 
 ## Why this exists
 
