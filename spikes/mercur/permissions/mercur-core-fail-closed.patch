@@ -1,0 +1,44 @@
+diff --git a/packages/core/src/api/utils/permissions-middleware.ts b/packages/core/src/api/utils/permissions-middleware.ts
+index 60602ab..IMPEXFAILCLOSED 100644
+--- a/packages/core/src/api/utils/permissions-middleware.ts
++++ b/packages/core/src/api/utils/permissions-middleware.ts
+@@
+ import {
+   getPermissionCatalog,
+-  grantAll,
+   satisfiesRight,
+   validatePermissionCatalog,
+ } from "../../permissions"
+@@
+-    const resolver = getResolver(req)
+     const actorId = req.auth_context?.actor_id
+ 
+-    if (!resolver || !actorId) {
+-      req.permissions = grantAll(catalog)
+-      req.permissions_enforced = false
+-      return next()
++    if (!actorId) {
++      return res.status(401).json({
++        type: "unauthorized",
++        code: "MISSING_ACTOR_CONTEXT",
++        message: "Authenticated actor context is required for protected routes.",
++      })
++    }
++
++    let resolver: IPermissionResolver | undefined
++    try {
++      resolver = getResolver(req)
++    } catch (error) {
++      return next(error)
++    }
++
++    if (!resolver) {
++      return res.status(503).json({
++        type: "server_error",
++        code: "PERMISSIONS_NOT_CONFIGURED",
++        message: "Permission enforcement is unavailable; protected request denied.",
++      })
+     }
+ 
+     const actor: PermissionActor = {
+@@
