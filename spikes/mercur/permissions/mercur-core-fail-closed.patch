@@ -1,14 +1,24 @@
 diff --git a/packages/core/src/api/utils/permissions-middleware.ts b/packages/core/src/api/utils/permissions-middleware.ts
 --- a/packages/core/src/api/utils/permissions-middleware.ts
 +++ b/packages/core/src/api/utils/permissions-middleware.ts
-@@ -19,6 +19,5 @@
+@@ -19,7 +19,6 @@
  import {
    getPermissionCatalog,
 -  grantAll,
    satisfiesRight,
    validatePermissionCatalog,
  } from "../../permissions"
-@@ -72,10 +71,26 @@
+@@ -52,7 +51,7 @@
+ export function resolvePermissionsMiddleware(surface: PermissionSurface) {
+   return async (
+     req: AuthenticatedMedusaRequest,
+-    _res: MedusaResponse,
++    res: MedusaResponse,
+     next: MedusaNextFunction
+   ) => {
+@@ -66,13 +65,31 @@
+       catalogValidated = true
+     }
 -    const resolver = getResolver(req)
      const actorId = req.auth_context?.actor_id
  
