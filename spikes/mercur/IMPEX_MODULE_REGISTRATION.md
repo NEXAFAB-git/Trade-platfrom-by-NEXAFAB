@@ -47,4 +47,4 @@ The permissions module must be registered under the exact key `permissions`, bec
 
 ## Validation status
 
-The permission and buyer access-policy source prototypes are separate from a fully bootstrapped Mercur app. The CI workflow compiles the copied modules against the pinned Mercur workspace and runs unit tests when the workflow is triggered. PostgreSQL migrations, route-level integration tests, and end-to-end buyer/supplier workflows remain outstanding.
+The seller permission resolver and tests passed the earlier seller-only CI run against the pinned Mercur workspace. The buyer-business module has been added to the same CI workflow; its latest run is pending at the time of this update. Neither result proves a fully bootstrapped Mercur app. PostgreSQL migrations, route-level integration tests, and end-to-end buyer/supplier workflows remain outstanding.
