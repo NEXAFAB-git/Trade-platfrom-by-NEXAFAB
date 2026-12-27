@@ -1,0 +1,114 @@
+import {
+  PERMISSION_RIGHT_RANK,
+  PermissionDefinition,
+  PermissionMap,
+  PermissionRight,
+  PermissionSurface,
+  SellerRole,
+} from "@mercurjs/types";
+
+export const SELLER_ROLE_GRANTS: Record<string, Record<string, PermissionRight>> = {
+  [SellerRole.SELLER_ADMINISTRATION]: {
+    store: "edit",
+    members: "manage",
+    "members.invites": "manage",
+    roles: "view",
+    products: "manage",
+    product_changes: "edit",
+    offers: "manage",
+    inventory_items: "manage",
+    reservations: "manage",
+    stock_locations: "view",
+    orders: "manage",
+    "orders.returns": "manage",
+    "orders.edits": "edit",
+    "orders.refunds": "edit",
+    customers: "view",
+    payouts: "view",
+    payout_accounts: "edit",
+    commission_lines: "view",
+    shipping_profiles: "manage",
+    shipping_options: "manage",
+    fulfillment_sets: "manage",
+  },
+  [SellerRole.INVENTORY_MANAGEMENT]: {
+    products: "view",
+    product_changes: "edit",
+    offers: "edit",
+    inventory_items: "edit",
+    reservations: "edit",
+    stock_locations: "view",
+  },
+  [SellerRole.ORDER_MANAGEMENT]: {
+    orders: "edit",
+    "orders.returns": "edit",
+    "orders.edits": "edit",
+    "orders.refunds": "view",
+    customers: "view",
+    inventory_items: "view",
+    reservations: "view",
+    shipping_profiles: "view",
+    shipping_options: "view",
+    fulfillment_sets: "edit",
+  },
+  [SellerRole.ACCOUNTING]: {
+    orders: "view",
+    payouts: "view",
+    payout_accounts: "view",
+    commission_lines: "view",
+    payments: "view",
+  },
+  [SellerRole.SUPPORT]: {
+    orders: "view",
+    "orders.returns": "view",
+    customers: "view",
+    products: "view",
+    offers: "view",
+  },
+};
+
+export function resolveCatalogPermissions(
+  surface: PermissionSurface,
+  catalog: PermissionDefinition[],
+  grants: Record<string, PermissionRight>,
+): PermissionMap {
+  const permissions: PermissionMap = {};
+
+  for (const definition of catalog) {
+    if (!definition.surface.includes(surface)) {
+      continue;
+    }
+
+    const right = grants[definition.key];
+    if (!right || !definition.rights.includes(right)) {
+      continue;
+    }
+
+    permissions[definition.key] = right;
+  }
+
+  // Do not synthesize implied rights. Every grant must be explicitly present
+  // in the role policy and supported by the registered catalog.
+  return permissions;
+}
+
+export function resolveAllSurfacePermissions(
+  surface: PermissionSurface,
+  catalog: PermissionDefinition[],
+): PermissionMap {
+  const grants: Record<string, PermissionRight> = {};
+
+  for (const definition of catalog) {
+    if (!definition.surface.includes(surface) || !definition.rights.length) {
+      continue;
+    }
+
+    grants[definition.key] = definition.rights.reduce((highest, right) =>
+      PERMISSION_RIGHT_RANK[right] > PERMISSION_RIGHT_RANK[highest]
+        ? right
+        : highest,
+    );
+  }
+
+  return resolveCatalogPermissions(surface, catalog, grants);
+}
