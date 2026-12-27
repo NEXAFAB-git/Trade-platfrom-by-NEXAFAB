@@ -6,6 +6,7 @@ on:
       - feature/impex-api-bootstrap
     paths:
       - "apps/api/**"
+      - "database/schema/**"
       - ".github/workflows/impex-api-ci.yml"
   pull_request:
     branches:
