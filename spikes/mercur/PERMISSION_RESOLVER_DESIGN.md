@@ -67,11 +67,35 @@ This is an initial least-privilege proposal. Confirm exact operational responsib
 7. Add startup assertions and integration tests proving that missing module configuration and missing actor context cannot reach protected handlers.
 8. Add audit logging for permission denials without logging tokens or sensitive record content.
 
-## Critical Medusa integration question — still open
+## Seller membership lookup — supported injection path identified
 
-Medusa's module-isolation documentation says modules cannot access other modules' services/data models directly and recommends Query for cross-module reads. Query is normally resolved from the main application container; it is not listed among the default resources in a module's isolated container.
+The reviewed Mercur Seller module registers its main service under the key `seller`. Its service is built with the `SellerMember` model and exposes the generated `listSellerMembers` method. Medusa documents a supported `dependencies` property on a module registration; the dependency's main service is injected into the custom module service constructor under the module key.
 
-Therefore, do not assume a `permissions` module service can simply resolve Mercur's `seller` service or the application Query service. The next implementation gate is to prove a supported way to provide the permission module with a read-only membership lookup. If no supported dependency boundary exists, implement the lookup at an application-level boundary or maintain a small, reviewed Mercur patch; do not bypass module isolation by importing Mercur's private SellerMember model or querying its tables directly.
+The spike prototype therefore uses this configuration:
+
+```ts
+{
+  resolve: "./src/modules/permissions",
+  dependencies: ["seller"],
+  options: { admin_actor_ids: [...] },
+}
+```
+
+The resolver receives `seller` in its constructor and calls `listSellerMembers` with all three identity filters: `id`, `seller_id`, and `member_id`. It verifies the returned record again before reading `role_id`. This uses the supported Seller module service and does not import Mercur's private model or query its tables.
+
+This dependency is a deliberate coupling to Mercur's Seller service API. Medusa warns that injected module dependencies can break if the dependency is not provided or its API changes; pin versions and cover this boundary with integration tests.
+
+## RBAC and admin surface
+
+- Mercur's reviewed `withMercur` wrapper does not enable the `rbac` feature flag by default. Its release notes say RBAC is opt-in. The POC configuration must explicitly set `featureFlags: { rbac: true }`.
+- The resolver serves both vendor and admin permission surfaces. The spike prototype uses an explicit `IMPEX_ADMIN_ACTOR_IDS` allowlist for platform-wide admin permissions. No authenticated admin actor receives broad access merely because the session is valid.
+- Seller roles only receive explicit vendor-surface grants. Admin-only catalog keys (such as seller approval and premium management) are never included in vendor grants.
+
+## Remaining upstream blocker: missing resolver / missing actor fail-open
+
+The dependency injection path solves membership lookup, but it does not solve Mercur's middleware fallback. The upstream middleware bypasses the resolver and grants all permissions if either the resolver is missing or `auth_context.actor_id` is absent.
+
+The spike now includes `permissions/FAIL_CLOSED_PATCH.md`, which specifies the minimal upstream change and regression tests. IMPEX must maintain a version-pinned Mercur fork/patch or obtain an upstream fix. A custom resolver alone cannot close this branch.
 
 
 ## Permission catalog findings
