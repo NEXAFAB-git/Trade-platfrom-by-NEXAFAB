@@ -10,6 +10,7 @@ Status: source prototype only. It has **not** been compiled or runtime-tested ag
 - `role-policy.test.ts` and `service.test.ts`: unit-test prototypes; not yet run.
 - `mercur-core-fail-closed.patch`: version-pinned patch draft for the upstream grant-all fallback.
 - `FAIL_CLOSED_PATCH.md`: explanation and required middleware regression tests.
+- `ROUTE_SECURITY_REVIEW.md`: source-level review of vendor/admin middleware, sellerless route exceptions, seller lifecycle handling, and path scoping.
 
 ## Registration
 
@@ -44,6 +45,6 @@ The module dependency injects the main `seller` service into the `permissions` m
 1. The role grants are an initial least-privilege proposal. Product owners must approve them before production.
 2. `IMPEX_ADMIN_ACTOR_IDS` must contain explicit platform-admin user IDs. An authenticated admin session alone does not receive platform-wide grants.
 3. This prototype only covers the Mercur permission catalog. BuyerBusiness/RFQ/quote authorization remains a separate IMPEX authorization layer.
-4. Mercur intentionally gives pending-approval sellers the full Vendor API for setup. This prototype narrows pending sellers to onboarding permissions and denies suspended/terminated sellers, but every route and lifecycle exception still needs integration testing.
-5. **This module does not close Mercur's built-in fail-open branch when the resolver is missing or `actor_id` is absent.** In the reviewed upstream middleware, either condition grants the whole catalog and sets `permissions_enforced = false`. The draft patch is included, but it has not been applied to a bootstrapped Mercur app or tested against the installed package.
+4. Mercur allows pending-approval sellers through the generic seller-context middleware so onboarding can continue. The resolver narrows their permission grants, while the suspended/terminated self-profile GET remains intentionally readable to show account status. See `ROUTE_SECURITY_REVIEW.md`; every sellerless route and lifecycle exception still needs integration testing.
+5. **This module does not close Mercur's built-in fail-open branch when the resolver is missing or `actor_id` is absent.** In the reviewed upstream middleware, either condition grants the whole catalog and sets `permissions_enforced = false`. The corrected patch is included, but it has not been applied to a bootstrapped Mercur app or tested against the installed package.
 6. Do not deploy or merge until the API package builds and tests pass against the pinned Mercur/Medusa versions.
