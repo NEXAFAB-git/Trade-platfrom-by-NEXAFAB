@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import path from "node:path";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
