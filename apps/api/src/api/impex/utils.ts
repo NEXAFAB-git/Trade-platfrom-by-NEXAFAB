@@ -35,7 +35,7 @@ export async function requireActiveVerifiedImpexUser(
 }
 
 export function sendRouteError(res: any, error: unknown) {
-  const status = Number((error as any)?.status) || 400;
+  const status = Number((error as any)?.status) || 500;
   res.status(status).json({
     message: error instanceof Error ? error.message : "Request failed",
   });
