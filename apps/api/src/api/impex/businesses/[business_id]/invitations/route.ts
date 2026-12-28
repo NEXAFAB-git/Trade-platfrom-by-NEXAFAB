@@ -63,6 +63,11 @@ export async function POST(
     }
 
     const business = await businesses.retrieveBuyerBusiness(business_id);
+    if (business.status !== "active") {
+      res.status(409).json({ message: "Business must be active before inviting members" });
+      return;
+    }
+
     const { invitation, token } = await businesses.issueInvitation({
       business_id,
       email,
