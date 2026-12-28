@@ -92,8 +92,8 @@ jobs:
           pg_dump -h 127.0.0.1 -U postgres -d impex_main --schema-only --no-owner --no-privileges --schema=public | sed '/^\\restrict /d; /^\\unrestrict /d' > /tmp/impex-main-schema.sql
           pg_dump -h 127.0.0.1 -U postgres -d impex_spike --schema-only --no-owner --no-privileges --schema=public | sed '/^\\restrict /d; /^\\unrestrict /d' > /tmp/impex-spike-schema.sql
           diff -u /tmp/impex-main-schema.sql /tmp/impex-spike-schema.sql
-          main_ledger=$(psql -h 127.0.0.1 -U postgres -d impex_main -Atc 'SELECT version || \'|\' || checksum FROM impex_schema_migrations ORDER BY version')
-          spike_ledger=$(psql -h 127.0.0.1 -U postgres -d impex_spike -Atc 'SELECT version || \'|\' || checksum FROM impex_schema_migrations ORDER BY version')
+          main_ledger=$(psql -h 127.0.0.1 -U postgres -d impex_main -Atc "SELECT concat_ws(chr(124), version, checksum) FROM impex_schema_migrations ORDER BY version")
+          spike_ledger=$(psql -h 127.0.0.1 -U postgres -d impex_spike -Atc "SELECT concat_ws(chr(124), version, checksum) FROM impex_schema_migrations ORDER BY version")
           test "$main_ledger" = "$spike_ledger"
 
       - name: Verify pinned upstream revision
