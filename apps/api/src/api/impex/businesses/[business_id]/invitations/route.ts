@@ -12,6 +12,13 @@ type CreateInvitationBody = {
   role: InvitableBuyerRole;
 };
 
+const ALLOWED_INVITATION_ROLES: readonly string[] = [
+  "procurement_manager",
+  "buyer",
+  "finance",
+  "viewer",
+];
+
 export async function GET(
   req: AuthenticatedMedusaRequest,
   res: MedusaResponse,
@@ -56,12 +63,17 @@ export async function POST(
 
     const email = req.body?.email?.trim().toLowerCase();
     const role = req.body?.role;
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-        !["procurement_manager", "buyer", "finance", "viewer"].includes(role)) {
+    if (
+      !email ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      typeof role !== "string" ||
+      !ALLOWED_INVITATION_ROLES.includes(role)
+    ) {
       res.status(400).json({ message: "A valid email and supported non-owner role are required" });
       return;
     }
 
+    const invitationRole = role as InvitableBuyerRole;
     const business = await businesses.retrieveBuyerBusiness(business_id);
     if (business.status !== "active") {
       res.status(409).json({ message: "Business must be active before inviting members" });
