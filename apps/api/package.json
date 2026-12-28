@@ -8,7 +8,8 @@
     "start": "medusa start",
     "db:generate": "medusa db:generate impexBuyerBusiness",
     "db:migrate": "medusa db:migrate",
-    "test:unit": "NODE_OPTIONS=--experimental-vm-modules jest --runInBand"
+    "test:unit": "NODE_OPTIONS=--experimental-vm-modules jest --runInBand",
+    "db:generate:user": "medusa db:generate impexUser"
   },
   "dependencies": {
     "@medusajs/cli": "2.23.2",
