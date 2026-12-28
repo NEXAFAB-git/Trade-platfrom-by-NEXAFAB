@@ -1,7 +1,7 @@
-import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import type ImpexUserModuleService from "../../../../modules/impex-user/service"
 
-export async function GET(req: MedusaRequest, res: MedusaResponse) {
+export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
   const actorId = req.auth_context?.actor_id
   if (!actorId) {
     res.status(401).json({ message: "Authentication required" })
