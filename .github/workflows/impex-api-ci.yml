@@ -93,6 +93,30 @@ jobs:
       - name: Apply PostgreSQL migrations to disposable CI database
         run: npm run db:migrate
 
+
+      - name: Verify identity migrations refuse destructive rollback
+        env:
+          TS_NODE_COMPILER_OPTIONS: '{"module":"commonjs"}'
+        run: |
+          node -r ts-node/register <<'NODE'
+          const { spawnSync } = require("node:child_process");
+          const userSql = require("../../database/schema/migrations/0002_impex_user_auth").IMPEX_USER_AUTH_DOWN_SQL;
+          const memberSql = require("../../database/schema/migrations/0003_buyer_member_numbers").IMPEX_BUYER_MEMBER_NUMBER_DOWN_SQL;
+          for (const [name, sql] of [["IMPEX user identity", userSql], ["buyer member numbers", memberSql]]) {
+            const result = spawnSync("psql", [process.env.DATABASE_URL, "-X", "-v", "ON_ERROR_STOP=1", "-c", sql], { encoding: "utf8" });
+            const output = (result.stdout || "") + (result.stderr || "");
+            if (result.status === 0 || !output.includes("irreversible")) {
+              throw new Error(name + " rollback did not fail closed as expected: " + output);
+            }
+          }
+          const verify = spawnSync("psql", [process.env.DATABASE_URL, "-X", "-qAt", "-c",
+            "SELECT (to_regclass('public.impex_user') IS NOT NULL AND to_regclass('public.impex_buyer_member_counter') IS NOT NULL AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='impex_buyer_membership' AND column_name='member_number'))::text;"
+          ], { encoding: "utf8" });
+          if (verify.status !== 0 || verify.stdout.trim() !== "true") {
+            throw new Error("A rejected rollback damaged the identity schema: " + verify.stderr);
+          }
+          NODE
+
       - name: Inspect migrated IMPEX schema
         run: |
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -P pager=off -c "SELECT table_name, column_name, data_type, is_nullable, column_default FROM information_schema.columns WHERE table_schema = 'public' AND table_name IN ('impex_user', 'impex_buyer_business', 'impex_buyer_membership', 'impex_buyer_invitation', 'impex_buyer_member_counter') ORDER BY table_name, ordinal_position;"
