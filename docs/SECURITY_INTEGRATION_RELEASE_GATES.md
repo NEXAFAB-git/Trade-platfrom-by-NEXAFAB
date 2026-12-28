@@ -17,6 +17,8 @@ This checklist is the release gate for integrating the Medusa/Mercur commerce fo
 - [x] Main/spike canonical schema parity, migration idempotency and immutability pass in IMPEX Database Schema CI run #14.
 - [x] API unit suite: 10 suites and 34 tests pass in IMPEX API CI run #104.
 
+- [ ] Newly added Medusa HTTP integration suite and unverified-identity fail-closed regression are pending CI execution on the current PR head; do not mark HTTP end-to-end coverage complete until this run passes.
+
 ## Security and integration gates still open
 
 ### Runtime authorization
