@@ -1,9 +1,9 @@
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import BuyerBusinessModuleService from "../../../../modules/buyer-business/service";
+import BuyerBusinessModuleService from "../../../../../modules/buyer-business/service";
 import {
   requireActiveVerifiedImpexUser,
   sendRouteError,
-} from "../../utils";
+} from "../../../utils";
 
 export async function GET(
   req: AuthenticatedMedusaRequest,
