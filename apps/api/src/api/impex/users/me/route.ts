@@ -16,16 +16,14 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
     return
   }
 
-  // This endpoint is protected by the impex_user actor middleware. Since
-  // Medusa rejects unverified actors at authentication, reaching this route
-  // is proof that the EmailPass identity has completed required verification.
+  if (!user.email_verified_at) {
+    res.status(403).json({ message: "Email verification is required" })
+    return
+  }
+
   const activeUser = user.status === "active"
     ? user
-    : await users.updateUsers({
-        id: user.id,
-        status: "active",
-        email_verified_at: user.email_verified_at ?? new Date(),
-      })
+    : await users.updateUsers({ id: user.id, status: "active" })
 
   res.json({ user: activeUser })
 }
