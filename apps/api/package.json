@@ -15,7 +15,8 @@
     "@medusajs/framework": "2.23.2",
     "@medusajs/medusa": "2.23.2",
     "@mercurjs/core": "2.5.1",
-    "@mercurjs/types": "2.5.1"
+    "@mercurjs/types": "2.5.1",
+    "http-proxy-middleware": "^3.0.5"
   },
   "devDependencies": {
     "@medusajs/test-utils": "2.23.2",
