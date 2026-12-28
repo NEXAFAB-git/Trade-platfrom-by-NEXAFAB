@@ -42,7 +42,7 @@ See:
 
 ## Important limitations before production
 
-1. The Medusa model defines a partial unique index for active `(business_id, actor_id)` membership. A generated and applied PostgreSQL migration plus concurrent-write tests are still required.
+1. The canonical SQL migration on `main` defines the partial unique index for active `(business_id, actor_id)` membership. The spike model mirrors that index; the database-level foreign keys and CHECK constraints are enforced by the canonical migration.
 2. `createBusinessWithOwner` creates the pending business and its owner membership in one Medusa-managed database transaction. Live PostgreSQL rollback/concurrency tests remain required.
 3. `createInvitation` generates a 256-bit token, stores only its SHA-256 digest, and returns the raw token once to a trusted caller. `acceptInvitation` checks the verified email and uses a conditional database update plus membership creation in one transaction.
 4. The Resend adapter is source code only. It has not yet been connected to a live Medusa route or real provider credentials.
@@ -52,3 +52,14 @@ See:
 8. Define owner transfer, last-owner protection, member removal, and business suspension workflows.
 
 No endpoint should expose this module's generated CRUD methods directly without explicit authorization and field allowlists.
+
+
+## Database schema ownership
+
+These Medusa models are mappings to the canonical IMPEX tables; they are not
+an independent schema definition. Apply
+`database/schema/migrations/0001_buyer_business.ts` from `main` to the
+spike's isolated PostgreSQL database using the shared
+`database/schema/apply.mjs` runner. Do not generate a separate spike-only
+schema migration. The spike CI verifies the main and spike databases are
+created from the same migration and have identical PostgreSQL schema dumps.
