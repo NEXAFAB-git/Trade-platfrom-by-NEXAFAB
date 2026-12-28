@@ -108,15 +108,19 @@ A green workflow is required before treating this spike as validated. A workflow
 ## Mandatory shared database schema
 
 The physical schema is owned by `main` at
-`database/schema/migrations/0001_buyer_business.ts`. The spike must not
-author or maintain its own SQL schema. Apply the canonical migration from the
-main checkout to the spike's isolated PostgreSQL database with
-`node database/schema/apply.mjs` and its own `DATABASE_URL`.
+`database/schema/migrations/0001_buyer_business.ts`. The spike carries a
+byte-for-byte mirror of that migration and its runner so an isolated spike
+checkout can migrate its own database. The mirror is not independently
+authored: spike CI diffs both files against `main` and fails on any drift.
+
+Apply the migration to the spike's isolated PostgreSQL database with
+`node database/schema/apply.mjs` and its own `DATABASE_URL`. Apply the same
+runner to the main database with its separate `DATABASE_URL`.
 
 The buyer-business Medusa models mirror the canonical table and index
 definitions. The canonical SQL migration supplies the database-level CHECK
 constraints and foreign keys that are not expressed by the current Medusa
-model DSL. The spike CI checks out `main`, applies that exact migration to
-two disposable PostgreSQL databases, and compares schema-only dumps and
-migration checksums. A schema change is not accepted until that parity job
-passes.
+model DSL. CI applies the exact canonical migration to two disposable
+PostgreSQL databases, compares schema-only dumps and migration checksums, and
+verifies the spike mirror is byte-identical to `main`. A schema change is
+not accepted until those parity checks pass.
