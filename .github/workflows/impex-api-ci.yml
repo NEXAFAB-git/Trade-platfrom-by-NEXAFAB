@@ -116,7 +116,7 @@ jobs:
           INSERT INTO impex_buyer_membership (id, business_id, member_number, actor_id, role, status)
           VALUES ('ci-member-a1', 'ci-member-business-a', 'MEM-000001', 'ci-actor-a1', 'buyer', 'active'),
                  ('ci-member-b1', 'ci-member-business-b', 'MEM-000001', 'ci-actor-b1', 'buyer', 'active');
-          DO $
+          DO $impex$
           BEGIN
             BEGIN
               INSERT INTO impex_buyer_membership (id, business_id, member_number, actor_id, role, status)
@@ -125,7 +125,7 @@ jobs:
             EXCEPTION WHEN unique_violation THEN
               NULL;
             END;
-          END $;
+          END $impex$;
           DELETE FROM impex_buyer_membership WHERE id IN ('ci-member-a1', 'ci-member-b1');
           DELETE FROM impex_buyer_member_counter WHERE business_id IN ('ci-member-business-a', 'ci-member-business-b');
           DELETE FROM impex_buyer_business WHERE id IN ('ci-member-business-a', 'ci-member-business-b');
