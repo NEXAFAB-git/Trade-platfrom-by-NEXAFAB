@@ -94,6 +94,10 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Run auth, business-scoped membership, and buyer invitation tests
         run: npm run test:unit -- --ci
+      - name: Diagnose original Medusa config-loader exception
+        env:
+          TS_NODE_COMPILER_OPTIONS: '{"module":"commonjs","moduleResolution":"node"}'
+        run: node -r ts-node/register integration-tests/diagnose-medusa-config.cjs
       - name: Run HTTP integration tests against disposable Medusa/PostgreSQL/Redis
         run: npm run test:integration:http
       - name: Build Medusa API
