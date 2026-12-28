@@ -95,3 +95,38 @@ jobs:
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -P pager=off -c "SELECT table_name, column_name, data_type, is_nullable, column_default FROM information_schema.columns WHERE table_schema = 'public' AND table_name IN ('impex_user', 'impex_buyer_business', 'impex_buyer_membership', 'impex_buyer_invitation', 'impex_buyer_member_counter') ORDER BY table_name, ordinal_position;"
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -P pager=off -c "SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname = 'public' AND tablename IN ('impex_buyer_business', 'impex_buyer_membership', 'impex_buyer_invitation') ORDER BY tablename, indexname;"
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -P pager=off -c "SELECT conrelid::regclass AS table_name, conname, pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid::regclass::text IN ('impex_buyer_business', 'impex_buyer_membership', 'impex_buyer_invitation') ORDER BY table_name, conname;"
+
+      - name: Verify business-scoped member number uniqueness and concurrent allocation
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -q -c "INSERT INTO impex_buyer_business (id, name, country_code, created_by_actor_id) VALUES ('ci-member-business-a', 'CI Member Business A', 'PK', 'ci-actor'), ('ci-member-business-b', 'CI Member Business B', 'PK', 'ci-actor');"
+          tmpdir="$(mktemp -d)"
+          pids=()
+          for i in $(seq 1 12); do
+            psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -qAt -c "INSERT INTO impex_buyer_member_counter (business_id, last_number) VALUES ('ci-member-business-a', 1) ON CONFLICT (business_id) DO UPDATE SET last_number = impex_buyer_member_counter.last_number + 1 RETURNING last_number;" > "$tmpdir/$i" &
+            pids+=("$!")
+          done
+          for pid in "${pids[@]}"; do wait "$pid"; done
+          unique_count="$(cat "$tmpdir"/* | sort -n | uniq | wc -l | tr -d ' ')"
+          test "$unique_count" = "12"
+          second_business_number="$(psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -qAt -c "INSERT INTO impex_buyer_member_counter (business_id, last_number) VALUES ('ci-member-business-b', 1) ON CONFLICT (business_id) DO UPDATE SET last_number = impex_buyer_member_counter.last_number + 1 RETURNING last_number;")"
+          test "$second_business_number" = "1"
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -q <<'SQL'
+          INSERT INTO impex_buyer_membership (id, business_id, member_number, actor_id, role, status)
+          VALUES ('ci-member-a1', 'ci-member-business-a', 'MEM-000001', 'ci-actor-a1', 'buyer', 'active'),
+                 ('ci-member-b1', 'ci-member-business-b', 'MEM-000001', 'ci-actor-b1', 'buyer', 'active');
+          DO $
+          BEGIN
+            BEGIN
+              INSERT INTO impex_buyer_membership (id, business_id, member_number, actor_id, role, status)
+              VALUES ('ci-member-a2', 'ci-member-business-a', 'MEM-000001', 'ci-actor-a2', 'buyer', 'active');
+              RAISE EXCEPTION 'duplicate member number was accepted within one business';
+            EXCEPTION WHEN unique_violation THEN
+              NULL;
+            END;
+          END $;
+          DELETE FROM impex_buyer_membership WHERE id IN ('ci-member-a1', 'ci-member-b1');
+          DELETE FROM impex_buyer_member_counter WHERE business_id IN ('ci-member-business-a', 'ci-member-business-b');
+          DELETE FROM impex_buyer_business WHERE id IN ('ci-member-business-a', 'ci-member-business-b');
+          SQL
+          rm -rf "$tmpdir"
