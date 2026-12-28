@@ -57,9 +57,10 @@ No endpoint should expose this module's generated CRUD methods directly without 
 ## Database schema ownership
 
 These Medusa models are mappings to the canonical IMPEX tables; they are not
-an independent schema definition. Apply
-`database/schema/migrations/0001_buyer_business.ts` from `main` to the
-spike's isolated PostgreSQL database using the shared
-`database/schema/apply.mjs` runner. Do not generate a separate spike-only
-schema migration. The spike CI verifies the main and spike databases are
-created from the same migration and have identical PostgreSQL schema dumps.
+an independent schema definition. The spike's `database/schema` directory
+contains a byte-for-byte mirror of the files owned by `main`. Apply the
+spike's isolated PostgreSQL database using
+`node database/schema/apply.mjs` and its own `DATABASE_URL`. Do not generate
+a separate spike-only schema migration. CI verifies the mirror against
+`main` and confirms that two databases migrated from it have identical
+PostgreSQL schema dumps.
