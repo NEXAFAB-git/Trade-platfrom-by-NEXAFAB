@@ -65,6 +65,10 @@ jobs:
     env:
       DATABASE_URL: postgres://impex:impex-ci-password@localhost:5432/impex
       REDIS_URL: redis://localhost:6379
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_USERNAME: impex
+      DB_PASSWORD: impex-ci-password
       JWT_SECRET: ci-only-jwt-secret-not-for-production
       COOKIE_SECRET: ci-only-cookie-secret-not-for-production
       STORE_CORS: http://localhost:3000
@@ -90,12 +94,12 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Run auth, business-scoped membership, and buyer invitation tests
         run: npm run test:unit -- --ci
-
+      - name: Run HTTP integration tests against disposable Medusa/PostgreSQL/Redis
+        run: npm run test:integration:http
       - name: Build Medusa API
         run: npm run build
       - name: Apply PostgreSQL migrations to disposable CI database
         run: npm run db:migrate
-
 
       - name: Verify identity migrations refuse destructive rollback
         env:
