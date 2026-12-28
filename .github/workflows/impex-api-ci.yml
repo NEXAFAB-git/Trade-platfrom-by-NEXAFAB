@@ -5,6 +5,7 @@ on:
     branches:
       - feature/impex-api-bootstrap
       - feature/impex-user-auth-foundation
+      - feature/impex-buyer-invitations-e2e
     paths:
       - "apps/api/**"
       - "database/schema/**"
