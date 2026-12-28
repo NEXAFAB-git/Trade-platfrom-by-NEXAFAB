@@ -42,9 +42,21 @@ export async function POST(
         status: membership.status,
       },
     });
-  } catch {
-    // Deliberately do not reveal whether a token exists, expired, was revoked,
-    // or belongs to another email address.
-    res.status(400).json({ message: "Invitation is invalid, expired, already used, or not assigned to this account" });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message === "This user already has an active business membership") {
+      res.status(409).json({ message: "This account is already a member of the invited business" });
+      return;
+    }
+    if (
+      message.startsWith("Invitation is invalid") ||
+      message === "Invitation is invalid, expired, or belongs to another email"
+    ) {
+      // Deliberately do not reveal whether a token exists, expired, was revoked,
+      // or belongs to another email address.
+      res.status(400).json({ message: "Invitation is invalid, expired, already used, or not assigned to this account" });
+      return;
+    }
+    res.status(500).json({ message: "Unable to accept invitation" });
   }
 }
