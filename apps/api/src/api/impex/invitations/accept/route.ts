@@ -11,16 +11,22 @@ export async function POST(
   req: AuthenticatedMedusaRequest<AcceptInvitationBody>,
   res: MedusaResponse,
 ) {
+  let user: Awaited<ReturnType<typeof requireActiveVerifiedImpexUser>>;
   try {
-    const user = await requireActiveVerifiedImpexUser(req);
-    const token = req.body?.token?.trim();
+    user = await requireActiveVerifiedImpexUser(req);
+  } catch (error) {
+    sendRouteError(res, error);
+    return;
+  }
 
-    if (!token || token.length > 512 || !user.email || !user.email_verified_at) {
-      res.status(400).json({ message: "A valid invitation token and verified IMPEX account are required" });
-      return;
-    }
+  const token = req.body?.token?.trim();
+  if (!token || token.length > 512 || !user.email || !user.email_verified_at) {
+    res.status(400).json({ message: "A valid invitation token and verified IMPEX account are required" });
+    return;
+  }
 
-    const businesses = req.scope.resolve<BuyerBusinessModuleService>("impexBuyerBusiness");
+  const businesses = req.scope.resolve<BuyerBusinessModuleService>("impexBuyerBusiness");
+  try {
     const membership = await businesses.acceptInvitation({
       token,
       actor_id: user.id,
