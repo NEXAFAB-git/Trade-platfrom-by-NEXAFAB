@@ -337,26 +337,50 @@ class BuyerBusinessModuleService extends MedusaService({
     return invitations.map(({ token_hash: _tokenHash, ...safe }) => safe);
   }
 
-  /** Revoke only a pending invitation that belongs to the supplied business. */
+  /** Atomic single-use revoke; the business ID is part of the update predicate. */
+  @InjectTransactionManager()
+  protected async revokeBusinessInvitationTransaction_(
+    input: { business_id: string; invitation_id: string },
+    @MedusaContext() sharedContext?: Context<EntityManager>,
+  ) {
+    const transactionManager = sharedContext?.transactionManager;
+    if (!transactionManager) {
+      throw new Error("A database transaction is required to revoke invitations");
+    }
+
+    const affected = await transactionManager.nativeUpdate(
+      "impex_buyer_invitation",
+      {
+        id: input.invitation_id,
+        business_id: input.business_id,
+        status: "pending",
+      },
+      {
+        status: "revoked",
+        revoked_at: new Date(),
+      },
+    );
+
+    if (affected !== 1) {
+      throw new Error("Invitation not found");
+    }
+
+    return { id: input.invitation_id, business_id: input.business_id, status: "revoked" as const };
+  }
+
   @InjectManager()
   async revokeBusinessInvitation(
     business_id: string,
     invitation_id: string,
     @MedusaContext() sharedContext?: Context<EntityManager>,
   ) {
-    const invitation = await this.listBuyerInvitations(
-      { id: invitation_id, business_id, status: "pending" },
-      { take: 2 },
+    if (!business_id?.trim() || !invitation_id?.trim()) {
+      throw new Error("Business and invitation IDs are required");
+    }
+    return this.revokeBusinessInvitationTransaction_(
+      { business_id, invitation_id },
       sharedContext,
     );
-    if (invitation.length !== 1) {
-      throw new Error("Invitation not found");
-    }
-    return this.updateBuyerInvitations({
-      id: invitation_id,
-      status: "revoked",
-      revoked_at: new Date(),
-    }, sharedContext);
   }
 
   async resolveActorPermissions(actor: BuyerActorContext) {
