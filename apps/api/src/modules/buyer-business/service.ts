@@ -227,6 +227,15 @@ class BuyerBusinessModuleService extends MedusaService({
     const invitation = invitations[0];
     const now = new Date();
 
+    const invitedBusinesses = await this.listBuyerBusinesses(
+      { id: invitation.business_id },
+      { take: 2 },
+      sharedContext,
+    );
+    if (invitedBusinesses.length !== 1 || invitedBusinesses[0].status !== "active") {
+      throw new Error("Invitation is invalid, expired, or already used");
+    }
+
     if (
       !canAcceptBuyerInvitation(
         invitation,
