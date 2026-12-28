@@ -78,7 +78,12 @@ jobs:
           PGPASSWORD: postgres
         run: |
           sudo apt-get update
-          sudo apt-get install -y postgresql-client
+          sudo apt-get install -y ca-certificates curl
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc > /dev/null
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-18
           createdb -h 127.0.0.1 -U postgres impex_main
           createdb -h 127.0.0.1 -U postgres impex_spike
           DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/impex_main node ../canonical/database/schema/apply.mjs
