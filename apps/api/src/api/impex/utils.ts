@@ -20,15 +20,17 @@ export async function requireActiveVerifiedImpexUser(
     throw error;
   }
 
-  // These routes are behind Medusa's impex_user authentication middleware,
-  // which enforces the configured EmailPass verification requirement.
-  // First verified request activates the pending IMPEX profile.
-  if (!user.email_verified_at || user.status !== "active") {
-    return users.updateUsers({
-      id: user.id,
-      status: "active",
-      email_verified_at: user.email_verified_at ?? new Date(),
-    });
+  // Never infer verification from possession of a bearer token. A token may
+  // have been issued during registration; only the verification flow can set
+  // email_verified_at. Fail closed if middleware configuration ever drifts.
+  if (!user.email_verified_at) {
+    const error = new Error("Email verification is required");
+    (error as any).status = 403;
+    throw error;
+  }
+
+  if (user.status !== "active") {
+    return users.updateUsers({ id: user.id, status: "active" });
   }
 
   return user;
