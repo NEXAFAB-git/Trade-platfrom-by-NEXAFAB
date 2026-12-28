@@ -24,6 +24,7 @@ const BuyerMembership = model
     {
       on: ["business_id", "member_number"],
       unique: true,
+      where: { deleted_at: null },
     },
     {
       on: ["actor_id", "business_id"],
