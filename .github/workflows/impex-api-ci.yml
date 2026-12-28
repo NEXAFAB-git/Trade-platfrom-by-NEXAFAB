@@ -82,6 +82,9 @@ jobs:
           cache-dependency-path: apps/api/package.json
       - name: Install API dependencies
         run: npm install --no-audit --no-fund
+      - name: Run authentication route and email tests
+        run: npm run test:unit -- --ci
+
       - name: Build Medusa API
         run: npm run build
       - name: Apply PostgreSQL migrations to disposable CI database

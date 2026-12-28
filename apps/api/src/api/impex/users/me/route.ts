@@ -11,6 +11,11 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
   const users = req.scope.resolve<ImpexUserModuleService>("impexUser")
   const user = await users.retrieveUser(actorId)
 
+  if (user.status === "suspended") {
+    res.status(403).json({ message: "Account is suspended" })
+    return
+  }
+
   // This endpoint is protected by the impex_user actor middleware. Since
   // Medusa rejects unverified actors at authentication, reaching this route
   // is proof that the EmailPass identity has completed required verification.
