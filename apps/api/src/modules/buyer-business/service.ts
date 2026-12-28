@@ -73,6 +73,8 @@ class BuyerBusinessModuleService extends MedusaService({
        SET "last_number" = "impex_buyer_member_counter"."last_number" + 1
        RETURNING "last_number"`,
       [input.business_id],
+      "all",
+      manager.getTransactionContext(),
     ) as Array<{ last_number: number | string }>;
 
     const allocated = Number(rows?.[0]?.last_number);
