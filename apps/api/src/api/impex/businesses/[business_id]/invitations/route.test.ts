@@ -47,7 +47,7 @@ describe("/impex/businesses/:business_id/invitations", () => {
     };
     const service = {
       resolveActorPermissions: jest.fn().mockResolvedValue({ "members:manage": true }),
-      retrieveBuyerBusiness: jest.fn().mockResolvedValue({ id: "ibiz_1", name: "Buyer Co" }),
+      retrieveBuyerBusiness: jest.fn().mockResolvedValue({ id: "ibiz_1", name: "Buyer Co", status: "active" }),
       issueInvitation: jest.fn().mockResolvedValue({ invitation, token: "one-time-secret" }),
       revokeBusinessInvitation: jest.fn(),
     };
@@ -89,7 +89,7 @@ describe("/impex/businesses/:business_id/invitations", () => {
     };
     const service = {
       resolveActorPermissions: jest.fn().mockResolvedValue({ "members:manage": true }),
-      retrieveBuyerBusiness: jest.fn().mockResolvedValue({ name: "Buyer Co" }),
+      retrieveBuyerBusiness: jest.fn().mockResolvedValue({ name: "Buyer Co", status: "active" }),
       issueInvitation: jest.fn().mockResolvedValue({ invitation, token: "secret" }),
       revokeBusinessInvitation: jest.fn().mockResolvedValue({ id: "ibinv_2" }),
     };
