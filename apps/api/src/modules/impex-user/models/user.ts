@@ -10,7 +10,9 @@ const User = model
     email_verified_at: model.dateTime().nullable(),
   })
   .indexes([
-    { on: ["email"], unique: true },
+    // Match the canonical PostgreSQL index: deleted accounts release their
+    // email address, while every non-deleted account remains unique.
+    { on: ["email"], unique: true, where: { deleted_at: null } },
   ])
 
 export default User

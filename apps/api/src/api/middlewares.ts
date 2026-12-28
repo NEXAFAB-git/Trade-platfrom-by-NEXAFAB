@@ -1,5 +1,7 @@
 import { authenticate, defineMiddlewares } from "@medusajs/framework/http"
 
+const impexUserAuth = authenticate("impex_user", ["session", "bearer"])
+
 export default defineMiddlewares({
   routes: [
     {
@@ -13,7 +15,16 @@ export default defineMiddlewares({
     },
     {
       matcher: "/impex/users/me*",
-      middlewares: [authenticate("impex_user", ["session", "bearer"])],
+      middlewares: [impexUserAuth],
+    },
+    {
+      matcher: "/impex/businesses*",
+      middlewares: [impexUserAuth],
+    },
+    {
+      matcher: "/impex/invitations/accept",
+      method: "POST",
+      middlewares: [impexUserAuth],
     },
   ],
 })

@@ -25,7 +25,9 @@ Represents a legal or trading entity using IMPEX.
 
 ### BusinessMembership
 Connects users to businesses.
-- User ID and business ID
+- Globally unique membership ID
+- Business ID and User ID
+- Business-scoped member number (for example, MEM-000001); the database enforces uniqueness on (business_id, member_number), so different businesses may independently have the same sequence
 - Role and membership status
 - Invitation/acceptance timestamps
 
