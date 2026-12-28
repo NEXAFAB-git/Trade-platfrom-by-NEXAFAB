@@ -6,6 +6,7 @@ on:
       - feature/impex-api-bootstrap
       - feature/impex-user-auth-foundation
       - feature/impex-buyer-invitations-e2e
+      - feature/impex-security-integration-gates
     paths:
       - "apps/api/**"
       - "database/schema/**"
@@ -14,6 +15,7 @@ on:
     branches:
       - main
       - feature/impex-api-bootstrap
+      - feature/impex-buyer-invitations-e2e
     paths:
       - "apps/api/**"
       - "database/schema/**"
