@@ -42,6 +42,7 @@ describe("GET /impex/businesses/:business_id/members", () => {
       actor_id: "imusr_owner",
       role: "owner",
       status: "active",
+      created_at: new Date("2026-12-28T00:00:00Z"),
     }];
     const service = {
       resolveActorPermissions: jest.fn().mockResolvedValue({ "members:manage": true }),
