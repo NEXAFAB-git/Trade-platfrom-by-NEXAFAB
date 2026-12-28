@@ -6,6 +6,7 @@ on:
       - spike/mercur-poc
     paths:
       - "spikes/mercur/**"
+      - "database/schema/**"
       - ".github/workflows/mercur-poc-ci.yml"
   pull_request:
     branches:
