@@ -48,6 +48,46 @@ class BuyerBusinessModuleService extends MedusaService({
   BuyerInvitation,
 }) {
   /**
+   * Allocates a monotonically increasing member number per business. The
+   * counter row is locked/updated inside the same transaction as membership
+   * creation, so concurrent joins cannot receive the same number.
+   */
+  private async createMembershipWithNumber_(
+    input: {
+      business_id: string;
+      actor_id: string;
+      role: "owner" | InvitableBuyerRole;
+      status: "active" | "revoked";
+    },
+    sharedContext?: Context<EntityManager>,
+  ) {
+    const manager = sharedContext?.transactionManager;
+    if (!manager) {
+      throw new Error("A database transaction is required to allocate a member number");
+    }
+
+    const rows = await manager.getConnection().execute(
+      `INSERT INTO "impex_buyer_member_counter" ("business_id", "last_number")
+       VALUES (?, 1)
+       ON CONFLICT ("business_id") DO UPDATE
+       SET "last_number" = "impex_buyer_member_counter"."last_number" + 1
+       RETURNING "last_number"`,
+      [input.business_id],
+    ) as Array<{ last_number: number | string }>;
+
+    const allocated = Number(rows?.[0]?.last_number);
+    if (!Number.isSafeInteger(allocated) || allocated < 1) {
+      throw new Error("Unable to allocate a unique business member number");
+    }
+
+    const member_number = `MEM-${String(allocated).padStart(6, "0")}`;
+    return this.createBuyerMemberships(
+      { ...input, member_number },
+      sharedContext,
+    );
+  }
+
+  /**
    * Creates the buyer business and its first owner membership in one
    * Medusa-managed database transaction. The owner role is assigned here,
    * never accepted from caller input.
@@ -68,7 +108,7 @@ class BuyerBusinessModuleService extends MedusaService({
       sharedContext,
     );
 
-    const ownerMembership = await this.createBuyerMemberships(
+    const ownerMembership = await this.createMembershipWithNumber_(
       {
         business_id: business.id,
         actor_id: input.owner_actor_id,
@@ -233,7 +273,7 @@ class BuyerBusinessModuleService extends MedusaService({
     // The partial unique DB index is the final race-safe guard if another
     // request creates this membership concurrently. Failure rolls back
     // invitation consumption with the surrounding transaction.
-    return this.createBuyerMemberships(
+    return this.createMembershipWithNumber_(
       {
         business_id: invitation.business_id,
         actor_id: input.actor_id,
@@ -266,6 +306,46 @@ class BuyerBusinessModuleService extends MedusaService({
       },
       sharedContext,
     );
+  }
+
+
+  /** Returns active memberships only after the caller has authorized the business. */
+  async listBusinessMemberships(business_id: string) {
+    return this.listBuyerMemberships(
+      { business_id, status: "active" },
+      { take: 500 },
+    );
+  }
+
+  /** Returns safe invitation records scoped to one business. */
+  async listBusinessInvitations(business_id: string) {
+    const invitations = await this.listBuyerInvitations(
+      { business_id },
+      { take: 500, order: { created_at: "DESC" } } as any,
+    );
+    return invitations.map(({ token_hash: _tokenHash, ...safe }) => safe);
+  }
+
+  /** Revoke only a pending invitation that belongs to the supplied business. */
+  @InjectManager()
+  async revokeBusinessInvitation(
+    business_id: string,
+    invitation_id: string,
+    @MedusaContext() sharedContext?: Context<EntityManager>,
+  ) {
+    const invitation = await this.listBuyerInvitations(
+      { id: invitation_id, business_id, status: "pending" },
+      { take: 2 },
+      sharedContext,
+    );
+    if (invitation.length !== 1) {
+      throw new Error("Invitation not found");
+    }
+    return this.updateBuyerInvitations({
+      id: invitation_id,
+      status: "revoked",
+      revoked_at: new Date(),
+    }, sharedContext);
   }
 
   async resolveActorPermissions(actor: BuyerActorContext) {
