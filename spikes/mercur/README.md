@@ -103,3 +103,20 @@ The workflow runs on pushes to this spike branch, pull requests targeting `main`
 6. Runs Mercur's unit suite, including the IMPEX authorization tests.
 
 A green workflow is required before treating this spike as validated. A workflow being configured or queued is not a passing test. The GitHub repository's branch-protection setting for required status checks must also be enabled by a repository administrator; this workflow file alone does not enforce merge blocking.
+
+
+## Mandatory shared database schema
+
+The physical schema is owned by `main` at
+`database/schema/migrations/0001_buyer_business.ts`. The spike must not
+author or maintain its own SQL schema. Apply the canonical migration from the
+main checkout to the spike's isolated PostgreSQL database with
+`node database/schema/apply.mjs` and its own `DATABASE_URL`.
+
+The buyer-business Medusa models mirror the canonical table and index
+definitions. The canonical SQL migration supplies the database-level CHECK
+constraints and foreign keys that are not expressed by the current Medusa
+model DSL. The spike CI checks out `main`, applies that exact migration to
+two disposable PostgreSQL databases, and compares schema-only dumps and
+migration checksums. A schema change is not accepted until that parity job
+passes.
