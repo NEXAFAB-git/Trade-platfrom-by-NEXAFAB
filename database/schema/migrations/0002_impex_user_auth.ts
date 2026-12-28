@@ -20,4 +20,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS "IDX_impex_user_email_unique"
   ON "impex_user" ("email")
   WHERE "deleted_at" IS NULL;`
 
-export const IMPEX_USER_AUTH_DOWN_SQL = String.raw`DROP TABLE IF EXISTS "impex_user";`
+/**
+ * This migration owns account identity records. A destructive down migration
+ * would delete user profiles while leaving Medusa auth identities behind.
+ * Refuse rollback after deployment; use a reviewed forward migration instead.
+ */
+export const IMPEX_USER_AUTH_DOWN_SQL = String.raw`DO $impex$
+BEGIN
+  RAISE EXCEPTION 'IMPEX user-auth migration is irreversible: dropping impex_user would orphan Medusa auth identities and delete account data';
+END
+$impex$;`
