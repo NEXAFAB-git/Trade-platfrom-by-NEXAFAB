@@ -2,7 +2,7 @@ import { model } from "@medusajs/framework/utils";
 
 const BuyerBusiness = model.define("impex_buyer_business", {
   id: model.id({ prefix: "ibiz" }).primaryKey(),
-  name: model.text().searchable(),
+  name: model.text(),
   legal_name: model.text().nullable(),
   country_code: model.text(),
   status: model.text().default("pending"),
