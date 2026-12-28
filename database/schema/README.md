@@ -59,8 +59,15 @@ new source was applied.
 ## Current verification state
 
 The first buyer-business migration is implemented and has been applied to
-separate local PostgreSQL databases for `impex_main` and `impex_spike`.
+separate local PostgreSQL 18 databases for `impex_main` and `impex_spike`.
 Their schema-only dumps are structurally identical after excluding the
-random per-dump PostgreSQL security guard lines. The spike ORM model alignment
-and automated CI parity gate must also pass before this is considered complete
-for the application.
+random per-dump PostgreSQL security guard lines. Re-running the migration is
+idempotent, and the database CHECK, foreign-key, and partial-unique constraints
+were exercised on both databases.
+
+The main-branch `IMPEX Database Schema CI` run passed. The spike CI has also
+passed its byte-for-byte migration mirror check and its two-database
+PostgreSQL migration/schema-parity steps. The remaining spike CI stages are
+the pinned Mercur build and authorization/invitation unit tests. These are
+local development databases; no production or Oracle Cloud database has been
+migrated or claimed as verified.
