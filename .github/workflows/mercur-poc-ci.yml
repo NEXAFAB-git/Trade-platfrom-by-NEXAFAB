@@ -54,6 +54,12 @@ jobs:
           path: canonical
           persist-credentials: false
 
+      - name: Verify spike schema mirror exactly matches main
+        working-directory: impex
+        run: |
+          diff -u ../canonical/database/schema/migrations/0001_buyer_business.ts database/schema/migrations/0001_buyer_business.ts
+          diff -u database/schema/apply.mjs database/schema/apply.mjs
+
       - name: Checkout pinned Mercur source
         uses: actions/checkout@v4
         with:
@@ -86,8 +92,8 @@ jobs:
           sudo apt-get install -y postgresql-client-18
           createdb -h 127.0.0.1 -U postgres impex_main
           createdb -h 127.0.0.1 -U postgres impex_spike
-          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/impex_main node ../canonical/database/schema/apply.mjs
-          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/impex_spike node ../canonical/database/schema/apply.mjs
+          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/impex_main node database/schema/apply.mjs
+          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/impex_spike node database/schema/apply.mjs
 
       - name: Assert main and spike PostgreSQL schemas are identical
         working-directory: impex
