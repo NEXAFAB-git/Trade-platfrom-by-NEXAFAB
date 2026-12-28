@@ -6,13 +6,16 @@ This checklist is the release gate for integrating the Medusa/Mercur commerce fo
 
 ## Verified in CI
 
-- [x] Buyer business and invitation route handler tests pass in IMPEX API CI run #91.
-- [x] Medusa API production build passes in CI run #91.
-- [x] Canonical PostgreSQL migrations apply to a disposable PostgreSQL 16 database in CI run #91.
-- [x] Migrated IMPEX schema inspection passes in CI run #91.
-- [x] PostgreSQL counter upsert concurrency and business-scoped member-number uniqueness checks pass in CI run #91.
+- [x] Buyer business and invitation route handler tests pass in IMPEX API CI run #104.
+- [x] Medusa API production build passes in CI run #104.
+- [x] Canonical PostgreSQL migrations apply to a disposable PostgreSQL 16 database in CI run #104.
+- [x] Migrated IMPEX schema inspection passes in CI run #104.
+- [x] PostgreSQL counter upsert concurrency and business-scoped member-number uniqueness checks pass in CI run #104.
 - [x] Pinned Mercur source checkout builds with the fail-closed patch and the IMPEX permission/buyer-business modules; upstream and IMPEX unit tests pass in Mercur POC CI run #103.
-- [x] Identity migration rollback refusal and schema-preservation test passes in IMPEX API CI run #96 on the security branch; this PR reruns the same gate against `main`.
+- [x] Identity migration rollback refusal and schema-preservation test passes in IMPEX API CI run #104 on this PR branch.
+
+- [x] Main/spike canonical schema parity, migration idempotency and immutability pass in IMPEX Database Schema CI run #14.
+- [x] API unit suite: 10 suites and 34 tests pass in IMPEX API CI run #104.
 
 ## Security and integration gates still open
 
