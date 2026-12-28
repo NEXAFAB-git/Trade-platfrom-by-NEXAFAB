@@ -24,14 +24,35 @@ concurrency:
 
 jobs:
   validate:
-    name: Build + authorization tests (pinned Mercur)
+    name: Build + authorization tests + IMPEX schema parity
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Checkout IMPEX
         uses: actions/checkout@v4
         with:
           path: impex
+
+      - name: Checkout canonical IMPEX schema from main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: canonical
+          persist-credentials: false
 
       - name: Checkout pinned Mercur source
         uses: actions/checkout@v4
@@ -50,6 +71,30 @@ jobs:
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.3.8"
+
+      - name: Apply the exact canonical migration to isolated main and spike databases
+        working-directory: impex
+        env:
+          PGPASSWORD: postgres
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          createdb -h 127.0.0.1 -U postgres impex_main
+          createdb -h 127.0.0.1 -U postgres impex_spike
+          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/impex_main node ../canonical/database/schema/apply.mjs
+          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/impex_spike node ../canonical/database/schema/apply.mjs
+
+      - name: Assert main and spike PostgreSQL schemas are identical
+        working-directory: impex
+        env:
+          PGPASSWORD: postgres
+        run: |
+          pg_dump -h 127.0.0.1 -U postgres -d impex_main --schema-only --no-owner --no-privileges --schema=public | sed '/^\\restrict /d; /^\\unrestrict /d' > /tmp/impex-main-schema.sql
+          pg_dump -h 127.0.0.1 -U postgres -d impex_spike --schema-only --no-owner --no-privileges --schema=public | sed '/^\\restrict /d; /^\\unrestrict /d' > /tmp/impex-spike-schema.sql
+          diff -u /tmp/impex-main-schema.sql /tmp/impex-spike-schema.sql
+          main_ledger=$(psql -h 127.0.0.1 -U postgres -d impex_main -Atc 'SELECT version || \'|\' || checksum FROM impex_schema_migrations ORDER BY version')
+          spike_ledger=$(psql -h 127.0.0.1 -U postgres -d impex_spike -Atc 'SELECT version || \'|\' || checksum FROM impex_schema_migrations ORDER BY version')
+          test "$main_ledger" = "$spike_ledger"
 
       - name: Verify pinned upstream revision
         working-directory: upstream
