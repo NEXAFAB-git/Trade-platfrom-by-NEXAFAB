@@ -71,7 +71,7 @@ export async function POST(
     const { invitation, token } = await businesses.issueInvitation({
       business_id,
       email,
-      role,
+      role: invitationRole,
       created_by_actor_id: user.id,
     });
 
@@ -80,7 +80,7 @@ export async function POST(
         invitation_id: invitation.id,
         recipient_email: email,
         business_name: business.name,
-        role,
+        role: invitationRole,
         raw_token: token,
         expires_at: new Date(invitation.expires_at),
       });
