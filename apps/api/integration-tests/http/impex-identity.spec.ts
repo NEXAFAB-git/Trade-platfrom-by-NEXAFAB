@@ -66,13 +66,15 @@ medusaIntegrationTestRunner({
         expect(response.data.user).not.toHaveProperty("password_hash")
       })
 
-      it("blocks login before email verification", async () => {
+      it("returns Medusa's verification-required login response before email verification", async () => {
         const response = await api.post("/auth/impex_user/emailpass", {
           email,
           password,
         })
 
-        expect([400, 401, 403]).toContain(response.status)
+        expect(response.status).toBe(200)
+        expect(response.data.verification_required).toBe(true)
+        expect(response.data.token).toEqual(expect.any(String))
       })
     })
   },
