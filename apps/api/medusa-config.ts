@@ -20,6 +20,14 @@ module.exports = withMercur({
       authCors: process.env.AUTH_CORS!,
       jwtSecret: process.env.JWT_SECRET!,
       cookieSecret: process.env.COOKIE_SECRET!,
+      authMethodsPerActor: {
+        user: ["emailpass"],
+        impex_user: ["emailpass"],
+      },
+      authVerificationsPerActor: {
+        impex_user: [{ entity_type: "email", auth_provider: "emailpass" }],
+      },
+      requireActorAssociation: { emailpass: true },
     },
   },
   featureFlags: {
@@ -37,9 +45,8 @@ module.exports = withMercur({
           .filter(Boolean),
       },
     },
-    {
-      resolve: "./src/modules/buyer-business",
-    },
+    { resolve: "./src/modules/buyer-business" },
+    { resolve: "./src/modules/impex-user" },
     {
       resolve: "@medusajs/medusa/cache-redis",
       options: { redisUrl: process.env.REDIS_URL },
