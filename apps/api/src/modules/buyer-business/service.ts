@@ -52,7 +52,7 @@ class BuyerBusinessModuleService extends MedusaService({
    * counter row is locked/updated inside the same transaction as membership
    * creation, so concurrent joins cannot receive the same number.
    */
-  private async createMembershipWithNumber_(
+  private async allocateAndCreateMembership_(
     input: {
       business_id: string;
       actor_id: string;
@@ -110,7 +110,7 @@ class BuyerBusinessModuleService extends MedusaService({
       sharedContext,
     );
 
-    const ownerMembership = await this.createMembershipWithNumber_(
+    const ownerMembership = await this.allocateAndCreateMembership_(
       {
         business_id: business.id,
         actor_id: input.owner_actor_id,
@@ -284,7 +284,7 @@ class BuyerBusinessModuleService extends MedusaService({
     // The partial unique DB index is the final race-safe guard if another
     // request creates this membership concurrently. Failure rolls back
     // invitation consumption with the surrounding transaction.
-    return this.createMembershipWithNumber_(
+    return this.allocateAndCreateMembership_(
       {
         business_id: invitation.business_id,
         actor_id: input.actor_id,
