@@ -49,13 +49,36 @@ describe("GET /impex/users/me", () => {
     expect(res.json).toHaveBeenCalledWith({ message: "Account is suspended" })
   })
 
-  it("activates a pending account only after authenticated access", async () => {
-    const active = { id: "imusr_pending", status: "active", email_verified_at: expect.any(Date) }
+  it("rejects an unverified account without activating it", async () => {
     const service = {
       retrieveUser: jest.fn().mockResolvedValue({
         id: "imusr_pending",
         status: "pending",
         email_verified_at: null,
+      }),
+      updateUsers: jest.fn(),
+    }
+    const req: any = {
+      auth_context: { actor_id: "imusr_pending" },
+      scope: { resolve: jest.fn(() => service) },
+    }
+    const res = makeResponse()
+
+    await GET(req, res)
+
+    expect(service.updateUsers).not.toHaveBeenCalled()
+    expect(res.status).toHaveBeenCalledWith(403)
+    expect(res.json).toHaveBeenCalledWith({ message: "Email verification is required" })
+  })
+
+  it("activates a verified pending account without changing its verification timestamp", async () => {
+    const verifiedAt = new Date("2026-12-28T00:00:00.000Z")
+    const active = { id: "imusr_pending", status: "active", email_verified_at: verifiedAt }
+    const service = {
+      retrieveUser: jest.fn().mockResolvedValue({
+        id: "imusr_pending",
+        status: "pending",
+        email_verified_at: verifiedAt,
       }),
       updateUsers: jest.fn().mockResolvedValue(active),
     }
@@ -67,11 +90,10 @@ describe("GET /impex/users/me", () => {
 
     await GET(req, res)
 
-    expect(service.updateUsers).toHaveBeenCalledWith(expect.objectContaining({
+    expect(service.updateUsers).toHaveBeenCalledWith({
       id: "imusr_pending",
       status: "active",
-      email_verified_at: expect.any(Date),
-    }))
+    })
     expect(res.json).toHaveBeenCalledWith({ user: active })
   })
 })
