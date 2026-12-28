@@ -1,7 +1,7 @@
 import { GET } from "./route";
 import { requireActiveVerifiedImpexUser } from "../../../utils";
 
-jest.mock("../../utils", () => ({
+jest.mock("../../../utils", () => ({
   requireActiveVerifiedImpexUser: jest.fn(),
   sendRouteError: jest.fn(),
 }));
