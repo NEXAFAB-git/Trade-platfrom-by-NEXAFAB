@@ -1,6 +1,6 @@
 # IMPEX buyer-business module prototype
 
-Status: isolated source prototype on `spike/mercur-poc`. The latest pinned Mercur CI run #52095971452 passed the workspace build and then-current authorization/invitation policy tests. A Resend email adapter and adapter tests have now been added; a new CI run is required to validate those latest changes. No production route, live PostgreSQL migration, provider credential, or real email delivery has been verified.
+Status: isolated source prototype on `spike/mercur-poc`. The canonical buyer-business migration has been applied to separate local PostgreSQL 18 databases (`impex_main` and `impex_spike`), and their schema dumps match. Main schema CI passed; the current spike CI has also passed the canonical mirror and PostgreSQL parity steps, while the pinned Mercur build and unit tests are still running. No production database migration, production route, provider credential, or real email delivery has been verified.
 
 ## Models
 
@@ -48,7 +48,7 @@ See:
 4. The Resend adapter is source code only. It has not yet been connected to a live Medusa route or real provider credentials.
 5. HTTP routes must resolve actor ID, verified email, and selected business from trusted server context—not request-body fields. They must enforce owner-only invitation creation and business-scoped list/revoke/resend access.
 6. Provider webhooks, verified delivery events, durable retry/outbox handling, and provider delivery audit records remain to be implemented.
-7. PostgreSQL migration and concurrent acceptance tests remain required.
+7. Local PostgreSQL migration and schema parity have passed. Production migration approval and concurrent invitation-acceptance tests remain required.
 8. Define owner transfer, last-owner protection, member removal, and business suspension workflows.
 
 No endpoint should expose this module's generated CRUD methods directly without explicit authorization and field allowlists.
