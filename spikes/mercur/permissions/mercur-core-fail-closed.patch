@@ -1,0 +1,52 @@
+diff --git a/packages/core/src/api/utils/permissions-middleware.ts b/packages/core/src/api/utils/permissions-middleware.ts
+--- a/packages/core/src/api/utils/permissions-middleware.ts
++++ b/packages/core/src/api/utils/permissions-middleware.ts
+@@ -19,6 +19,5 @@
+ import {
+   getPermissionCatalog,
+-  grantAll,
+   satisfiesRight,
+   validatePermissionCatalog,
+ } from "../../permissions"
+@@ -52,6 +51,6 @@
+ export function resolvePermissionsMiddleware(surface: PermissionSurface) {
+   return async (
+     req: AuthenticatedMedusaRequest,
+-    _res: MedusaResponse,
++    res: MedusaResponse,
+     next: MedusaNextFunction
+   ) => {
+@@ -66,12 +65,28 @@
+       catalogValidated = true
+     }
+-    const resolver = getResolver(req)
+     const actorId = req.auth_context?.actor_id
+ 
+-    if (!resolver || !actorId) {
+-      req.permissions = grantAll(catalog)
+-      req.permissions_enforced = false
+-      return next()
++    if (!actorId) {
++      return res.status(401).json({
++        type: "unauthorized",
++        code: "MISSING_ACTOR_CONTEXT",
++        message: "Authenticated actor context is required for protected routes.",
++      })
++    }
++
++    let resolver: IPermissionResolver | undefined
++    try {
++      resolver = getResolver(req)
++    } catch (error) {
++      return next(error)
++    }
++
++    if (!resolver) {
++      return res.status(503).json({
++        type: "server_error",
++        code: "PERMISSIONS_NOT_CONFIGURED",
++        message: "Permission enforcement is unavailable; protected request denied.",
++      })
+     }
+ 
+     const actor: PermissionActor = {
