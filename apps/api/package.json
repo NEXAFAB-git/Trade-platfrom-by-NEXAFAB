@@ -9,6 +9,7 @@
     "db:generate": "medusa db:generate impexBuyerBusiness",
     "db:migrate": "medusa db:migrate",
     "test:unit": "NODE_OPTIONS=--experimental-vm-modules jest --runInBand",
+    "test:integration:http": "node --experimental-vm-modules integration-tests/run-http.js",
     "db:generate:user": "medusa db:generate impexUser"
   },
   "dependencies": {
