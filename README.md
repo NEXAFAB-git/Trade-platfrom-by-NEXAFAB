@@ -9,7 +9,17 @@ IMPEX is a B2B international trade platform for product and supplier discovery, 
 - Data: PostgreSQL, with separate IMPEX-owned and Saleor-owned databases.
 - Integration: GraphQL APIs, Saleor Apps and webhooks; no direct writes to Saleor's internal database.
 
-This repository contains IMPEX backend architecture, canonical database schema and integration plans. The frontend is maintained separately.
+This repository contains the Django-based IMPEX backend application, canonical PostgreSQL schema/migrations, business API endpoints and the separate Saleor integration proof of concept. The frontend is maintained separately.
+
+## Implemented backend domains
+- Authentication, email verification, password recovery, sessions and business memberships/invitations.
+- Company verification and reviewer workflows.
+- Normalized product catalog, categories, HS-code references and verified supplier marketplace.
+- Importer profiles and private sourcing requirements.
+- RFQ creation, supplier invitations, quote submission/review, quote acceptance and immutable accepted-commercial snapshots.
+- Versioned landed-cost estimates with per-component FX provenance and explicit partial-result handling.
+
+Trade Intelligence provider ingestion, external supplier discovery, supplier-specific order synchronization, and shipment tracking remain under development. The API is not yet deployed as a production service.
 
 ## Core pillars
 - Marketplace: discover products and suppliers, compare offers, submit RFQs and manage orders.
@@ -47,6 +57,9 @@ The canonical IMPEX PostgreSQL schema is maintained under database/schema as ord
 - Commerce POC plan: docs/COMMERCE_POC_PLAN.md
 - Authorization test matrix: docs/AUTHORIZATION_TEST_MATRIX.md
 - Implementation backlog: docs/IMPLEMENTATION_BACKLOG.md
+- Importer entity: docs/IMPEX_IMPORTER_ENTITY.md
+- RFQ and quotations: docs/IMPEX_RFQ_QUOTATIONS.md
+- Landed cost: docs/IMPEX_LANDED_COST.md
 - Reuse audit: docs/REUSE_AUDIT.md
 
 ## Engineering principles

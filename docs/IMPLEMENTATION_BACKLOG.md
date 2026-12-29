@@ -10,16 +10,16 @@ Status: Rebased on the approved Python-backend direction and Saleor as the first
 - [x] Convert canonical schema migrations to SQL and the migration runner to Python.
 - [x] Close obsolete commerce/backend integration pull requests.
 - [x] Document Saleor integration boundaries and POC gates.
-- [ ] Confirm the Python API framework and OIDC provider.
-- [ ] Run the isolated Saleor runtime/API proof of concept.
+- [x] Select Django as the Python API framework; native email/password identity is implemented. Shared OIDC mapping remains deferred until a concrete production commerce integration requires it.
+- [x] Run the isolated Saleor 3.23.56 runtime/API proof of concept with synthetic data and live GraphQL integration tests.
 - [ ] Approve or reject Saleor based on executable security and workflow evidence.
 
 ## Phase 1 — Python identity and business foundation
-- [ ] Establish the Python application skeleton and environment configuration.
-- [ ] Implement User, Business and BusinessMembership persistence using canonical SQL.
-- [ ] Implement email/password registration, verification, sign-in and reset.
-- [ ] Add rate limits, audit events and durable notification delivery.
-- [ ] Add business-scoped authorization and adversarial cross-business tests.
+- [x] Establish the Django application skeleton, WSGI entry point and environment configuration.
+- [x] Implement User, Business and BusinessMembership persistence using canonical SQL.
+- [x] Implement email/password registration, verification, sign-in, session management and password reset.
+- [x] Add rate limits, audit events and encrypted durable email outbox delivery.
+- [x] Add business-scoped authorization and cross-business isolation tests.
 - [ ] Evaluate shared OIDC identity mapping for Saleor.
 
 Acceptance: unverified accounts cannot use protected workflows; credentials/tokens are never stored in plaintext; users cannot access another business's private records by changing IDs; authorization is server-side.
@@ -38,8 +38,9 @@ Acceptance: unverified accounts cannot use protected workflows; credentials/toke
 - [x] Implement supplier profiles, verification and approval.
 - [x] Implement IMPEX product and offer ownership; Saleor IDs remain optional.
 - [x] Implement authenticated RFQ creation, listing, closure, supplier invitations and supplier quote submission/review in IMPEX.
+- [x] Implement single-award quote acceptance and immutable accepted-commercial snapshots.
 - [ ] Implement quote revisions and negotiation.
-- [ ] Implement supplier-specific order records and buyer-facing order grouping (accepted quote groups are now created in IMPEX).
+- [ ] Implement supplier-specific order records and Saleor order synchronization (accepted quote groups and immutable snapshots are now created in IMPEX).
 - [x] Add buyer/supplier workflow and authorization tests.
 
 ## Phase 4 — Trade Intelligence
@@ -49,11 +50,12 @@ Acceptance: unverified accounts cannot use protected workflows; credentials/toke
 - [ ] Add source coverage/freshness indicators and correction/removal handling.
 
 ## Phase 5 — Landed Cost
-- [ ] Define versioned calculation inputs and outputs.
-- [ ] Implement deterministic currency and unit normalization.
-- [ ] Add tariff, tax, freight, insurance and handling components where reliable data exists.
-- [ ] Preserve rate/source snapshots and assumptions.
-- [ ] Add regression tests.
+- [x] Define versioned calculation inputs and outputs.
+- [x] Implement deterministic currency normalization using timestamped Frankfurter v2 reference-rate snapshots.
+- [x] Implement freight, insurance, handling and other-charge inputs with deterministic customs-value, duty and tax formulas.
+- [ ] Integrate reliable official destination-country tariff and tax rates; current duty/tax percentages are explicit user assumptions, not official rates.
+- [x] Preserve rate/source snapshots, assumptions, formula version and partial-result metadata.
+- [x] Add PostgreSQL-backed regression and tenant-isolation tests.
 
 ## Phase 6 — Shipment Management
 - [ ] Define provider-neutral shipment and event contracts.
@@ -63,7 +65,7 @@ Acceptance: unverified accounts cannot use protected workflows; credentials/toke
 - [ ] Map Saleor order/fulfillment IDs to IMPEX shipment records.
 
 ## Phase 7 — Release readiness
-- [ ] Add Python formatting, static checks, unit tests and PostgreSQL integration tests.
+- [ ] Add Python formatting and static checks; unit and PostgreSQL integration suites are implemented for completed workflows.
 - [ ] Add structured logs, health/readiness checks and alerting.
 - [ ] Validate webhook idempotency and outbox/retry behavior.
 - [ ] Review secrets, permissions, dependencies and retention.

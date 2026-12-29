@@ -5,15 +5,16 @@ Status: preparation only. Production deployment is intentionally disabled until 
 ## Current repository capabilities
 
 This repository currently contains:
-- The canonical IMPEX PostgreSQL schema and ordered SQL migration runner.
-- The Python Saleor integration proof of concept and its tests.
-- Architecture, product scope and implementation documentation.
+- A Django IMPEX API application with a WSGI entry point and business-scoped APIs for identity, company verification, catalog/suppliers, importer sourcing, RFQs/quotes and landed-cost estimates.
+- The canonical PostgreSQL schema and ordered migration runner (through migration 0012 on the landed-cost feature branch).
+- PostgreSQL-backed integration tests for authentication, memberships, verification, marketplace, importer, RFQ/quote acceptance and landed-cost workflows.
+- A separate Python Saleor 3.23.56 integration proof of concept and live GraphQL tests.
 
-It does not yet contain a production IMPEX API application, an application Dockerfile, a production Compose stack, or a deployable frontend bundle. The Saleor POC is not the IMPEX application server. Therefore, publishing or deploying a supposed IMPEX application image now would be misleading and unsafe.
+It does not yet contain a production Dockerfile, production Compose stack, configured deployment environment or deployable frontend bundle. The Saleor POC is not the IMPEX application server. The Django API code exists, but it has not been packaged or deployed as a production service.
 
 ## CI behavior
 
-- `.github/workflows/impex-schema-ci.yml` validates canonical migrations against two disposable PostgreSQL databases and checks migration ledger and schema parity.
+- `.github/workflows/impex-schema-ci.yml` validates canonical migrations against two disposable PostgreSQL databases, checks schema parity and runs PostgreSQL-backed integration tests for implemented backend workflows.
 - `.github/workflows/saleor-poc.yml` runs PostgreSQL-backed POC tests and a pinned Saleor 3.23.56 live integration against disposable services.
 - The Saleor POC workflow is configured to run for relevant pushes to both `main` and `spike/saleor-commerce-poc`, as well as relevant pull requests targeting `main`.
 
@@ -21,8 +22,8 @@ These workflows validate schema and POC behavior. They do not deploy an applicat
 
 ## Required gates before enabling CD
 
-1. Implement the Python IMPEX API application and define its supported runtime entry point.
-2. Add automated API, unit, security/authorization and PostgreSQL integration tests.
+1. Package and harden the existing Django IMPEX API for production, including its supported WSGI runtime entry point.
+2. Expand automated API, unit, security/authorization and PostgreSQL integration tests to cover every remaining business workflow.
 3. Add a production Dockerfile with a non-root runtime, pinned dependencies, health/readiness endpoint and graceful shutdown.
 4. Add a local development Compose configuration using disposable/local credentials only. Keep IMPEX PostgreSQL and Saleor PostgreSQL separate.
 5. Build and scan an immutable image; publish it to GHCR using the commit SHA as its immutable tag.
