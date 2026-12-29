@@ -363,7 +363,7 @@ def review_supplier_candidate(request,business_id,candidate_id):
         return JsonResponse({"detail":"Only status and notes are accepted."},status=400)
     target=data.get("status")
     notes=data.get("notes")
-    if target not in {"internal_research","contact_approved","rejected"}:
+    if not isinstance(target,str) or target not in {"internal_research","contact_approved","rejected"}:
         return JsonResponse({"detail":"Unsupported candidate review status."},status=400)
     if notes is not None and (not isinstance(notes,str) or len(notes)>2000):
         return JsonResponse({"detail":"notes must be at most 2000 characters."},status=400)
