@@ -35,13 +35,12 @@ Acceptance: unverified accounts cannot use protected workflows; credentials/toke
 - [ ] Record runtime, upgrade, licensing and operational findings.
 
 ## Phase 3 — Marketplace and RFQ
-- [ ] Implement supplier profiles, verification and approval.
-- [ ] Implement product/offer ownership mapping to Saleor.
+- [x] Implement supplier profiles, verification and approval.
+- [x] Implement IMPEX product and offer ownership; Saleor IDs remain optional.
 - [x] Implement authenticated RFQ creation, listing, closure, supplier invitations and supplier quote submission/review in IMPEX.
 - [ ] Implement quote revisions/negotiation and quote acceptance with immutable commercial snapshots.
-- [ ] Implement quote acceptance and immutable commercial snapshots.
 - [ ] Implement supplier-specific order records and buyer-facing order grouping.
-- [ ] Add buyer/supplier workflow and authorization tests.
+- [x] Add buyer/supplier workflow and authorization tests.
 
 ## Phase 4 — Trade Intelligence
 - [ ] Define provider adapters and source-provenance requirements.
