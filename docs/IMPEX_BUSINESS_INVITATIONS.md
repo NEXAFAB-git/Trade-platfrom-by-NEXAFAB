@@ -1,4 +1,4 @@
-# IMPEX Business Invitations
+# IMPEX Business Invitations — Step 2
 
 This implementation uses the canonical `impex_buyer_invitation` and
 `impex_buyer_membership` tables. It does not create a parallel identity or
@@ -42,3 +42,6 @@ only owners can grant that role. An inviter or owner can revoke an invitation. A
 The email worker already processes the encrypted outbox. Run
 `python manage.py process_email_outbox` from the existing worker/scheduler
 deployment to deliver invitation emails.
+
+
+The API is protected by the canonical business membership resolver (`invitations.create` and `invitations.revoke`). Membership status is rechecked for every operation; a valid login session alone does not grant business access. The legacy `/api/business/invitations/` endpoints remain available for create, accept and revoke while the authenticated business-scoped routes expose list, status and resend operations.
