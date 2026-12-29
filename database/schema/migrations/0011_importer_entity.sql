@@ -68,3 +68,9 @@ CREATE INDEX IF NOT EXISTS idx_impex_importer_requirement_product
 CREATE INDEX IF NOT EXISTS idx_impex_importer_requirement_shared
   ON impex_importer_sourcing_requirement(destination_country, status, created_at DESC)
   WHERE visibility='shared' AND status='active';
+
+-- Preserve the business-level supplier capability for every existing supplier profile.
+INSERT INTO impex_business_trade_role (id,business_id,role,status)
+SELECT gen_random_uuid()::text, business_id, 'supplier', 'active'
+FROM impex_supplier_profile
+ON CONFLICT (business_id,role) DO NOTHING;
