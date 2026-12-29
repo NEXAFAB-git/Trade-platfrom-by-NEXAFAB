@@ -54,7 +54,7 @@ Required headers: `company_name,country_code,source_record_url`.
 
 Optional supported headers: `province,city,supplier_type,website,public_business_email,manufacturer_claimed,employee_count,year_established,certifications,product_categories,hs_codes,profile_summary,source_record_id,evidence_url`.
 
-List-valued fields use semicolon separators. Personal contact names, personal phone numbers and unsupported columns are rejected. Source URLs must match the source registry's allowed domains; evidence may also point to the candidate's official website. Duplicate source records and websites are skipped.
+List-valued fields use semicolon separators. Personal contact names, personal phone numbers and unsupported columns are rejected. For TDAP HEMS records, use only the company-level email under Company Details; do not copy the separate Contact Particulars person's email. Source URLs must match the source registry's allowed domains; evidence may also point to the candidate's official website. Duplicate source records and websites are skipped.
 
 ### Candidate APIs
 - `GET /api/businesses/{business_id}/supplier-discovery/sources`
