@@ -12,6 +12,7 @@ urlpatterns = [
     path("<str:business_id>/trade-intelligence/reference-countries", trade_intelligence.trade_intelligence_country_reference, name="trade-intelligence-country-reference"),
     path("<str:business_id>/trade-intelligence/searches", trade_intelligence.trade_intelligence_searches, name="trade-intelligence-searches"),
     path("<str:business_id>/trade-intelligence/searches/<str:search_id>", trade_intelligence.trade_intelligence_search_detail, name="trade-intelligence-search-detail"),
+    path("<str:business_id>/trade-intelligence/searches/<str:search_id>/analysis", trade_intelligence.trade_intelligence_search_analysis, name="trade-intelligence-search-analysis"),
     path("<str:business_id>/supplier-discovery", discovery.supplier_discovery, name="supplier-discovery"),
     path("<str:business_id>/landed-cost-scenarios", landed_cost.landed_cost_collection, name="landed-cost-scenarios"),
     path("<str:business_id>/landed-cost-scenarios/<str:scenario_id>", landed_cost.landed_cost_detail, name="landed-cost-detail"),

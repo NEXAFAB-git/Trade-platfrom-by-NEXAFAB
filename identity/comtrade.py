@@ -116,3 +116,18 @@ def fetch_reporter_reference():
             "record_count":len(payload["results"]),
         },
     }
+
+
+
+def fetch_partner_reference():
+    """Fetch the official UN Comtrade partner-area reference table."""
+    url="https://comtradeapi.un.org/files/v1/app/reference/partnerAreas.json"
+    payload=_request_json(url)
+    return {
+        "records":payload["results"],
+        "metadata":{
+            "provider":"UN Comtrade reference tables",
+            "source_url":url,
+            "record_count":len(payload["results"]),
+        },
+    }

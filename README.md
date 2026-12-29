@@ -18,7 +18,7 @@ This repository contains the Django-based IMPEX backend application, canonical P
 - Importer profiles and private sourcing requirements.
 - RFQ creation, supplier invitations, versioned supplier quote revisions, quote acceptance, immutable commercial snapshots and supplier-specific IMPEX order records with status history.
 - Versioned landed-cost estimates with per-component FX provenance and explicit partial-result handling.
-- Annual merchandise trade-statistics search through UN Comtrade, source-backed country references and business-scoped search history.
+- Annual UN Comtrade trade-statistics search, source-backed reporter/partner references, all-partner queries, partner-market rankings and historical trade-flow analysis.
 - Shipment and container records, manual/provider events, optional Vizion webhook tracking and active/history search APIs.
 - Annual merchandise trade-statistics search through UN Comtrade, with persisted source records and business-scoped history.
 
