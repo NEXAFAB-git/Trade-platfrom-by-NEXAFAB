@@ -406,5 +406,86 @@ class BusinessInvitationTests(unittest.TestCase):
         self.assertEqual(expired.status_code,400)
 
 
+class BusinessAuthorizationTests(unittest.TestCase):
+    def setUp(self):
+        self.client_owner=Client()
+        self.client_buyer=Client()
+        self.business_id=str(uuid.uuid4())
+        self.owner_id=str(uuid.uuid4())
+        self.buyer_id=str(uuid.uuid4())
+        self.owner_membership_id=str(uuid.uuid4())
+        self.buyer_membership_id=str(uuid.uuid4())
+        self.owner_email=f"owner-{uuid.uuid4().hex}@example.test"
+        self.buyer_email=f"buyer-{uuid.uuid4().hex}@example.test"
+        self.owner_session="owner-session-"+uuid.uuid4().hex
+        self.buyer_session="buyer-session-"+uuid.uuid4().hex
+        self.ip="10.30.40.50"
+        with connection.cursor() as c:
+            c.execute("""INSERT INTO impex_user (id,email,status,email_verified_at)
+                         VALUES (%s,%s,'active',now()),(%s,%s,'active',now())""",
+                      [self.owner_id,self.owner_email,self.buyer_id,self.buyer_email])
+            c.execute("""INSERT INTO impex_auth_session (id,user_id,token_hash,expires_at,ip_address)
+                         VALUES (%s,%s,%s,now()+interval '1 day',%s),
+                                (%s,%s,%s,now()+interval '1 day',%s)""",
+                      [str(uuid.uuid4()),self.owner_id,hash_secret(self.owner_session),self.ip,
+                       str(uuid.uuid4()),self.buyer_id,hash_secret(self.buyer_session),self.ip])
+            c.execute("""INSERT INTO impex_buyer_business (id,name,country_code,status,created_by_actor_id)
+                         VALUES (%s,'Authorization Test Business','PK','active',%s)""",
+                      [self.business_id,self.owner_id])
+            c.execute("""INSERT INTO impex_buyer_membership
+                         (id,business_id,actor_id,role,status,member_number)
+                         VALUES (%s,%s,%s,'owner','active','MEM-000001'),
+                                (%s,%s,%s,'buyer','active','MEM-000002')""",
+                      [self.owner_membership_id,self.business_id,self.owner_id,
+                       self.buyer_membership_id,self.business_id,self.buyer_id])
+            c.execute("""INSERT INTO impex_buyer_member_counter (business_id,last_number)
+                         VALUES (%s,2)""",[self.business_id])
+        self.client_owner.cookies[settings.SESSION_COOKIE_NAME]=self.owner_session
+        self.client_buyer.cookies[settings.SESSION_COOKIE_NAME]=self.buyer_session
+
+    def tearDown(self):
+        with connection.cursor() as c:
+            c.execute("DELETE FROM impex_audit_event WHERE business_id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_buyer_membership WHERE business_id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_buyer_member_counter WHERE business_id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_buyer_business WHERE id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_auth_session WHERE user_id IN (%s,%s)",[self.owner_id,self.buyer_id])
+            c.execute("DELETE FROM impex_user WHERE id IN (%s,%s)",[self.owner_id,self.buyer_id])
+
+    def test_membership_role_controls_context_member_listing_and_revocation(self):
+        context=self.client_buyer.get(f"/api/businesses/{self.business_id}/context",REMOTE_ADDR=self.ip)
+        self.assertEqual(context.status_code,200,context.content)
+        self.assertEqual(context.json()["membership"]["role"],"buyer")
+        self.assertIn("procurement.write",context.json()["permissions"])
+        self.assertNotIn("members.manage",context.json()["permissions"])
+
+        members=self.client_buyer.get(f"/api/businesses/{self.business_id}/members",REMOTE_ADDR=self.ip)
+        self.assertEqual(members.status_code,200,members.content)
+        denied=self.client_buyer.post(
+            f"/api/businesses/{self.business_id}/members/{self.owner_membership_id}/revoke",
+            data="{}",content_type="application/json",REMOTE_ADDR=self.ip)
+        self.assertEqual(denied.status_code,403)
+
+        revoked=self.client_owner.post(
+            f"/api/businesses/{self.business_id}/members/{self.buyer_membership_id}/revoke",
+            data="{}",content_type="application/json",REMOTE_ADDR=self.ip)
+        self.assertEqual(revoked.status_code,200,revoked.content)
+        after=self.client_buyer.get(f"/api/businesses/{self.business_id}/context",REMOTE_ADDR=self.ip)
+        self.assertEqual(after.status_code,404)
+
+    def test_business_scope_is_not_granted_by_guessing_another_business_id(self):
+        unknown=self.client_buyer.get(f"/api/businesses/{uuid.uuid4()}/context",REMOTE_ADDR=self.ip)
+        self.assertEqual(unknown.status_code,404)
+        listing=self.client_buyer.get("/api/businesses",REMOTE_ADDR=self.ip)
+        self.assertEqual(listing.status_code,200,listing.content)
+        self.assertEqual([b["id"] for b in listing.json()["businesses"]],[self.business_id])
+
+    def test_owner_membership_cannot_be_revoked_by_member_endpoint(self):
+        response=self.client_owner.post(
+            f"/api/businesses/{self.business_id}/members/{self.owner_membership_id}/revoke",
+            data="{}",content_type="application/json",REMOTE_ADDR=self.ip)
+        self.assertEqual(response.status_code,409)
+
+
 if __name__ == "__main__":
     unittest.main()
