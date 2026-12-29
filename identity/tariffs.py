@@ -77,7 +77,7 @@ def tariff_rate_lookup(request,business_id):
         cursor.execute(
             """SELECT t.id,t.source_version,t.jurisdiction_country,t.origin_country,t.hs_code,
                       t.tariff_line_code,t.description,t.effective_from,t.effective_until,
-                      t.source_url,t.legal_reference,t.data_status,t.source_record_id,
+                      t.source_url,t.legal_reference,t.data_status,t.coverage_status,t.source_record_id,
                       t.source_retrieved_at,s.code,s.name,s.data_use_status,s.terms_evidence_url
                FROM impex_tariff_schedule t
                JOIN impex_tariff_source_registry s ON s.id=t.source_registry_id
@@ -113,9 +113,9 @@ def tariff_rate_lookup(request,business_id):
                 "tariff_line_code":r[5],"description":r[6],
                 "effective_from":r[7].isoformat(),"effective_until":r[8].isoformat() if r[8] else None,
                 "source_url":r[9],"legal_reference":r[10],"data_status":r[11],
-                "source_record_id":r[12],"source_retrieved_at":r[13].isoformat(),
-                "source_code":r[14],"source_name":r[15],"source_data_use_status":r[16],
-                "terms_evidence_url":r[17],"origin_match":"exact" if r[3] and origin==r[3].strip() else "general",
+                "coverage_status":r[12],"source_record_id":r[13],"source_retrieved_at":r[14].isoformat(),
+                "source_code":r[15],"source_name":r[16],"source_data_use_status":r[17],
+                "terms_evidence_url":r[18],"origin_match":"exact" if r[3] and origin==r[3].strip() else "general",
                 "components":components
             }
     # Prefer an origin-specific schedule over the general schedule for each tariff line.
