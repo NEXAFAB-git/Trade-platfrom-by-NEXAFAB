@@ -367,7 +367,8 @@ def accept_rfq_quote(request, business_id, rfq_id, quote_id):
             items_snapshot=[]
             for line in lines:
                 (qid,sid,qstatus,rfq_item_id,product_id,product_name,listing_id,sku,offer_id,
-                 currency,unit_price,unit,quantity,validity,terms,notes,variant_id,warehouse_id)=line
+                 currency,unit_price,unit,quantity,validity,terms,notes,variant_id,warehouse_id,
+                 quote_revision_number,quote_supersedes_quote_id,quote_revision_note)=line
                 if validity < today:
                     return JsonResponse({"detail":"An expired quotation cannot be accepted."},status=409)
                 cursor.execute(
