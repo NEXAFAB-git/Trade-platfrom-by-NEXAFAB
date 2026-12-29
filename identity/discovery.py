@@ -34,6 +34,8 @@ def supplier_discovery(request,business_id):
         category_id=_short_filter(request,"category_id",100)
         hs_code_id=_short_filter(request,"hs_code_id",100)
         origin=_short_filter(request,"origin_country",2).upper()
+        province=_short_filter(request,"province",80)
+        city=_short_filter(request,"city",100)
         capability=_short_filter(request,"capability")
         certification=_short_filter(request,"certification")
     except ValueError as exc:
@@ -68,6 +70,10 @@ def supplier_discovery(request,business_id):
         clauses.append("s.country_code=%s");params.append(country)
     if supplier_type:
         clauses.append("s.supplier_type=%s");params.append(supplier_type)
+    if province:
+        clauses.append("lower(COALESCE(s.region,''))=lower(%s)");params.append(province)
+    if city:
+        clauses.append("lower(COALESCE(s.city,''))=lower(%s)");params.append(city)
     if capability:
         clauses.append("""EXISTS (SELECT 1 FROM jsonb_array_elements_text(s.capabilities) c(value)
                                    WHERE c.value ILIKE %s)""")
