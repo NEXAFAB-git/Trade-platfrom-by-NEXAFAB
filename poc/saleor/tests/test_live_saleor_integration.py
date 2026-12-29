@@ -116,6 +116,15 @@ def live_saleor_order() -> dict:
         impex_group_id=group_id,
         impex_quote_id=quote_id,
         external_reference=external_reference,
+        billing_address={
+            "firstName": "IMPEX",
+            "lastName": "Integration Test",
+            "streetAddress1": "1 Test Street",
+            "city": "New York",
+            "postalCode": "10001",
+            "country": "US",
+            "countryArea": "NY",
+        },
     )
     return {
         "client": client,
@@ -139,7 +148,7 @@ def test_saleor_preserves_negotiated_price_on_draft_order(live_saleor_order: dic
             lines {
               id
               quantity
-              undiscountedUnitPrice { amount currency }
+              undiscountedUnitPrice { gross { amount currency } }
               isPriceOverridden
             }
           }
@@ -154,7 +163,7 @@ def test_saleor_preserves_negotiated_price_on_draft_order(live_saleor_order: dic
     assert len(order["lines"]) == 1
     line = order["lines"][0]
     assert line["quantity"] == 1
-    assert Decimal(line["undiscountedUnitPrice"]["amount"]) == Decimal(
+    assert Decimal(line["undiscountedUnitPrice"]["gross"]["amount"]) == Decimal(
         live_saleor_order["negotiated_price"]
     )
     assert line["isPriceOverridden"] is True
