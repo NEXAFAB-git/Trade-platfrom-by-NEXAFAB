@@ -41,7 +41,7 @@ class AuthenticationFlowTests(unittest.TestCase):
                 cursor.execute("DELETE FROM impex_user_credentials WHERE user_id = %s", [user_id])
                 cursor.execute("DELETE FROM impex_user WHERE id = %s", [user_id])
             cursor.execute("DELETE FROM impex_email_outbox WHERE recipient = %s", [self.email])
-            for action in ("register", "login", "resend-verification", "password-reset-request", "password-reset-confirm"):
+            for action in ("register", "login", "verify-email", "resend-verification", "password-reset-request", "password-reset-confirm"):
                 cursor.execute(
                     "DELETE FROM impex_auth_rate_limit WHERE key_hash = %s",
                     [hash_secret(f"{action}:{self.ip}")],
@@ -168,6 +168,87 @@ class AuthenticationFlowTests(unittest.TestCase):
         self.register_and_verify()
         response = self.post("/api/auth/login", {"email": self.email, "password": "wrong-password"})
         self.assertEqual(response.status_code, 401)
+
+
+    def test_csrf_is_required_for_unsafe_auth_requests(self):
+        strict_client = Client(enforce_csrf_checks=True)
+        csrf_response = strict_client.get("/api/auth/csrf", REMOTE_ADDR=self.ip)
+        self.assertEqual(csrf_response.status_code, 200)
+        csrf_token = csrf_response.json()["csrfToken"]
+
+        payload = json.dumps({"email": self.email, "password": self.password})
+        denied = strict_client.post(
+            "/api/auth/register", data=payload, content_type="application/json",
+            REMOTE_ADDR=self.ip,
+        )
+        self.assertEqual(denied.status_code, 403)
+
+        accepted = strict_client.post(
+            "/api/auth/register", data=payload, content_type="application/json",
+            REMOTE_ADDR=self.ip, HTTP_X_CSRFTOKEN=csrf_token,
+        )
+        self.assertEqual(accepted.status_code, 201, accepted.content)
+
+    def test_resending_verification_invalidates_the_previous_token(self):
+        response = self.post("/api/auth/register", {
+            "email": self.email, "password": self.password,
+        })
+        self.assertEqual(response.status_code, 201)
+        first_token = self.latest_email_token("email_verification")
+
+        resent = self.post("/api/auth/resend-verification", {"email": self.email})
+        self.assertEqual(resent.status_code, 202)
+        second_token = self.latest_email_token("email_verification")
+        self.assertNotEqual(first_token, second_token)
+
+        self.assertEqual(
+            self.post("/api/auth/verify-email", {"token": first_token}).status_code, 400,
+        )
+        self.assertEqual(
+            self.post("/api/auth/verify-email", {"token": second_token}).status_code, 200,
+        )
+
+    def test_expired_verification_token_is_rejected(self):
+        response = self.post("/api/auth/register", {
+            "email": self.email, "password": self.password,
+        })
+        self.assertEqual(response.status_code, 201)
+        token = self.latest_email_token("email_verification")
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "UPDATE impex_auth_token SET expires_at = now() - interval '1 second' WHERE token_hash = %s",
+                [hash_secret(token)],
+            )
+        rejected = self.post("/api/auth/verify-email", {"token": token})
+        self.assertEqual(rejected.status_code, 400)
+
+    def test_expired_session_is_rejected(self):
+        self.register_and_verify()
+        login = self.post("/api/auth/login", {"email": self.email, "password": self.password})
+        self.assertEqual(login.status_code, 200)
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """UPDATE impex_auth_session SET expires_at = now() - interval '1 second'
+                   WHERE user_id = (SELECT id FROM impex_user WHERE email = %s)""",
+                [self.email],
+            )
+        me = self.client.get("/api/auth/me", REMOTE_ADDR=self.ip)
+        self.assertEqual(me.status_code, 401)
+
+    def test_registration_rate_limit_returns_retry_after(self):
+        statuses = []
+        for _ in range(6):
+            response = self.post("/api/auth/register", {
+                "email": self.email, "password": self.password,
+            })
+            statuses.append(response.status_code)
+        self.assertEqual(statuses[:1], [201])
+        self.assertEqual(statuses[-1], 429)
+        blocked = self.post("/api/auth/register", {
+            "email": self.email, "password": self.password,
+        })
+        self.assertEqual(blocked.status_code, 429)
+        self.assertTrue(blocked["Retry-After"].isdigit())
 
 
 if __name__ == "__main__":
