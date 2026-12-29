@@ -81,6 +81,14 @@ class Command(BaseCommand):
             key = (nomenclature, version, code, jurisdiction)
             if key in records:
                 raise CommandError(f"Duplicate HS-code row in import file: {key}.")
+            from datetime import date
+            try:
+                effective_from = date.fromisoformat(row["effective_from"].strip()) if (row.get("effective_from") or "").strip() else None
+                effective_until = date.fromisoformat(row["effective_until"].strip()) if (row.get("effective_until") or "").strip() else None
+            except ValueError as exc:
+                raise CommandError(f"Invalid effective date for HS code {code}; use YYYY-MM-DD.") from exc
+            if effective_from and effective_until and effective_until < effective_from:
+                raise CommandError(f"effective_until precedes effective_from for HS code {code}.")
             with connection.cursor() as cursor:
                 cursor.execute(
                     """SELECT id FROM impex_hs_code
@@ -102,8 +110,7 @@ class Command(BaseCommand):
                     [hs_id,nomenclature,version,code,description,jurisdiction,
                      (row.get("source_name") or "").strip() or None,
                      (row.get("source_url") or "").strip() or None,
-                     (row.get("effective_from") or "").strip() or None,
-                     (row.get("effective_until") or "").strip() or None],
+                     effective_from,effective_until],
                 )
                 records[key] = hs_id
         for row in rows:
