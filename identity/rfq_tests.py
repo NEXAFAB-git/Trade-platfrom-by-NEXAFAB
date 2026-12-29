@@ -225,6 +225,14 @@ class RFQWorkflowTests(unittest.TestCase):
         with self.assertRaises(DatabaseError):
             with transaction.atomic():
                 with connection.cursor() as c:
+                    c.execute("DELETE FROM impex_trade_order_event WHERE trade_order_id=%s",[order_id])
+        with self.assertRaises(DatabaseError):
+            with transaction.atomic():
+                with connection.cursor() as c:
+                    c.execute("UPDATE impex_trade_order_item SET quantity=1 WHERE trade_order_id=%s",[order_id])
+        with self.assertRaises(DatabaseError):
+            with transaction.atomic():
+                with connection.cursor() as c:
                     c.execute("UPDATE impex_trade_order_group SET accepted_quote_snapshot='{}'::jsonb WHERE id=%s",[group_id])
 
     def test_expired_quote_cannot_be_accepted(self):
