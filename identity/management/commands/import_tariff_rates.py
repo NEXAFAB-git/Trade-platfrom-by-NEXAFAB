@@ -18,7 +18,8 @@ DATA_STATUSES={"official","non_binding","manual_review"}
 REQUIRED={"source_version","jurisdiction_country","hs_code","tariff_line_code","description",
           "effective_from","component_code","component_name","rate_type","source_url","data_status"}
 ALLOWED=REQUIRED|{"origin_country","effective_until","ad_valorem_pct","specific_amount",
-                  "specific_currency","specific_unit","source_record_id","legal_reference","source_notes"}
+                  "specific_currency","specific_unit","source_record_id","legal_reference","source_notes",
+                  "coverage_status"}
 
 
 def _domain(url):
