@@ -23,7 +23,7 @@ pip install -r poc/saleor/requirements.txt
 export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/impex_poc
 python database/schema/apply.py
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f poc/saleor/schema/0001_saleor_commerce_poc.sql
-pytest -q poc/saleor/tests
+python -m pytest -q poc/saleor/tests
 ```
 
 On PowerShell:
@@ -39,6 +39,12 @@ pytest -q poc/saleor/tests
 ```
 
 The Saleor POC SQL is deliberately separate from the canonical IMPEX migration chain. Apply it only to a disposable POC database, never staging or production.
+
+## Monetary precision contract
+
+All POC monetary values use the centralized `poc.saleor.money` module. It validates currency codes against ISO 4217 currency data (PyCountry) and obtains each currency's minor-unit precision from Babel's CLDR currency data. Supplier offers, submitted quotes, quote listings, accepted snapshots and Saleor line-price payloads use the same formatter.
+
+The formatter preserves fixed currency scale (USD/EUR/PKR: 2 places; JPY: 0; BHD/KWD: 3), accepts insignificant database padding such as `Decimal("2.100000")` for USD, and rejects non-zero excess precision rather than silently rounding an agreed price. Monetary inputs must be `Decimal`, never binary floats.
 
 ## Saleor local runtime
 Use Saleor's official local-development platform, not a production deployment:
