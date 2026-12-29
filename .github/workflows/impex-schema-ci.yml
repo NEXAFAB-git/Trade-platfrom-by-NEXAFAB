@@ -81,7 +81,7 @@ jobs:
           main_ledger=$(psql -h 127.0.0.1 -U postgres -d impex_main -Atc "SELECT concat_ws(chr(124), version, checksum) FROM impex_schema_migrations ORDER BY version")
           spike_ledger=$(psql -h 127.0.0.1 -U postgres -d impex_spike -Atc "SELECT concat_ws(chr(124), version, checksum) FROM impex_schema_migrations ORDER BY version")
           test "$main_ledger" = "$spike_ledger"
-          test "$(psql -h 127.0.0.1 -U postgres -d impex_main -Atc "SELECT count(*) FROM impex_schema_migrations")" = "3"
+          test "$(psql -h 127.0.0.1 -U postgres -d impex_main -Atc "SELECT count(*) FROM impex_schema_migrations")" = "4"
 
       - name: Verify canonical tables and indexes
         env:
