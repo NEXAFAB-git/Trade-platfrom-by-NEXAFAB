@@ -94,19 +94,28 @@ class BusinessInvitationFlowTests(unittest.TestCase):
                           {"email": email or self.invitee_email, "role": role})
 
     def _raw_token(self):
+        # Match the queued email token to the current DB digest. created_at uses
+        # transaction-scoped now(), so timestamp ordering is not a safe selector.
         with connection.cursor() as cursor:
             cursor.execute(
+                "SELECT token_hash FROM impex_buyer_invitation WHERE business_id=%s",
+                [self.business_id],
+            )
+            invitation = cursor.fetchone()
+            cursor.execute(
                 """SELECT payload_ciphertext FROM impex_email_outbox
-                   WHERE recipient = %s ORDER BY created_at DESC LIMIT 1""",
+                   WHERE recipient = %s ORDER BY created_at DESC""",
                 [self.invitee_email],
             )
-            row = cursor.fetchone()
-        self.assertIsNotNone(row, "Invitation email should be queued.")
+            rows = cursor.fetchall()
+        self.assertIsNotNone(invitation, "Invitation should exist.")
         cipher = Fernet(settings.IMPEX_EMAIL_ENCRYPTION_KEY.encode("ascii"))
-        payload = json.loads(cipher.decrypt(bytes(row[0])).decode("utf-8"))
-        match = re.search(r"token=([^\s]+)", payload["body"])
-        self.assertIsNotNone(match)
-        return match.group(1)
+        for row in rows:
+            payload = json.loads(cipher.decrypt(bytes(row[0])).decode("utf-8"))
+            match = re.search(r"token=([^\\s]+)", payload["body"])
+            if match and hash_secret(match.group(1)) == invitation[0]:
+                return match.group(1)
+        self.fail("No queued invitation email matches the current invitation token.")
 
     def test_create_queues_encrypted_email_and_hashes_token(self):
         response = self._create()
