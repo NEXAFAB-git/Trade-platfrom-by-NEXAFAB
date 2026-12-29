@@ -2,7 +2,7 @@ name: Saleor POC Tests
 
 on:
   push:
-    branches: [spike/saleor-commerce-poc]
+    branches: [main, spike/saleor-commerce-poc]
     paths: ["poc/saleor/**", "database/schema/**", ".github/workflows/saleor-poc.yml"]
   pull_request:
     branches: [main]
