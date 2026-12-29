@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import re
 import uuid
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from django.db import connection, transaction, IntegrityError
@@ -73,7 +73,7 @@ SCENARIO_SELECT = """SELECT id,name,product_id,hs_code_id,origin_country,destina
  FROM impex_landed_cost_scenario"""
 
 
-def _components_for(scenario_id):
+def _components_for(scenario_id, base_currency):
     with connection.cursor() as cursor:
         cursor.execute(
             """SELECT component_type,amount,currency,fx_rate,base_amount,fx_source,
@@ -83,7 +83,7 @@ def _components_for(scenario_id):
         rows=cursor.fetchall()
     return [{
         "type":r[0],"amount":str(r[1]),"currency":r[2].strip(),"fx_rate":str(r[3]),
-        "base_amount":str(r[4]),"base_currency":None,"fx_source":r[5],
+        "base_amount":str(r[4]),"base_currency":base_currency,"fx_source":r[5],
         "fx_effective_date":_iso_date(r[6]),"fx_retrieved_at":r[7].isoformat(),
         "calculation_basis":_json_value(r[8]),
     } for r in rows]
@@ -227,6 +227,7 @@ def landed_cost_collection(request, business_id):
             "This is an indicative estimate, not a customs assessment or binding tariff ruling.",
             "Duty and tax percentages are user-supplied assumptions; no official tariff determination is performed.",
             "The tax-base formula is a generic estimate and must be checked against destination-country law.",
+            "Incoterm is recorded for context and does not change this calculation formula.",
             "Freight and insurance are required to complete the generic customs-value calculation.",
         ],
     }
@@ -245,7 +246,7 @@ def landed_cost_collection(request, business_id):
                       for k,v in normalized.items()},
     }
     scenario_id=str(uuid.uuid4())
-    retrieved_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc)
+    retrieved_at=datetime.now(timezone.utc)
     try:
         with transaction.atomic():
             with connection.cursor() as cursor:
@@ -298,7 +299,7 @@ def landed_cost_collection(request, business_id):
     except IntegrityError:
         return JsonResponse({"detail":"Landed-cost scenario could not be saved."},status=409)
     response=_scenario_row(row)
-    response["components"]=_components_for(scenario_id)
+    response["components"]=_components_for(scenario_id,base_currency)
     return JsonResponse({"scenario":response},status=201)
 
 
@@ -313,5 +314,5 @@ def landed_cost_detail(request,business_id,scenario_id):
     if not row:
         return JsonResponse({"detail":"Landed-cost scenario not found."},status=404)
     scenario=_scenario_row(row)
-    scenario["components"]=_components_for(scenario_id)
+    scenario["components"]=_components_for(scenario_id,scenario["base_currency"])
     return JsonResponse({"scenario":scenario})
