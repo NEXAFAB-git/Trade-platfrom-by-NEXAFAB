@@ -66,6 +66,81 @@ def _iso_date(value):
     return value.isoformat() if value else None
 
 
+def _calculate_tariff_duty(rows,customs_value,quantity,unit,gross_weight,net_weight,rates):
+    results=[]
+    missing=[]
+    total=Decimal("0")
+    for row in rows:
+        code,name,rate_type,ad_valorem,specific_amount,currency,specific_unit,notes,basis_json=row
+        ad_amount=Decimal("0")
+        specific_base=Decimal("0")
+        specific_converted=Decimal("0")
+        fx_rate=None
+        fx_metadata=None
+        if rate_type in {"ad_valorem","compound"}:
+            if customs_value is None:
+                missing.append("customs_value")
+            else:
+                ad_amount=_bounded_money(customs_value*ad_valorem/Decimal("100"),"tariff_ad_valorem")
+        if rate_type in {"specific","compound"}:
+            if specific_unit=="kg_gross":
+                basis=gross_weight
+                missing_name="gross_weight_kg"
+            elif specific_unit=="100kg_gross":
+                basis=gross_weight/Decimal("100") if gross_weight is not None else None
+                missing_name="gross_weight_kg"
+            elif specific_unit=="kg_net":
+                basis=net_weight
+                missing_name="net_weight_kg"
+            elif specific_unit=="100kg_net":
+                basis=net_weight/Decimal("100") if net_weight is not None else None
+                missing_name="net_weight_kg"
+            elif specific_unit=="piece":
+                basis=quantity if unit.strip().lower() in {"piece","pieces","pcs","unit","units"} else None
+                missing_name="quantity_unit_piece"
+            elif specific_unit=="litre":
+                basis=quantity if unit.strip().lower() in {"litre","litres","liter","liters","l"} else None
+                missing_name="quantity_unit_litre"
+            else:
+                basis=None
+                missing_name="specific_unit_"+str(specific_unit)
+            if basis is None:
+                missing.append(missing_name)
+            else:
+                specific_base=_bounded_money(specific_amount*basis,"tariff_specific_base")
+                fx=rates[currency.strip()]
+                fx_rate=fx["rate"].quantize(FX_QUANTUM,rounding=ROUND_HALF_UP)
+                if not fx_rate.is_finite() or fx_rate<=0:
+                    raise ValueError("Tariff specific-duty FX rate is invalid.")
+                specific_converted=_bounded_money(specific_base*fx_rate,"tariff_specific_duty")
+                fx_metadata={
+                    "currency":currency.strip(),"rate":str(fx_rate),"source":fx["source"],
+                    "effective_date":_iso_date(fx["effective_date"]),
+                    "retrieved_at":fx["retrieved_at"].isoformat()
+                }
+        elif rate_type=="unknown":
+            missing.append("tariff_rate_"+code)
+        component_amount=_bounded_money(ad_amount+specific_converted,"tariff_component")
+        total=_bounded_money(total+component_amount,"tariff_duty_total")
+        results.append({
+            "code":code,"name":name,"rate_type":rate_type,
+            "ad_valorem_pct":str(ad_valorem) if ad_valorem is not None else None,
+            "ad_valorem_amount":str(ad_amount),
+            "specific_rate_amount":str(specific_amount) if specific_amount is not None else None,
+            "specific_rate_currency":currency.strip() if currency else None,
+            "specific_unit":specific_unit,
+            "specific_basis":str(basis) if rate_type in {"specific","compound"} and 'basis' in locals() and basis is not None else None,
+            "specific_base_amount":str(specific_base),
+            "specific_duty_base_currency_amount":str(specific_converted),
+            "specific_fx":fx_metadata,
+            "calculated_amount":str(component_amount),"source_notes":notes,
+            "calculation_basis":_json_value(basis_json)
+        })
+        if 'basis' in locals():
+            del basis
+    return (None if missing else total),results,sorted(set(missing))
+
+
 def _scenario_row(row):
     return {
         "id":row[0],"name":row[1],"product_id":row[2],"hs_code_id":row[3],
