@@ -23,9 +23,11 @@ FLOW_CODES={"M","X","RX","RM","MIP","XIP","MOP","XOP","MIF","XIF","DX","FM"}
 MAX_PERIODS=5
 
 
-def _country_code(value,field):
+def _country_code(value,field,allow_all=False):
+    if allow_all and isinstance(value,str) and value.strip().lower()=="all":
+        return "all"
     if isinstance(value,bool) or not str(value).isdigit() or int(value)<0 or int(value)>999:
-        raise ValueError(f"{field} must be a valid UN Comtrade numeric country code.")
+        raise ValueError(f"{field} must be a UN Comtrade numeric country code or all.")
     return int(value)
 
 
@@ -34,9 +36,9 @@ def _normalize_search(data):
     if direction is not None:
         if not isinstance(direction,str) or direction.strip().lower() not in {"import","export"}:
             raise ValueError("trade_direction must be import or export.")
-        origin=_country_code(data.get("origin_country_code"),"origin_country_code")
-        destination=_country_code(data.get("destination_country_code"),"destination_country_code")
-        if origin==0 or destination==0:
+        origin=_country_code(data.get("origin_country_code"),"origin_country_code",allow_all=True)
+        destination=_country_code(data.get("destination_country_code"),"destination_country_code",allow_all=True)
+        if origin==0 or destination==0 or (origin=="all" and destination=="all"):
             raise ValueError("Origin and destination must be specific country codes, not World.")
         direction=direction.strip().lower()
         # Comtrade's reporter is the exporting country for exports and importing
@@ -48,8 +50,8 @@ def _normalize_search(data):
         }
     else:
         # Advanced provider-level mode is retained for explicit Comtrade flow analysis.
-        reporter=_country_code(data.get("reporter_code"),"reporter_code")
-        partner=_country_code(data.get("partner_code"),"partner_code")
+        reporter=_country_code(data.get("reporter_code"),"reporter_code",allow_all=True)
+        partner=_country_code(data.get("partner_code"),"partner_code",allow_all=True)
         flow=data.get("flow_code")
         if not isinstance(flow,str) or flow.strip().upper() not in FLOW_CODES:
             raise ValueError("flow_code must be a supported UN Comtrade trade-flow code.")
