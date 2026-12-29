@@ -116,6 +116,21 @@ class TradeIntelligenceApiTests(unittest.TestCase):
         self.assertIsNone(record["reporter_iso"])
         self.assertEqual(record["trade_value_currency"],"USD")
         self.assertEqual(detail.json()["pagination"]["total"],1)
+        with connection.cursor() as c:
+            c.execute(
+                """INSERT INTO impex_trade_country_reference
+                   (reporter_code,name,iso2,iso3,is_group,source_url,retrieved_at)
+                   VALUES (756,'Switzerland','CH','CHE',false,
+                           'https://comtradeapi.un.org/files/v1/app/reference/partnerAreas.json',now())
+                   ON CONFLICT (reporter_code) DO UPDATE SET name=EXCLUDED.name""")
+        analysis=self.client.get(
+            f"/api/businesses/{self.business_id}/trade-intelligence/searches/{search['id']}/analysis")
+        self.assertEqual(analysis.status_code,200,analysis.content)
+        self.assertEqual(analysis.json()["summary"]["total_trade_value_usd"],"123456.780000")
+        self.assertEqual(analysis.json()["annual_trend"][0]["period"],"2024")
+        self.assertEqual(analysis.json()["top_partner_markets"][0]["partner_name"],"Switzerland")
+        self.assertEqual(analysis.json()["top_partner_markets"][0]["share_pct"],"100.00")
+        self.assertEqual(analysis.json()["market_signal"]["signal"],"insufficient_history")
 
     def test_country_reference_refreshes_and_then_uses_cached_official_codes(self):
         reference={
