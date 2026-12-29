@@ -4,6 +4,8 @@
 This milestone provides source-backed annual merchandise trade statistics through the official UN Comtrade API. It is not a shipment-tracking feed and does not claim to identify individual containers, vessels, bills of lading or shipment status.
 
 ## Provider and data access
+
+**Licensing gate:** UN Comtrade data is not enabled for cross-tenant redistribution by default. Set `UN_COMTRADE_DATA_USE_AUTHORIZED=true` only after the operator has confirmed the required UNSD licence/permission for this deployment and its customer data-sharing model. Without this explicit setting, trade-statistics search, detail and analysis endpoints return HTTP 503. The official policy describes internal-use limits and requires permission/licensing for broader re-dissemination; see the [UN Comtrade data-use policy](https://uncomtrade.org/docs/policy-on-comtrade-data-use/).
 - Provider: UN Comtrade.
 - Public preview is used when `UN_COMTRADE_API_KEY` is not configured.
 - A configured subscription key switches the adapter to the registered data API.
