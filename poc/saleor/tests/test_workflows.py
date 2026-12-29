@@ -3,6 +3,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
+import psycopg
 
 from poc.saleor.workflows import (
     SaleorOrderReconciliationRequired,
