@@ -2,6 +2,7 @@ from django.urls import path
 from . import businesses, catalog, company_verification, importers, rfqs, landed_cost, discovery, trade_intelligence
 
 urlpatterns = [
+    path("<str:business_id>/trade-intelligence/reference-countries", trade_intelligence.trade_intelligence_country_reference, name="trade-intelligence-country-reference"),
     path("<str:business_id>/trade-intelligence/searches", trade_intelligence.trade_intelligence_searches, name="trade-intelligence-searches"),
     path("<str:business_id>/trade-intelligence/searches/<str:search_id>", trade_intelligence.trade_intelligence_search_detail, name="trade-intelligence-search-detail"),
     path("<str:business_id>/supplier-discovery", discovery.supplier_discovery, name="supplier-discovery"),
