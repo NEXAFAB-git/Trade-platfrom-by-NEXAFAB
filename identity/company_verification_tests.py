@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 import uuid
 import unittest
 
@@ -13,6 +15,7 @@ django.setup()
 from django.conf import settings
 from django.db import connection
 from django.test import Client
+from django.core.files.uploadedfile import SimpleUploadedFile
 
 from .security import hash_secret
 
@@ -73,6 +76,44 @@ class CompanyVerificationTests(unittest.TestCase):
         with connection.cursor() as cursor:
             cursor.execute("SELECT status,verification_status FROM impex_buyer_business WHERE id=%s",[self.business_id])
             self.assertEqual(cursor.fetchone(),("active","not_submitted"))
+
+
+    def test_registration_document_upload_download_and_submission(self):
+        self.create_company()
+        document_bytes = b"%PDF-1.4\\nIMPEX verification test document\\n"
+        previous_root = os.environ.get("IMPEX_PRIVATE_DOCUMENT_ROOT")
+        with tempfile.TemporaryDirectory() as storage_root:
+            os.environ["IMPEX_PRIVATE_DOCUMENT_ROOT"] = storage_root
+            try:
+                upload = self.client.post(
+                    f"/api/businesses/{self.business_id}/verification/documents",
+                    data={
+                        "document_type": "registration_certificate",
+                        "file": SimpleUploadedFile("registration.pdf", document_bytes, content_type="application/pdf"),
+                    },
+                    REMOTE_ADDR=self.ip,
+                )
+                self.assertEqual(upload.status_code, 201, upload.content)
+                document_id = upload.json()["document"]["id"]
+                downloaded = self.client.get(
+                    f"/api/businesses/{self.business_id}/verification/documents/{document_id}",
+                    REMOTE_ADDR=self.ip,
+                )
+                self.assertEqual(downloaded.status_code, 200)
+                self.assertEqual(b"".join(downloaded.streaming_content), document_bytes)
+                submitted = self.post_json(
+                    f"/api/businesses/{self.business_id}/verification/submit", {}
+                )
+                self.assertEqual(submitted.status_code, 200, submitted.content)
+                status = self.client.get(
+                    f"/api/businesses/{self.business_id}/verification", REMOTE_ADDR=self.ip
+                )
+                self.assertEqual(status.json()["business"]["verification_status"], "submitted")
+            finally:
+                if previous_root is None:
+                    os.environ.pop("IMPEX_PRIVATE_DOCUMENT_ROOT", None)
+                else:
+                    os.environ["IMPEX_PRIVATE_DOCUMENT_ROOT"] = previous_root
 
     def test_submission_requires_registration_certificate(self):
         self.create_company()
