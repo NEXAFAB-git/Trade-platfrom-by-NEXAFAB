@@ -7,7 +7,7 @@ This is an isolated experiment on `spike/saleor-commerce-poc`. It is not product
 - A buyer can create an RFQ and compare supplier quotes.
 - Accepting a quote stores an immutable commercial snapshot.
 - Each accepted supplier quote maps to its own Saleor draft order, grouped under one IMPEX buyer-facing trade order group. This is the safer first model to test; it avoids assuming Saleor natively splits a multi-vendor cart.
-- Saleor order and fulfillment events can be ingested idempotently after signature verification.
+- Raw Saleor webhook payloads can be parsed and duplicate byte-identical deliveries recorded once. Production signature verification and asynchronous processing are explicitly not implemented.
 
 ## Prerequisites
 - Python 3.12+
