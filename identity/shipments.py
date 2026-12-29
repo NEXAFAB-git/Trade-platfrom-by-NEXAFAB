@@ -144,7 +144,7 @@ def _update_current_from_events(shipment_id):
             cursor.execute("UPDATE impex_shipment SET current_eta=%s WHERE id=%s",[eta,shipment_id])
             return
         status,occurred_at,event_type=latest
-        if status in {"arrived","delivered"}:
+        if status in {"arrived","delivered","cancelled"}:
             eta=None
         cursor.execute(
             """UPDATE impex_shipment SET current_status=%s,last_event_at=%s,current_eta=%s,
@@ -317,20 +317,19 @@ def create_order_shipment(request,business_id,order_id):
             return JsonResponse({"detail":f"{key} must be a two-letter country code."},status=400)
     shipment_id=str(uuid.uuid4())
     tracking_reference=f"IMX-SHP-{shipment_id[:10].upper()}"
-    with connection.cursor() as cursor:
-        cursor.execute(
-            """SELECT o.status,g.buyer_business_id,o.supplier_business_id
-               FROM impex_trade_order o JOIN impex_trade_order_group g ON g.id=o.trade_order_group_id
-               WHERE o.id=%s""",[order_id])
-        order=cursor.fetchone()
-    if not order:
-        return JsonResponse({"detail":"Order not found."},status=404)
-    if not _side_permission(context,business_id,order[1],order[2],write=True):
-        return JsonResponse({"detail":"You do not have permission to create shipments for this order."},status=403)
-    if order[0] in {"fulfilled","cancelled","reconciliation_required"}:
-        return JsonResponse({"detail":"A shipment cannot be added to an order in its current status."},status=409)
     with transaction.atomic():
         with connection.cursor() as cursor:
+            cursor.execute(
+                """SELECT o.status,g.buyer_business_id,o.supplier_business_id
+                   FROM impex_trade_order o JOIN impex_trade_order_group g ON g.id=o.trade_order_group_id
+                   WHERE o.id=%s FOR UPDATE OF o""",[order_id])
+            order=cursor.fetchone()
+            if not order:
+                return JsonResponse({"detail":"Order not found."},status=404)
+            if not _side_permission(context,business_id,order[1],order[2],write=True):
+                return JsonResponse({"detail":"You do not have permission to create shipments for this order."},status=403)
+            if order[0] in {"fulfilled","cancelled","reconciliation_required"}:
+                return JsonResponse({"detail":"A shipment cannot be added to an order in its current status."},status=409)
             cursor.execute(
                 """INSERT INTO impex_shipment
                    (id,trade_order_id,tracking_reference,carrier_scac,bill_of_lading,booking_number,
@@ -454,7 +453,7 @@ def create_manual_shipment_event(request,business_id,shipment_id):
     planned=data.get("planned",False)
     if event_type not in EVENT_TYPES or not isinstance(description,str) or not description.strip() or len(description)>500:
         return JsonResponse({"detail":"event_type and a description of at most 500 characters are required."},status=400)
-    if status_after not in SHIPMENT_STATUSES-{"pending","cancelled"}:
+    if status_after not in SHIPMENT_STATUSES-{"pending"}:
         return JsonResponse({"detail":"Unsupported status_after."},status=400)
     if not isinstance(planned,bool):
         return JsonResponse({"detail":"planned must be a boolean."},status=400)
@@ -521,6 +520,9 @@ def vizion_webhook(request,callback_token):
         return JsonResponse({"detail":"Webhook payload does not match its tracking reference."},status=400)
     if organization_id and incoming_org!=organization_id:
         return JsonResponse({"detail":"Webhook organization does not match the subscription."},status=403)
+    milestones=payload.get("milestones",[])
+    if not isinstance(milestones,list):
+        return JsonResponse({"detail":"milestones must be an array."},status=400)
     with transaction.atomic():
         with connection.cursor() as cursor:
             cursor.execute(
@@ -533,9 +535,6 @@ def vizion_webhook(request,callback_token):
             delivery=cursor.fetchone()
             if not delivery:
                 return JsonResponse({"received":True,"duplicate":True})
-            milestones=payload.get("milestones",[])
-            if not isinstance(milestones,list):
-                return JsonResponse({"detail":"milestones must be an array."},status=400)
             for milestone in milestones:
                 if not isinstance(milestone,dict):
                     continue
