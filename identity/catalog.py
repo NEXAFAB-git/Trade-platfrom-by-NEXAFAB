@@ -412,3 +412,107 @@ def public_supplier_listings(request, business_id):
         "unit":r[11],"min_quantity":str(r[12]),"valid_from":r[13].isoformat() if r[13] else None,
         "valid_until":r[14].isoformat() if r[14] else None}} for r in rows],
         "pagination":{"page":page,"page_size":size}})
+
+
+@require_http_methods(["PATCH"])
+def supplier_listing_detail(request, business_id, listing_id):
+    context, error = authorize_request(request, business_id, "supplier.manage")
+    if error:
+        return error
+    data, error = _json_body(request)
+    if error:
+        return error
+    allowed = {"title": 200, "description": 5000}
+    values = {}
+    for field, limit in allowed.items():
+        if field in data:
+            value = data[field]
+            if value is not None and (not isinstance(value, str) or len(value) > limit):
+                return JsonResponse({"detail": f"{field} must be at most {limit} characters."}, status=400)
+            values[field] = value.strip() if isinstance(value, str) and value.strip() else None
+    if "origin_country" in data:
+        country = data["origin_country"]
+        if country is not None and (not isinstance(country, str) or len(country) != 2 or not country.isalpha()):
+            return JsonResponse({"detail": "origin_country must be a two-letter country code."}, status=400)
+        values["origin_country"] = country.upper() if country else None
+    if "lead_time_days" in data:
+        lead = data["lead_time_days"]
+        if lead is not None and (not isinstance(lead, int) or lead < 0 or lead > 3650):
+            return JsonResponse({"detail": "lead_time_days must be an integer from 0 to 3650."}, status=400)
+        values["lead_time_days"] = lead
+    publication = data.get("publication_status")
+    if publication is not None and publication not in {"draft", "published", "paused", "removed"}:
+        return JsonResponse({"detail": "Invalid publication_status."}, status=400)
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """SELECT b.verification_status,s.publication_status
+               FROM impex_buyer_business b
+               LEFT JOIN impex_supplier_profile s ON s.business_id=b.id
+               WHERE b.id=%s AND b.status='active' AND b.deleted_at IS NULL""",
+            [business_id],
+        )
+        business = cursor.fetchone()
+        if not business:
+            return JsonResponse({"detail": "Business not found."}, status=404)
+        if publication == "published" and (business[0] != "approved" or business[1] != "published"):
+            return JsonResponse({"detail": "An approved company and published supplier profile are required."}, status=409)
+        if publication:
+            values["publication_status"] = publication
+        if not values:
+            return JsonResponse({"detail": "No supported listing fields supplied."}, status=400)
+        assignments = ", ".join(f"{field}=%s" for field in values)
+        cursor.execute(
+            f"""UPDATE impex_supplier_listing SET {assignments},updated_at=now(),
+                       updated_by_user_id=%s
+                WHERE id=%s AND supplier_business_id=%s AND status NOT IN ('removed','suspended')
+                RETURNING id""",
+            [*values.values(), context["actor"]["id"], listing_id, business_id],
+        )
+        if not cursor.fetchone():
+            return JsonResponse({"detail": "Supplier listing not found or no longer editable."}, status=404)
+    return JsonResponse({"detail": "Supplier listing updated.", "publication_status": publication})
+
+
+@require_http_methods(["POST"])
+def supplier_listing_offer_collection(request, business_id, listing_id):
+    context, error = authorize_request(request, business_id, "supplier.manage")
+    if error:
+        return error
+    data, error = _json_body(request)
+    if error:
+        return error
+    try:
+        amount = Decimal(str(data.get("unit_price")))
+        minimum = Decimal(str(data.get("min_quantity")))
+    except (InvalidOperation, TypeError, ValueError):
+        return JsonResponse({"detail": "unit_price and min_quantity must be valid decimals."}, status=400)
+    currency, unit = data.get("currency"), data.get("unit")
+    if not amount.is_finite() or amount < 0 or not minimum.is_finite() or minimum <= 0:
+        return JsonResponse({"detail": "unit_price must be non-negative and min_quantity positive."}, status=400)
+    if not isinstance(currency, str) or len(currency) != 3 or not currency.isalpha() or not isinstance(unit, str) or not unit.strip() or len(unit) > 40:
+        return JsonResponse({"detail": "A three-letter currency and unit basis are required."}, status=400)
+    from datetime import date
+    valid_from, valid_until = data.get("valid_from"), data.get("valid_until")
+    try:
+        start = date.fromisoformat(valid_from) if valid_from else None
+        end = date.fromisoformat(valid_until) if valid_until else None
+    except (TypeError, ValueError):
+        return JsonResponse({"detail": "Offer validity dates must use YYYY-MM-DD."}, status=400)
+    if start and end and end < start:
+        return JsonResponse({"detail": "valid_until cannot be earlier than valid_from."}, status=400)
+    price_id = str(uuid.uuid4())
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """SELECT id FROM impex_supplier_listing
+               WHERE id=%s AND supplier_business_id=%s AND status NOT IN ('removed','suspended')""",
+            [listing_id, business_id],
+        )
+        if not cursor.fetchone():
+            return JsonResponse({"detail": "Supplier listing not found or no longer editable."}, status=404)
+        cursor.execute(
+            """INSERT INTO impex_offer_price
+               (id,supplier_listing_id,currency,unit_price,unit,min_quantity,valid_from,valid_until)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+            [price_id, listing_id, currency.upper(), amount, unit.strip(), minimum, start, end],
+        )
+    return JsonResponse({"offer_price_id": price_id, "detail": "Offer price added."}, status=201)
