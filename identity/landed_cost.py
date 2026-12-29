@@ -195,6 +195,73 @@ def landed_cost_collection(request, business_id):
             if not cursor.fetchone():
                 return JsonResponse({"detail":"Active HS code not found."},status=404)
 
+    tariff_schedule=None
+    tariff_components=[]
+    tariff_snapshot=None
+    if tariff_schedule_id:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """SELECT t.id,t.jurisdiction_country,t.origin_country,t.hs_code,t.tariff_line_code,
+                          t.description,t.effective_from,t.effective_until,t.source_url,t.legal_reference,
+                          t.data_status,t.coverage_status,t.source_version,s.name,s.data_use_status,
+                          s.terms_evidence_url
+                   FROM impex_tariff_schedule t
+                   JOIN impex_tariff_source_registry s ON s.id=t.source_registry_id
+                   WHERE t.id=%s AND s.is_active=true""",[tariff_schedule_id])
+            tariff_schedule=cursor.fetchone()
+            if not tariff_schedule:
+                return JsonResponse({"detail":"Official tariff schedule not found."},status=404)
+            if tariff_schedule[1].strip()!=destination or (tariff_schedule[2] and tariff_schedule[2].strip()!=origin):
+                return JsonResponse({"detail":"Tariff schedule jurisdiction or origin does not match this scenario."},status=409)
+            if tariff_schedule[6]>tariff_as_of or (tariff_schedule[7] and tariff_schedule[7]<tariff_as_of):
+                return JsonResponse({"detail":"Tariff schedule is not effective on tariff_as_of."},status=409)
+            if tariff_schedule[10]=="manual_review" or tariff_schedule[14] not in {"public_official","attribution_required"}:
+                return JsonResponse({"detail":"Tariff source or record is not cleared for calculation."},status=409)
+            cursor.execute(
+                """SELECT component_code,component_name,rate_type,ad_valorem_pct,
+                          specific_amount,specific_currency,specific_unit,source_notes,calculation_basis
+                   FROM impex_tariff_component WHERE tariff_schedule_id=%s
+                   ORDER BY component_code""",[tariff_schedule_id])
+            tariff_components=cursor.fetchall()
+            if not tariff_components:
+                return JsonResponse({"detail":"Tariff schedule has no duty components."},status=409)
+            catalog_code=None
+            if hs_code_id:
+                cursor.execute("SELECT code FROM impex_hs_code WHERE id=%s",[hs_code_id])
+                hs_row=cursor.fetchone()
+                catalog_code=hs_row[0] if hs_row else None
+            elif product_id:
+                cursor.execute(
+                    """SELECT h.code FROM impex_product p
+                       JOIN impex_hs_code h ON h.id=p.hs_code_id WHERE p.id=%s""",[product_id])
+                hs_row=cursor.fetchone()
+                catalog_code=hs_row[0] if hs_row else None
+            if catalog_code:
+                catalog_digits=re.sub(r"[^0-9]","",catalog_code)
+                tariff_codes=[re.sub(r"[^0-9]","",tariff_schedule[3]),
+                              re.sub(r"[^0-9]","",tariff_schedule[4])]
+                if not any(t and (t.startswith(catalog_digits) or catalog_digits.startswith(t)) for t in tariff_codes):
+                    return JsonResponse({"detail":"Tariff line does not match the selected catalog HS code."},status=409)
+        tariff_snapshot={
+            "id":tariff_schedule[0],"source_name":tariff_schedule[13],
+            "source_data_use_status":tariff_schedule[14],"source_terms_evidence_url":tariff_schedule[15],
+            "source_version":tariff_schedule[12],"jurisdiction_country":tariff_schedule[1].strip(),
+            "origin_country":tariff_schedule[2].strip() if tariff_schedule[2] else None,
+            "hs_code":tariff_schedule[3],"tariff_line_code":tariff_schedule[4],
+            "description":tariff_schedule[5],"effective_from":tariff_schedule[6].isoformat(),
+            "effective_until":tariff_schedule[7].isoformat() if tariff_schedule[7] else None,
+            "source_url":tariff_schedule[8],"legal_reference":tariff_schedule[9],
+            "data_status":tariff_schedule[10],"coverage_status":tariff_schedule[11],
+            "as_of":tariff_as_of.isoformat(),
+            "components":[{
+                "code":r[0],"name":r[1],"rate_type":r[2],
+                "ad_valorem_pct":str(r[3]) if r[3] is not None else None,
+                "specific_amount":str(r[4]) if r[4] is not None else None,
+                "specific_currency":r[5].strip() if r[5] else None,
+                "specific_unit":r[6],"source_notes":r[7],"calculation_basis":_json_value(r[8])
+            } for r in tariff_components]
+        }
+
     # Obtain and persist one reference rate per distinct input currency.
     rates={}
     try:
