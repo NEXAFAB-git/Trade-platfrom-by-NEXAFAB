@@ -312,7 +312,7 @@ class BusinessInvitationTests(unittest.TestCase):
             encrypted=c.fetchone()[0]
         cipher=Fernet(settings.IMPEX_EMAIL_ENCRYPTION_KEY.encode("ascii"))
         payload=json.loads(cipher.decrypt(bytes(encrypted)).decode())
-        token=re.search(r"token=([^\\s]+)",payload["body"]).group(1)
+        token=re.search(r"token=([^\s]+)",payload["body"]).group(1)
         verified=self.post(client,"/api/auth/verify-email",{"token":token},ip)
         self.assertEqual(verified.status_code,200,verified.content)
         login=self.post(client,"/api/auth/login",{"email":email,"password":self.password},ip)
@@ -339,7 +339,7 @@ class BusinessInvitationTests(unittest.TestCase):
                       [email or self.invitee_email])
             encrypted=c.fetchone()[0]
         payload=json.loads(Fernet(settings.IMPEX_EMAIL_ENCRYPTION_KEY.encode("ascii")).decrypt(bytes(encrypted)).decode())
-        token=re.search(r"token=([^\\s]+)",payload["body"]).group(1)
+        token=re.search(r"token=([^\s]+)",payload["body"]).group(1)
         return response.json()["invitation"]["id"],token
 
     def tearDown(self):
