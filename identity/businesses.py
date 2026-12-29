@@ -24,11 +24,11 @@ def list_businesses(request):
         return JsonResponse({"detail": "Authentication required."}, status=401)
     with connection.cursor() as cursor:
         cursor.execute(
-            """SELECT b.id, b.name, b.country_code, b.status, m.role, m.member_number
+            """SELECT b.id, b.name, b.country_code, b.status, m.role, m.member_number, b.verification_status
                FROM impex_buyer_membership m
                JOIN impex_buyer_business b ON b.id = m.business_id
                WHERE m.actor_id = %s AND m.status = 'active' AND m.deleted_at IS NULL
-                 AND b.status = 'active' AND b.deleted_at IS NULL
+                 AND b.deleted_at IS NULL
                ORDER BY b.name, b.id""",
             [actor["id"]],
         )
@@ -36,7 +36,8 @@ def list_businesses(request):
     return JsonResponse({"businesses": [
         {"id": r[0], "name": r[1], "country_code": r[2], "status": r[3],
          "role": r[4], "member_number": r[5],
-         "permissions": sorted(ROLE_PERMISSIONS.get(r[4], set()))}
+         "permissions": sorted(ROLE_PERMISSIONS.get(r[4], set())),
+         "verification_status": r[6]}
         for r in rows
     ]})
 
@@ -48,7 +49,7 @@ def business_context(request, business_id):
         return error
     return JsonResponse({"business": {
         "id": context["business_id"], "name": context["business_name"],
-        "country_code": context["country_code"], "status": context["business_status"],
+        "country_code": context["country_code"], "legal_name": context["legal_name"], "status": context["business_status"],
     }, "membership": {
         "id": context["membership_id"], "role": context["role"],
         "member_number": context["member_number"],
@@ -173,5 +174,6 @@ def change_member_role(request, business_id, membership_id):
 @require_http_methods(["GET", "POST"])
 def business_collection(request):
     if request.method == "POST":
+        from .company_verification import create_business
         return create_business(request)
     return list_businesses(request)
