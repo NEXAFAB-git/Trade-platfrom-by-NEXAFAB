@@ -157,6 +157,9 @@ class Command(BaseCommand):
                 data_status=(row.get("data_status") or "").strip()
                 if data_status not in DATA_STATUSES:
                     raise ValueError("Unsupported data_status.")
+                coverage_status=(row.get("coverage_status") or "partial").strip()
+                if coverage_status not in {"partial","base_duty_only","complete_duty_components"}:
+                    raise ValueError("Unsupported coverage_status.")
                 source_record_id=(row.get("source_record_id") or "").strip() or None
                 legal_reference=(row.get("legal_reference") or "").strip() or None
                 notes=(row.get("source_notes") or "").strip() or None
@@ -169,7 +172,7 @@ class Command(BaseCommand):
                     "component_name":component_name,"rate_type":rate_type,"ad_valorem":ad_valorem,
                     "specific_amount":specific_amount,"currency":currency,"unit":unit,
                     "source_url":source_url,"data_status":data_status,"source_record_id":source_record_id,
-                    "legal_reference":legal_reference,"notes":notes,"raw":row
+                    "legal_reference":legal_reference,"notes":notes,"coverage_status":coverage_status,"raw":row
                 })
             except (ValueError,TypeError) as exc:
                 if len(errors)<100:
