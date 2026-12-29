@@ -41,6 +41,7 @@ class SaleorClient:
         lines: list[dict[str, Any]],
         impex_group_id: str,
         impex_quote_id: str,
+        external_reference: str | None = None,
     ) -> dict[str, Any]:
         """Create one supplier-scoped draft order with negotiated line prices.
 
@@ -57,7 +58,7 @@ class SaleorClient:
         """
         data = self.execute(mutation, {"input": {
             "channelId": channel_id,
-            "externalReference": f"impex:{impex_group_id}",
+            "externalReference": external_reference or f"impex:{impex_group_id}",
             "userEmail": buyer_email,
             "lines": lines,
             "metadata": [
