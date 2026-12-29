@@ -11,6 +11,9 @@ CREATE TABLE IF NOT EXISTS impex_supplier_source_registry (
   city text NULL,
   data_use_status text NOT NULL DEFAULT 'not_reviewed'
     CHECK (data_use_status IN ('not_reviewed','internal_use_only','contact_permitted','redistribution_authorized','restricted')),
+  terms_evidence_url text NULL,
+  terms_reviewed_at timestamptz NULL,
+  terms_reviewed_by text NULL,
   source_notes text NULL,
   source_snapshot_date date NULL,
   is_active boolean NOT NULL DEFAULT true,
