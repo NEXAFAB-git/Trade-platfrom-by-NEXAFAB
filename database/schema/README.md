@@ -35,3 +35,4 @@ The runner applies ordered SQL files, records SHA-256 checksums in `impex_schema
 - `0007_business_membership_authorization.sql` — creator-owner membership backfill and membership authorization foundation.
 - `0008_business_invitation_lifecycle.sql` — explicit expired invitation state and database-enforced uniqueness for pending invitations per business/email.
 - `0009_company_verification_workflow.sql` — company profile fields, separate platform reviewer grants, and private document metadata.
+- `0010_product_catalog_supplier_marketplace.sql` — normalized product categories and versioned HS codes, supplier profiles, listing publication controls and optional Saleor external references.

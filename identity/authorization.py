@@ -8,11 +8,11 @@ ROLE_PERMISSIONS = {
         "business.read", "members.read", "members.manage",
         "invitations.create", "invitations.revoke",
         "procurement.read", "procurement.write",
-        "finance.read", "finance.write", "business.settings.manage",
+        "finance.read", "finance.write", "business.settings.manage", "supplier.manage",
     },
     "procurement_manager": {
         "business.read", "members.read", "invitations.create", "invitations.revoke",
-        "procurement.read", "procurement.write",
+        "procurement.read", "procurement.write", "supplier.manage",
     },
     "buyer": {"business.read", "members.read", "procurement.read", "procurement.write"},
     "finance": {"business.read", "members.read", "finance.read", "finance.write"},
