@@ -37,6 +37,8 @@ class TradeIntelligenceValidationTests(unittest.TestCase):
         self.assertEqual((export["origin_country_code"],export["destination_country_code"]),(586,756))
         imported=_normalize_search({**common,"trade_direction":"import"})
         self.assertEqual((imported["reporter_code"],imported["partner_code"],imported["flow_code"]),(756,586,"M"))
+        all_destinations=_normalize_search({**common,"destination_country_code":"all","trade_direction":"export"})
+        self.assertEqual((all_destinations["reporter_code"],all_destinations["partner_code"]),(586,"all"))
 
     def test_rejects_invalid_country_flow_hs_and_periods(self):
         base={"reporter_code":586,"partner_code":756,"flow_code":"X","hs_code":"6302","periods":["2024"]}
@@ -127,7 +129,9 @@ class TradeIntelligenceApiTests(unittest.TestCase):
             ],
             "metadata":{"source_url":"https://comtradeapi.un.org/files/v1/app/reference/Reporters.json"}
         }
-        with patch("identity.trade_intelligence.fetch_reporter_reference",return_value=reference) as fetch:
+        partner_reference={"records":[],"metadata":{"source_url":"https://comtradeapi.un.org/files/v1/app/reference/partnerAreas.json"}}
+        with patch("identity.trade_intelligence.fetch_reporter_reference",return_value=reference) as fetch, \
+             patch("identity.trade_intelligence.fetch_partner_reference",return_value=partner_reference) as partner_fetch:
             first=self.client.get(f"/api/businesses/{self.business_id}/trade-intelligence/reference-countries")
             second=self.client.get(f"/api/businesses/{self.business_id}/trade-intelligence/reference-countries",{"q":"pak"})
         self.assertEqual(first.status_code,200,first.content)
@@ -137,6 +141,7 @@ class TradeIntelligenceApiTests(unittest.TestCase):
         self.assertEqual(second.json()["countries"][0]["code"],586)
         self.assertEqual(second.json()["countries"][0]["iso3"],"PAK")
         fetch.assert_called_once()
+        partner_fetch.assert_called_once()
 
     def test_invalid_search_is_rejected_before_provider_call(self):
         payload={"reporter_code":"PK","partner_code":756,"flow_code":"X","hs_code":"6302","periods":["2024"]}
