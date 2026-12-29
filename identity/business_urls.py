@@ -3,6 +3,7 @@ from . import businesses, company_verification
 
 urlpatterns = [
     path("create", company_verification.create_business, name="business-create"),
+    path("<str:business_id>/profile/update", company_verification.update_company_profile, name="business-profile-update"),
     path("<str:business_id>/verification", company_verification.company_verification_status, name="business-verification-status"),
     path("<str:business_id>/verification/documents", company_verification.upload_company_document, name="business-verification-document-upload"),
     path("<str:business_id>/verification/documents/<str:document_id>", company_verification.download_company_document, name="business-verification-document-download"),
