@@ -157,7 +157,7 @@ def _update_current_from_events(shipment_id):
                  is_active=CASE WHEN %s IN ('delivered','cancelled') THEN false ELSE true END,
                  updated_at=now()
                WHERE id=%s""",
-            [status,occurred_at,event_type,occurred_at,occurred_at,event_type,occurred_at,occurred_at,
+            [status,occurred_at,eta,event_type,occurred_at,occurred_at,event_type,occurred_at,occurred_at,
              event_type,occurred_at,occurred_at,status,shipment_id])
 
 
@@ -223,16 +223,28 @@ def shipment_collection(request,business_id):
     try:
         if date_from:
             date.fromisoformat(date_from)
-            where.append("EXISTS (SELECT 1 FROM impex_shipment_event e WHERE e.shipment_id=s.id AND e.occurred_at >= %s)")
-            params.append(date_from+"T00:00:00+00:00")
         if date_to:
             date.fromisoformat(date_to)
-            where.append("EXISTS (SELECT 1 FROM impex_shipment_event e WHERE e.shipment_id=s.id AND e.occurred_at < (%s::date + interval '1 day'))")
-            params.append(date_to)
         if date_from and date_to and date_from>date_to:
             raise ValueError
+        if date_from or date_to:
+            date_conditions=["e.shipment_id=s.id"]
+            if date_from:
+                date_conditions.append("e.occurred_at >= %s")
+                params.append(date_from+"T00:00:00+00:00")
+            if date_to:
+                date_conditions.append("e.occurred_at < (%s::date + interval '1 day')")
+                params.append(date_to)
+            where.append("EXISTS (SELECT 1 FROM impex_shipment_event e WHERE "+" AND ".join(date_conditions)+")")
     except ValueError:
         return JsonResponse({"detail":"date_from and date_to must be valid ISO dates with date_from not after date_to."},status=400)
+    for key,column in (("origin_country","s.origin_country"),("destination_country","s.destination_country")):
+        value=request.GET.get(key,"").strip().upper()
+        if value:
+            if not re.fullmatch(r"[A-Z]{2}",value):
+                return JsonResponse({"detail":f"{key} must be a two-letter country code."},status=400)
+            where.append(f"{column}=%s")
+            params.append(value)
     clause=" AND ".join(where)
     with connection.cursor() as cursor:
         cursor.execute(
