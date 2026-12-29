@@ -210,6 +210,52 @@ class RFQWorkflowTests(unittest.TestCase):
         supplier_detail=self.supplier.get(f"/api/businesses/{self.supplier_id}/orders/{order_id}")
         self.assertEqual(supplier_detail.status_code,200,supplier_detail.content)
         self.assertEqual(len(supplier_detail.json()["items"]),1)
+        shipment_response=self.post_json(self.supplier,
+            f"/api/businesses/{self.supplier_id}/orders/{order_id}/shipments",{
+                "containers":["MSCU1234567"],"carrier_scac":"MSCU",
+                "bill_of_lading":"BOL-IMPEX-001","origin_unlocode":"PKKHI",
+                "destination_unlocode":"CHGVA","origin_country":"PK","destination_country":"CH"})
+        self.assertEqual(shipment_response.status_code,201,shipment_response.content)
+        shipment_id=shipment_response.json()["shipment"]["id"]
+        self.assertEqual(shipment_response.json()["tracking_mode"],"manual")
+        departed=self.post_json(self.supplier,
+            f"/api/businesses/{self.supplier_id}/shipments/{shipment_id}/events",{
+                "event_type":"vessel_departed","description":"Vessel departed origin port",
+                "status_after":"in_transit","occurred_at":"2026-12-29T12:00:00Z",
+                "vessel_name":"IMPEX TEST VESSEL","vessel_imo":"1234567"})
+        self.assertEqual(departed.status_code,201,departed.content)
+        planned=self.post_json(self.supplier,
+            f"/api/businesses/{self.supplier_id}/shipments/{shipment_id}/events",{
+                "event_type":"vessel_arrived","description":"Estimated vessel arrival at destination",
+                "status_after":"arrived","planned":True,"occurred_at":"2027-01-05T12:00:00Z"})
+        self.assertEqual(planned.status_code,201,planned.content)
+        detail=self.buyer.get(f"/api/businesses/{self.buyer_id}/shipments/{shipment_id}")
+        self.assertEqual(detail.status_code,200,detail.content)
+        self.assertEqual(detail.json()["shipment"]["status"],"in_transit")
+        self.assertEqual(detail.json()["shipment"]["eta"],"2027-01-05T12:00:00+00:00")
+        arrived=self.post_json(self.supplier,
+            f"/api/businesses/{self.supplier_id}/shipments/{shipment_id}/events",{
+                "event_type":"vessel_arrived","description":"Vessel arrived at destination port",
+                "status_after":"arrived","occurred_at":"2027-01-04T08:00:00Z"})
+        self.assertEqual(arrived.status_code,201,arrived.content)
+        delivered=self.post_json(self.supplier,
+            f"/api/businesses/{self.supplier_id}/shipments/{shipment_id}/events",{
+                "event_type":"delivered","description":"Container delivered to consignee",
+                "status_after":"delivered","occurred_at":"2027-01-06T10:00:00Z"})
+        self.assertEqual(delivered.status_code,201,delivered.content)
+        active_shipments=self.buyer.get(f"/api/businesses/{self.buyer_id}/shipments",{"vessel_imo":"1234567"})
+        self.assertEqual(active_shipments.status_code,200,active_shipments.content)
+        self.assertEqual(active_shipments.json()["pagination"]["total"],0)
+        shipment_history=self.buyer.get(
+            f"/api/businesses/{self.buyer_id}/shipments",
+            {"vessel_imo":"1234567","include_history":"true","date_from":"2027-01-04","date_to":"2027-01-06"})
+        self.assertEqual(shipment_history.status_code,200,shipment_history.content)
+        self.assertEqual(shipment_history.json()["pagination"]["total"],1)
+        self.assertEqual(shipment_history.json()["shipments"][0]["status"],"delivered")
+        with self.assertRaises(DatabaseError):
+            with transaction.atomic():
+                with connection.cursor() as c:
+                    c.execute("DELETE FROM impex_shipment_event WHERE shipment_id=%s",[shipment_id])
         acknowledged=self.post_json(self.supplier,f"/api/businesses/{self.supplier_id}/orders/{order_id}/status",{"status":"acknowledged"})
         self.assertEqual(acknowledged.status_code,200,acknowledged.content)
         processing=self.post_json(self.supplier,f"/api/businesses/{self.supplier_id}/orders/{order_id}/status",{"status":"processing"})
