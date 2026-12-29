@@ -8,6 +8,12 @@ GROUP BY b."id"
 ON CONFLICT ("business_id") DO UPDATE
 SET "last_number" = GREATEST("impex_buyer_member_counter"."last_number", EXCLUDED."last_number");
 
+UPDATE "impex_buyer_membership" m
+SET "role" = 'owner', "updated_at" = now()
+FROM "impex_buyer_business" b
+WHERE m."business_id" = b."id" AND m."actor_id" = b."created_by_actor_id"
+  AND m."status" = 'active' AND m."deleted_at" IS NULL;
+
 WITH missing_owners AS (
   SELECT b."id" AS business_id, b."created_by_actor_id" AS actor_id,
          COALESCE(c."last_number", 0) + 1 AS next_number

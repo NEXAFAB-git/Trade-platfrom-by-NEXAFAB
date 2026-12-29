@@ -326,6 +326,12 @@ class BusinessInvitationTests(unittest.TestCase):
                 (id,name,country_code,status,created_by_actor_id)
                 VALUES (%s,'Invitation Test Business','PK','active',%s)""",
                 [self.business_id,creator_id])
+            c.execute("""INSERT INTO impex_buyer_membership
+                (id,business_id,actor_id,role,status,member_number)
+                VALUES (%s,%s,%s,'owner','active','MEM-000001')""",
+                [str(uuid.uuid4()),self.business_id,creator_id])
+            c.execute("""INSERT INTO impex_buyer_member_counter (business_id,last_number)
+                         VALUES (%s,1)""",[self.business_id])
         return creator_id
 
     def create_invite(self, email=None):
@@ -381,7 +387,7 @@ class BusinessInvitationTests(unittest.TestCase):
             role,member_number=c.fetchone()
         self.assertEqual(status,"accepted")
         self.assertEqual(role,"buyer")
-        self.assertEqual(member_number,"MEM-000001")
+        self.assertEqual(member_number,"MEM-000002")
 
     def test_revoked_and_expired_invitations_cannot_be_accepted(self):
         self.register_login(self.creator,self.creator_email,self.ip)
