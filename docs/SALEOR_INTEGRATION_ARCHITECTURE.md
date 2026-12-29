@@ -33,6 +33,12 @@ Use Saleor as a dedicated commerce engine and keep IMPEX's trade-specific busine
 
 Keep only external IDs, mappings and required business snapshots in IMPEX. Do not duplicate live Saleor inventory or write directly to Saleor tables.
 
+## Source-level design implications
+
+The inspected Saleor 3.23.56 core models show that products/variants support metadata and external references, warehouses have channel-aware inventory associations, and an order can contain multiple fulfillments. This gives us useful commerce primitives, but multiple fulfillments do not themselves prove supplier isolation or automatic multi-vendor order splitting. The inspected product, warehouse and order models do not provide the full IMPEX vendor ownership model.
+
+Saleor App records have explicit permission assignments and App tokens are hashed at rest by Saleor. Webhook records support a secret and GraphQL subscription query. IMPEX must still store its own App credentials securely, grant least privilege, validate webhook authenticity and make event processing idempotent.
+
 ## Supplier marketplace
 - IMPEX creates and verifies Supplier X/Y and their memberships.
 - A Python adapter maps each supplier to vendor references, Saleor products/variants and warehouses.

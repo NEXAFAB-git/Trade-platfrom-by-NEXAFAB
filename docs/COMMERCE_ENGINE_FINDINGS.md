@@ -8,6 +8,20 @@ Saleor is the current commerce-engine candidate for IMPEX because its core is Py
 
 Saleor is not a turnkey multivendor B2B trade platform. Its marketplace recipe expects the application to implement vendor identity, vendor portals, vendor-level authorization, operator workflows and commission/payment orchestration. IMPEX retains its trade-specific domains.
 
+## Version and source-level inspection
+
+At this audit date, the latest stable Saleor Core release is 3.23.56. Its release-tagged project metadata declares Python >=3.12,<3.13 and BSD-3-Clause licensing. Pin a release tag rather than the development main branch; select the matching supported Dashboard release separately.
+
+The inspected 3.23.56 source files include product, warehouse, order, App and webhook models:
+- Product and variant models support metadata and external references.
+- Warehouse and stock models provide channel-aware inventory associations.
+- Orders contain order lines and can have multiple fulfillments.
+- The App model has explicit permission assignments; App tokens are stored using Django password hashing.
+- Webhook records support a secret key and GraphQL subscription query for event payloads.
+- The inspected core product, warehouse and order models do not provide a complete vendor-ownership/tenant-isolation model. IMPEX must supply that layer.
+
+These findings support Saleor as a commerce engine, not as the owner of IMPEX supplier governance.
+
 ## Strengths
 - Python/Django commerce core with PostgreSQL.
 - Headless GraphQL API; the existing TypeScript frontend can continue to consume APIs.

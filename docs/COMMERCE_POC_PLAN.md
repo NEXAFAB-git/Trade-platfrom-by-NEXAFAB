@@ -10,7 +10,7 @@ Determine whether Saleor can provide the commerce primitives IMPEX needs while t
 - Keep a separate disposable IMPEX PostgreSQL database using canonical SQL migrations.
 - Saleor uses its own database and migration lifecycle.
 - Do not connect to production or copy customer data.
-- Pin a stable supported Saleor 3.x release, not the development main branch.
+- Pin Saleor Core 3.23.56 for the initial reproducible POC and use Python 3.12 (Saleor declares >=3.12,<3.13 for this release). Pin the matching supported Dashboard release separately. Recheck the latest stable tag before starting the POC; do not use the development main branch.
 - Keep all IMPEX backend experiment code in Python; the existing frontend remains TypeScript.
 
 ## Slice A — Runtime and API
