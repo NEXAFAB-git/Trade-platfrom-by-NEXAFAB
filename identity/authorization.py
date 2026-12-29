@@ -38,7 +38,7 @@ def resolve_business_access(actor, business_id, permission=None, lock=False):
         row = cursor.fetchone()
     if not row:
         return None, 404
-    permissions = ROLE_PERMISSIONS.get(row[5], set())
+    permissions = ROLE_PERMISSIONS.get(row[6], set())
     context = {
         "business_id": row[0], "business_name": row[1], "country_code": row[2],
         "business_status": row[3], "membership_id": row[4], "role": row[5],

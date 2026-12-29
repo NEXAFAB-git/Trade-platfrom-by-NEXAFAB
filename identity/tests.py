@@ -522,3 +522,119 @@ class BusinessAuthorizationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class BusinessCreationLifecycleTests(unittest.TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.outsider = Client()
+        self.owner_id = str(uuid.uuid4())
+        self.outsider_id = str(uuid.uuid4())
+        self.owner_email = f"business-owner-{uuid.uuid4().hex}@example.test"
+        self.outsider_email = f"business-outsider-{uuid.uuid4().hex}@example.test"
+        self.owner_session = "business-owner-session-" + uuid.uuid4().hex
+        self.outsider_session = "business-outsider-session-" + uuid.uuid4().hex
+        self.ip = "10.44.55.66"
+        with connection.cursor() as c:
+            c.execute(
+                """INSERT INTO impex_user (id,email,status,email_verified_at)
+                   VALUES (%s,%s,'active',now()),(%s,%s,'active',now())""",
+                [self.owner_id, self.owner_email, self.outsider_id, self.outsider_email],
+            )
+            c.execute(
+                """INSERT INTO impex_auth_session (id,user_id,token_hash,expires_at,ip_address)
+                   VALUES (%s,%s,%s,now()+interval '1 day',%s),
+                          (%s,%s,%s,now()+interval '1 day',%s)""",
+                [str(uuid.uuid4()), self.owner_id, hash_secret(self.owner_session), self.ip,
+                 str(uuid.uuid4()), self.outsider_id, hash_secret(self.outsider_session), self.ip],
+            )
+        self.client.cookies[settings.SESSION_COOKIE_NAME] = self.owner_session
+        self.outsider.cookies[settings.SESSION_COOKIE_NAME] = self.outsider_session
+
+    def tearDown(self):
+        with connection.cursor() as c:
+            c.execute("SELECT id FROM impex_buyer_business WHERE created_by_actor_id=%s", [self.owner_id])
+            ids = [row[0] for row in c.fetchall()]
+            for business_id in ids:
+                c.execute("DELETE FROM impex_audit_event WHERE business_id=%s", [business_id])
+                c.execute("DELETE FROM impex_buyer_invitation WHERE business_id=%s", [business_id])
+                c.execute("DELETE FROM impex_buyer_membership WHERE business_id=%s", [business_id])
+                c.execute("DELETE FROM impex_buyer_member_counter WHERE business_id=%s", [business_id])
+                c.execute("DELETE FROM impex_buyer_business WHERE id=%s", [business_id])
+            c.execute("DELETE FROM impex_auth_session WHERE user_id IN (%s,%s)", [self.owner_id, self.outsider_id])
+            c.execute("DELETE FROM impex_user WHERE id IN (%s,%s)", [self.owner_id, self.outsider_id])
+            c.execute("DELETE FROM impex_auth_rate_limit WHERE key_hash=%s", [hash_secret(f"business-create:{self.ip}")])
+
+    def post(self, client, payload):
+        return client.post(
+            "/api/businesses/", data=json.dumps(payload), content_type="application/json",
+            REMOTE_ADDR=self.ip,
+        )
+
+    def test_create_persist_list_context_and_tenant_isolation(self):
+        created = self.post(self.client, {
+            "name": "  PakTrade Exports  ",
+            "legal_name": "PakTrade Exports (Private) Limited",
+            "country_code": "pk",
+        })
+        self.assertEqual(created.status_code, 201, created.content)
+        payload = created.json()
+        business_id = payload["business"]["id"]
+        self.assertEqual(payload["business"]["name"], "PakTrade Exports")
+        self.assertEqual(payload["business"]["legal_name"], "PakTrade Exports (Private) Limited")
+        self.assertEqual(payload["business"]["country_code"], "PK")
+        self.assertEqual(payload["membership"]["role"], "owner")
+        self.assertEqual(payload["membership"]["member_number"], "MEM-000001")
+        self.assertIn("business.settings.manage", payload["permissions"])
+
+        listed = self.client.get("/api/businesses/", REMOTE_ADDR=self.ip)
+        self.assertEqual(listed.status_code, 200, listed.content)
+        self.assertEqual([item["id"] for item in listed.json()["businesses"]], [business_id])
+
+        context = self.client.get(f"/api/businesses/{business_id}/context", REMOTE_ADDR=self.ip)
+        self.assertEqual(context.status_code, 200, context.content)
+        self.assertEqual(context.json()["business"]["legal_name"], "PakTrade Exports (Private) Limited")
+        self.assertEqual(context.json()["membership"]["role"], "owner")
+
+        members = self.client.get(f"/api/businesses/{business_id}/members", REMOTE_ADDR=self.ip)
+        self.assertEqual(members.status_code, 200, members.content)
+        self.assertEqual(len(members.json()["members"]), 1)
+        self.assertEqual(members.json()["members"][0]["email"], self.owner_email)
+        self.assertEqual(members.json()["members"][0]["member_number"], "MEM-000001")
+
+        with connection.cursor() as c:
+            c.execute(
+                """SELECT b.name,b.legal_name,b.country_code,b.status,m.role,m.member_number,c.last_number
+                   FROM impex_buyer_business b
+                   JOIN impex_buyer_membership m ON m.business_id=b.id
+                   JOIN impex_buyer_member_counter c ON c.business_id=b.id
+                   WHERE b.id=%s AND m.actor_id=%s""",
+                [business_id, self.owner_id],
+            )
+            row = c.fetchone()
+            c.execute(
+                "SELECT count(*) FROM impex_audit_event WHERE business_id=%s AND action='business.created'",
+                [business_id],
+            )
+            audit_count = c.fetchone()[0]
+        self.assertEqual(row, (
+            "PakTrade Exports", "PakTrade Exports (Private) Limited", "PK",
+            "active", "owner", "MEM-000001", 1,
+        ))
+        self.assertEqual(audit_count, 1)
+
+        denied = self.outsider.get(f"/api/businesses/{business_id}/context", REMOTE_ADDR=self.ip)
+        self.assertEqual(denied.status_code, 404)
+        outsider_list = self.outsider.get("/api/businesses/", REMOTE_ADDR=self.ip)
+        self.assertEqual(outsider_list.status_code, 200)
+        self.assertEqual(outsider_list.json()["businesses"], [])
+
+    def test_create_requires_authenticated_verified_session(self):
+        anonymous = Client()
+        response = self.post(anonymous, {
+            "name": "Must Not Exist", "country_code": "PK",
+        })
+        self.assertEqual(response.status_code, 401)
+        invalid = self.post(self.client, {"name": "Missing Country"})
+        self.assertEqual(invalid.status_code, 400)
