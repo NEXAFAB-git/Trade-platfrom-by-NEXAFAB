@@ -58,9 +58,15 @@ This milestone provides the normalized IMPEX trade catalog and supplier discover
 
 Supplier listing creation requires an active product and an `offer_price` object containing `currency`, `unit_price`, `unit` and `min_quantity`. New listings default to draft publication.
 
-## HS-code data loading
+## Reference-data loading
 
-Migration 0010 creates the versioned HS-code master table but does not fabricate a tariff or HS-code dataset. Load an authoritative nomenclature dataset through a separately reviewed import process, preserving its version, jurisdiction, source and effective dates. No duty or tariff values are stored by this milestone.
+Migration 0010 creates normalized category and versioned HS-code master tables; it does not fabricate a category taxonomy or tariff dataset. Import reviewed CSV files with the Django management command:
+
+```bash
+python manage.py import_catalog_reference --categories-csv categories.csv --hs-codes-csv hs-codes.csv
+```
+
+Category CSV headers: `code,name,description,parent_code` (description and parent_code optional). HS-code CSV headers: `nomenclature_version,code,description` (optional: `nomenclature,jurisdiction_country,parent_code,source_name,source_url,effective_from,effective_until`). The importer is transactional and repeatable; it preserves source/version/jurisdiction/effective-date metadata and resolves parent links. Use an authoritative nomenclature source and review its license/terms before importing. No duty or tariff values are stored by this milestone.
 
 ## Migration and tests
 
