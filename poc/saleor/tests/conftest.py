@@ -16,9 +16,7 @@ def db():
           "impex_buyer_invitation, impex_buyer_business, impex_user CASCADE")
         conn.execute("""INSERT INTO impex_buyer_business
           (id,name,country_code,status,created_by_actor_id)
-          VALUES ('buyer-a','Buyer A','PK','active','test'),
-                 ('supplier-x','Supplier X','PK','active','test'),
-                 ('supplier-y','Supplier Y','TR','active','test')""")
+          VALUES ('buyer-a','Buyer A','PK','active','test')""")
         conn.execute("""INSERT INTO impex_poc_supplier_business
           (id,name,country_code,status)
           VALUES ('supplier-x','Supplier X','PK','active'),
