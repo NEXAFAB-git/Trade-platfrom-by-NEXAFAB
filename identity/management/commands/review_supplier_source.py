@@ -29,8 +29,8 @@ class Command(BaseCommand):
             raise CommandError("A source code and review notes (maximum 2000 characters) are required.")
         if not reviewer or len(reviewer)>100:
             raise CommandError("--reviewed-by must be 1-100 characters.")
-        if status in {"contact_permitted","redistribution_authorized"} and not evidence:
-            raise CommandError("Contact or redistribution approval requires --terms-evidence-url.")
+        if status!="not_reviewed" and not evidence:
+            raise CommandError("A reviewed data-use status requires --terms-evidence-url.")
         if evidence:
             parsed=urlsplit(evidence)
             if parsed.scheme not in {"http","https"} or not parsed.hostname or parsed.username or parsed.password:
