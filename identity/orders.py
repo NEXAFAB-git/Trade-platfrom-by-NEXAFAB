@@ -50,23 +50,27 @@ def order_collection(request,business_id):
     page,size=_page(request)
     if page is None:
         return JsonResponse({"detail":"page and page_size must be integers."},status=400)
+    clauses=[]
+    params=[]
+    if "procurement.read" in context["permissions"]:
+        clauses.append("g.buyer_business_id=%s")
+        params.append(business_id)
+    if "supplier.manage" in context["permissions"]:
+        clauses.append("o.supplier_business_id=%s")
+        params.append(business_id)
+    if not clauses:
+        return JsonResponse({"detail":"You do not have permission to view orders for this business."},status=403)
+    where=" OR ".join(clauses)
     with connection.cursor() as cursor:
         cursor.execute(
             """SELECT count(*) FROM impex_trade_order o
-               JOIN impex_trade_order_group g ON g.id=o.trade_order_group_id
-               WHERE g.buyer_business_id=%s OR o.supplier_business_id=%s""",
-            [business_id,business_id])
+               JOIN impex_trade_order_group g ON g.id=o.trade_order_group_id WHERE """+where,params)
         total=cursor.fetchone()[0]
         cursor.execute(
-            ORDER_SELECT+""" WHERE g.buyer_business_id=%s OR o.supplier_business_id=%s
-               ORDER BY o.created_at DESC,o.id LIMIT %s OFFSET %s""",
-            [business_id,business_id,size,(page-1)*size])
+            ORDER_SELECT+" WHERE "+where+" ORDER BY o.created_at DESC,o.id LIMIT %s OFFSET %s",
+            [*params,size,(page-1)*size])
         rows=cursor.fetchall()
-    orders=[]
-    for row in rows:
-        if not _side_permission(context,business_id,row[9],row[11]):
-            continue
-        orders.append(_order_header(row))
+    orders=[_order_header(row) for row in rows]
     return JsonResponse({"orders":orders,"pagination":{"page":page,"page_size":size,"total":total}})
 
 
@@ -120,6 +124,8 @@ def update_order_status(request,business_id,order_id):
     if not isinstance(target,str):
         return JsonResponse({"detail":"status is required."},status=400)
     target=target.strip().lower()
+    if target not in {"acknowledged","processing","fulfilled","cancelled"}:
+        return JsonResponse({"detail":"Unsupported order status."},status=400)
     note=data.get("note")
     if note is not None and (not isinstance(note,str) or len(note.strip())>500):
         return JsonResponse({"detail":"note must be a string of at most 500 characters."},status=400)
