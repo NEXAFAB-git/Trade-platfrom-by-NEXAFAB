@@ -126,6 +126,57 @@ def create_business(request):
     }, status=201)
 
 
+
+@require_POST
+def update_company_profile(request, business_id):
+    actor = current_session(request)
+    if not actor:
+        return _error("Authentication required.", 401)
+    if request.content_type != "application/json" or len(request.body) > 16384:
+        return _error("A JSON request body is required.", 400)
+    try:
+        data = json.loads(request.body or b"{}")
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return _error("Request body must be valid JSON.", 400)
+    if not isinstance(data, dict) or not data:
+        return _error("At least one company profile field is required.", 400)
+    row = _business_role(business_id, actor["id"])
+    if not row or row[4] != "owner":
+        return _error("Only a business owner can update the company profile.", 403 if row else 404)
+    if row[3] not in {"not_submitted", "needs_information", "rejected"}:
+        return _error("The company profile is locked during or after verification.", 409)
+    limits = {
+        "name": 200, "legal_name": 250, "registration_number": 100,
+        "tax_identifier": 100, "business_type": 80, "address_line1": 250,
+        "address_line2": 250, "city": 100, "postal_code": 30,
+        "website": 300, "contact_phone": 40,
+    }
+    values = {}
+    for field, limit in limits.items():
+        if field not in data:
+            continue
+        value = data[field]
+        if value is not None and (not isinstance(value, str) or len(value.strip()) > limit):
+            return _error(f"{field} must be a string of at most {limit} characters.", 400)
+        if field == "name" and (not isinstance(value, str) or not value.strip()):
+            return _error("Company name cannot be empty.", 400)
+        values[field] = value.strip() if isinstance(value, str) and value.strip() else None
+    if "country_code" in data:
+        country = data["country_code"]
+        if not isinstance(country, str) or len(country.strip()) != 2 or not country.strip().isalpha():
+            return _error("country_code must be a two-letter ISO country code.", 400)
+        values["country_code"] = country.strip().upper()
+    if not values:
+        return _error("No supported company profile fields were supplied.", 400)
+    assignments = ", ".join(f"{field}=%s" for field in values)
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f"UPDATE impex_buyer_business SET {assignments}, updated_at=now() WHERE id=%s",
+            [*values.values(), business_id],
+        )
+    audit_event(actor["id"], "business.profile_updated", "business", business_id, request)
+    return JsonResponse({"detail": "Company profile updated.", "updated_fields": sorted(values)})
+
 @require_GET
 def company_verification_status(request, business_id):
     actor = current_session(request)
@@ -199,7 +250,8 @@ def upload_company_document(request, business_id):
         return _error("A file and valid document_type are required.", 400)
     if uploaded.size <= 0 or uploaded.size > MAX_DOCUMENT_BYTES:
         return _error("Documents must be between 1 byte and 10 MB.", 400)
-    original_name = Path(uploaded.name or "document").name[:255]
+    original_name = Path((uploaded.name or "document").replace("\\", "/")).name[:255]
+    original_name = "".join(ch if ch.isalnum() or ch in " ._-" else "_" for ch in original_name)[:255]
     head = uploaded.read(16)
     uploaded.seek(0)
     signatures = {
@@ -264,7 +316,8 @@ def download_company_document(request, business_id, document_id):
     except (OSError, RuntimeError):
         return _error("Document storage is unavailable.", 503)
     response = FileResponse(file_obj, content_type=row[2])
-    response["Content-Disposition"] = f'attachment; filename="{row[1].replace(chr(34), "")}"'
+    safe_name = "".join(ch if ch.isalnum() or ch in " ._-" else "_" for ch in row[1])[:255]
+    response["Content-Disposition"] = f'attachment; filename="{safe_name}"'
     response["X-Content-Type-Options"] = "nosniff"
     response["Cache-Control"] = "private, no-store"
     return response
