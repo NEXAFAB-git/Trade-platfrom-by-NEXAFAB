@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import uuid
 from datetime import date, datetime, timezone
@@ -21,6 +22,17 @@ from .comtrade import (
 
 FLOW_CODES={"M","X","RX","RM","MIP","XIP","MOP","XOP","MIF","XIF","DX","FM"}
 MAX_PERIODS=5
+
+
+
+def _comtrade_data_use_authorized():
+    return os.getenv("UN_COMTRADE_DATA_USE_AUTHORIZED","false").strip().lower() in {"1","true","yes"}
+
+
+def _comtrade_license_required_response():
+    return JsonResponse({
+        "detail":"UN Comtrade data access is disabled until the platform's data-use and redistribution permissions are configured."
+    },status=503)
 
 
 def _country_code(value,field,allow_all=False):
@@ -160,6 +172,8 @@ def trade_intelligence_searches(request,business_id):
     context,error=authorize_request(request,business_id,permission)
     if error:
         return error
+    if not _comtrade_data_use_authorized():
+        return _comtrade_license_required_response()
     if request.method=="GET":
         page,size=_page(request)
         if page is None:
@@ -209,6 +223,8 @@ def trade_intelligence_search_detail(request,business_id,search_id):
     context,error=authorize_request(request,business_id,"procurement.read")
     if error:
         return error
+    if not _comtrade_data_use_authorized():
+        return _comtrade_license_required_response()
     page,size=_page(request)
     if page is None:
         return JsonResponse({"detail":"page and page_size must be integers."},status=400)
@@ -259,6 +275,8 @@ def trade_intelligence_search_analysis(request,business_id,search_id):
     context,error=authorize_request(request,business_id,"procurement.read")
     if error:
         return error
+    if not _comtrade_data_use_authorized():
+        return _comtrade_license_required_response()
     try:
         top_n=int(request.GET.get("top_n","20"))
     except (TypeError,ValueError):
