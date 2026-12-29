@@ -96,7 +96,7 @@ class SupplierDiscoveryTests(unittest.TestCase):
         response=self.client.get(
             f"/api/businesses/{self.buyer_id}/supplier-discovery",
             {"manufacturer_only":"true","product_id":self.product_id,"origin_country":"PK",
-             "certification":"OEKO-TEX","capability":"OEM","page":"1","page_size":"10"})
+             "certification":"OEKO-TEX","capability":"OEM","province":"Punjab","city":"Faisalabad","page":"1","page_size":"10"})
         self.assertEqual(response.status_code,200,response.content)
         self.assertEqual(response.json()["pagination"]["total"],1)
         supplier=response.json()["suppliers"][0]
