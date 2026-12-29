@@ -12,6 +12,7 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
 
 from .authorization import authorize_request
+from .catalog import _json_body
 from .security import audit_event
 
 
