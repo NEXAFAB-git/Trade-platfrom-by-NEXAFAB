@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 
 from django.db import connection, transaction, IntegrityError
@@ -304,6 +304,115 @@ def respond_to_rfq_invitation(request, business_id, rfq_id):
             _audit(request, context["actor"]["id"], business_id, "procurement.rfq_invitation_declined",
                    "rfq", rfq_id, {})
     return JsonResponse({"rfq_id":rfq_id,"response_status":"declined"})
+
+
+
+@require_http_methods(["POST"])
+def accept_rfq_quote(request, business_id, rfq_id, quote_id):
+    context, error = authorize_request(request, business_id, "procurement.write")
+    if error:
+        return error
+    data, error = _json_body(request, 2048)
+    if error:
+        return error
+    if data:
+        return JsonResponse({"detail":"Quote acceptance does not accept additional request fields."},status=400)
+    group_id=str(uuid.uuid4())
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """SELECT id,status,destination_country,requested_delivery_date
+                   FROM impex_rfq WHERE id=%s AND buyer_business_id=%s FOR UPDATE""",
+                [rfq_id,business_id])
+            rfq=cursor.fetchone()
+            if not rfq:
+                return JsonResponse({"detail":"RFQ not found."},status=404)
+            if rfq[1]!="open":
+                return JsonResponse({"detail":"Only open RFQs can accept a quotation."},status=409)
+            cursor.execute(
+                """SELECT q.id,q.supplier_business_id,q.status,qi.rfq_item_id,ri.product_id,
+                          p.name,qi.supplier_listing_id,l.sku,qi.offer_price_id,qi.currency,
+                          qi.unit_price,qi.unit,qi.quantity,qi.validity_date,qi.delivery_terms,
+                          qi.notes,l.saleor_variant_id,l.saleor_warehouse_id
+                   FROM impex_supplier_quote q
+                   JOIN impex_supplier_quote_item qi ON qi.quote_id=q.id
+                   JOIN impex_rfq_item ri ON ri.id=qi.rfq_item_id AND ri.rfq_id=q.rfq_id
+                   JOIN impex_product p ON p.id=ri.product_id
+                   JOIN impex_supplier_listing l ON l.id=qi.supplier_listing_id
+                   WHERE q.id=%s AND q.rfq_id=%s AND q.status='submitted'
+                   ORDER BY qi.rfq_item_id FOR UPDATE OF q""",
+                [quote_id,rfq_id])
+            lines=cursor.fetchall()
+            if not lines:
+                return JsonResponse({"detail":"Submitted quotation not found for this RFQ."},status=404)
+            supplier_id=lines[0][1]
+            if any(line[1]!=supplier_id for line in lines):
+                return JsonResponse({"detail":"A quote cannot combine multiple supplier businesses."},status=409)
+            cursor.execute("SELECT id FROM impex_rfq_item WHERE rfq_id=%s",[rfq_id])
+            expected_items={r[0] for r in cursor.fetchall()}
+            actual_items=[r[3] for r in lines]
+            if len(actual_items)!=len(expected_items) or set(actual_items)!=expected_items:
+                return JsonResponse({"detail":"Quotation no longer contains exactly one line for every RFQ item."},status=409)
+            cursor.execute(
+                """SELECT b.status,b.verification_status,s.publication_status,tr.status
+                   FROM impex_buyer_business b
+                   JOIN impex_supplier_profile s ON s.business_id=b.id
+                   JOIN impex_business_trade_role tr ON tr.business_id=b.id AND tr.role='supplier'
+                   WHERE b.id=%s FOR SHARE OF b,s,tr""",[supplier_id])
+            supplier=cursor.fetchone()
+            if not supplier or supplier[0]!="active" or supplier[1]!="approved" or supplier[2]!="published" or supplier[3]!="active":
+                return JsonResponse({"detail":"Supplier must remain active, verified and published to be awarded."},status=409)
+            today=date.today()
+            items_snapshot=[]
+            for line in lines:
+                (qid,sid,qstatus,rfq_item_id,product_id,product_name,listing_id,sku,offer_id,
+                 currency,unit_price,unit,quantity,validity,terms,notes,variant_id,warehouse_id)=line
+                if validity < today:
+                    return JsonResponse({"detail":"An expired quotation cannot be accepted."},status=409)
+                cursor.execute(
+                    """SELECT op.currency,op.unit,op.min_quantity,op.source_status,op.valid_from,op.valid_until,
+                              l.status,l.publication_status
+                       FROM impex_offer_price op JOIN impex_supplier_listing l ON l.id=op.supplier_listing_id
+                       WHERE op.id=%s AND l.id=%s AND l.supplier_business_id=%s
+                       FOR SHARE OF op,l""",
+                    [offer_id,listing_id,supplier_id])
+                offer=cursor.fetchone()
+                if (not offer or offer[3] not in {"declared","verified"}
+                    or offer[6] not in {"active","published"} or offer[7]!="published"
+                    or offer[0].strip()!=currency.strip() or offer[1]!=unit or quantity<offer[2]
+                    or (offer[4] and offer[4]>today) or (offer[5] and offer[5]<today)
+                    or (offer[5] and validity>offer[5])):
+                    return JsonResponse({"detail":"A quoted supplier offer is no longer eligible for award."},status=409)
+                items_snapshot.append({
+                    "rfq_item_id":rfq_item_id,"product_id":product_id,"product_name":product_name,
+                    "supplier_listing_id":listing_id,"sku":sku,"offer_price_id":offer_id,
+                    "saleor_variant_id":variant_id,"saleor_warehouse_id":warehouse_id,
+                    "currency":currency.strip(),"unit_price":str(unit_price),"unit":unit,
+                    "quantity":str(quantity),"validity_date":validity.isoformat(),
+                    "delivery_terms":terms,"notes":notes,
+                })
+            snapshot={
+                "schema_version":1,"rfq_id":rfq_id,"buyer_business_id":business_id,
+                "supplier_business_id":supplier_id,"destination_country":rfq[2].strip(),
+                "requested_delivery_date":rfq[3].isoformat() if rfq[3] else None,
+                "quote_id":quote_id,"accepted_at":datetime.now(timezone.utc).isoformat(),"items":items_snapshot,
+            }
+            cursor.execute(
+                """INSERT INTO impex_trade_order_group
+                   (id,buyer_business_id,rfq_id,status,accepted_quote_snapshot)
+                   VALUES (%s,%s,%s,'accepted',%s::jsonb)""",
+                [group_id,business_id,rfq_id,json.dumps(snapshot,sort_keys=True)])
+            cursor.execute(
+                "UPDATE impex_supplier_quote SET status='accepted',updated_at=now() WHERE id=%s AND status='submitted'",
+                [quote_id])
+            cursor.execute(
+                """UPDATE impex_supplier_quote SET status='not_selected',updated_at=now()
+                   WHERE rfq_id=%s AND id<>%s AND status='submitted'""",[rfq_id,quote_id])
+            cursor.execute("UPDATE impex_rfq SET status='awarded',updated_at=now() WHERE id=%s AND status='open'",[rfq_id])
+            _audit(request,context["actor"]["id"],business_id,"procurement.quote_accepted",
+                   "trade_order_group",group_id,{"rfq_id":rfq_id,"quote_id":quote_id,"supplier_business_id":supplier_id})
+    return JsonResponse({"trade_order_group_id":group_id,"rfq_id":rfq_id,"quote_id":quote_id,
+                         "supplier_business_id":supplier_id,"status":"accepted"},status=201)
 
 
 @require_http_methods(["GET", "POST"])
