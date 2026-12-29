@@ -226,8 +226,8 @@ class RFQWorkflowTests(unittest.TestCase):
                 """INSERT INTO impex_shipment_provider_subscription
                    (id,shipment_id,container_id,provider,external_reference_id,organization_id,
                     callback_token_hash,status)
-                   VALUES (%s,%s,'MSCU1234567','vizion',%s,'vizion-org','"""+hash_secret(callback_token)+"""','subscribed')""",
-                [subscription_id,shipment_id,external_reference])
+                   VALUES (%s,%s,'MSCU1234567','vizion',%s,'vizion-org',%s,'subscribed')""",
+                [subscription_id,shipment_id,external_reference,hash_secret(callback_token)])
         webhook_payload={
             "id":"vizion-update-"+uuid.uuid4().hex,"reference_id":external_reference,
             "organization_id":"vizion-org",
