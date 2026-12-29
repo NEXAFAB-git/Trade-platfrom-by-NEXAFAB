@@ -12,7 +12,7 @@ import django
 django.setup()
 
 from django.conf import settings
-from django.db import connection
+from django.db import connection, transaction, DatabaseError
 from django.test import Client
 
 from .security import hash_secret
@@ -82,6 +82,7 @@ class RFQWorkflowTests(unittest.TestCase):
     def tearDown(self):
         with connection.cursor() as c:
             c.execute("DELETE FROM impex_audit_event WHERE business_id=ANY(%s)",[[self.buyer_id,self.supplier_id]])
+            c.execute("DELETE FROM impex_trade_order_group WHERE rfq_id IN (SELECT id FROM impex_rfq WHERE buyer_business_id=%s)",[self.buyer_id])
             c.execute("DELETE FROM impex_supplier_quote WHERE rfq_id IN (SELECT id FROM impex_rfq WHERE buyer_business_id=%s)",[self.buyer_id])
             c.execute("DELETE FROM impex_rfq WHERE buyer_business_id=%s",[self.buyer_id])
             c.execute("DELETE FROM impex_offer_price WHERE id=%s",[self.offer_id])
@@ -149,6 +150,58 @@ class RFQWorkflowTests(unittest.TestCase):
                       "unit":"piece","quantity":"500","validity_date":validity,
                       "delivery_terms":"FOB Karachi"}]})
         self.assertEqual(duplicate.status_code,404)
+
+    def test_buyer_accepts_quote_into_immutable_order_snapshot(self):
+        created=self.create_rfq()
+        self.assertEqual(created.status_code,201,created.content)
+        rfq_id=created.json()["rfq"]["id"]
+        item_id=created.json()["rfq"]["items"][0]["id"]
+        validity=(date.today()+timedelta(days=30)).isoformat()
+        quote=self.post_json(self.supplier,f"/api/businesses/{self.supplier_id}/rfqs/{rfq_id}/quotes",{
+            "items":[{"rfq_item_id":item_id,"supplier_listing_id":self.listing_id,
+                      "offer_price_id":self.offer_id,"currency":"USD","unit_price":"2.35",
+                      "unit":"piece","quantity":"500","validity_date":validity,
+                      "delivery_terms":"FOB Karachi"}]})
+        self.assertEqual(quote.status_code,201,quote.content)
+        quote_id=quote.json()["quote"]["id"]
+        accepted=self.post_json(self.buyer,
+            f"/api/businesses/{self.buyer_id}/rfqs/{rfq_id}/quotes/{quote_id}/accept",{})
+        self.assertEqual(accepted.status_code,201,accepted.content)
+        group_id=accepted.json()["trade_order_group_id"]
+        with connection.cursor() as c:
+            c.execute("SELECT status,accepted_quote_snapshot FROM impex_trade_order_group WHERE id=%s",[group_id])
+            status,snapshot=c.fetchone()
+            self.assertEqual(status,"accepted")
+            self.assertEqual(snapshot["quote_id"],quote_id)
+            self.assertEqual(snapshot["items"][0]["unit_price"],"2.350000")
+            c.execute("SELECT status FROM impex_supplier_quote WHERE id=%s",[quote_id])
+            self.assertEqual(c.fetchone()[0],"accepted")
+            c.execute("SELECT status FROM impex_rfq WHERE id=%s",[rfq_id])
+            self.assertEqual(c.fetchone()[0],"awarded")
+        with self.assertRaises(DatabaseError):
+            with transaction.atomic():
+                with connection.cursor() as c:
+                    c.execute("UPDATE impex_trade_order_group SET accepted_quote_snapshot='{}'::jsonb WHERE id=%s",[group_id])
+
+    def test_expired_quote_cannot_be_accepted(self):
+        created=self.create_rfq()
+        self.assertEqual(created.status_code,201,created.content)
+        rfq_id=created.json()["rfq"]["id"]
+        item_id=created.json()["rfq"]["items"][0]["id"]
+        quote=self.post_json(self.supplier,f"/api/businesses/{self.supplier_id}/rfqs/{rfq_id}/quotes",{
+            "items":[{"rfq_item_id":item_id,"supplier_listing_id":self.listing_id,
+                      "offer_price_id":self.offer_id,"currency":"USD","unit_price":"2.35",
+                      "unit":"piece","quantity":"500","validity_date":(date.today()+timedelta(days=30)).isoformat(),
+                      "delivery_terms":"FOB Karachi"}]})
+        self.assertEqual(quote.status_code,201,quote.content)
+        quote_id=quote.json()["quote"]["id"]
+        with connection.cursor() as c:
+            c.execute("UPDATE impex_supplier_quote_item SET validity_date=%s WHERE quote_id=%s",
+                      [date.today()-timedelta(days=1),quote_id])
+        accepted=self.post_json(self.buyer,
+            f"/api/businesses/{self.buyer_id}/rfqs/{rfq_id}/quotes/{quote_id}/accept",{})
+        self.assertEqual(accepted.status_code,409,accepted.content)
+        self.assertEqual(self.buyer.get(f"/api/businesses/{self.buyer_id}/rfqs/{rfq_id}").json()["rfq"]["status"],"open")
 
     def test_supplier_cannot_quote_uninvited_or_mismatched_listing(self):
         created=self.create_rfq()
