@@ -11,10 +11,15 @@ from cryptography.fernet import Fernet
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.hashers import make_password
 from django.db import connection, transaction
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare
 from django.core.validators import validate_email
+
+
+# A process-local dummy Argon2 hash keeps unknown-account login attempts expensive.
+DUMMY_PASSWORD_HASH = make_password(secrets.token_urlsafe(32))
 
 
 def normalize_email(value: str) -> str:
@@ -32,6 +37,8 @@ def validate_new_password(password: str) -> None:
         raise ValidationError("Password must be a string.")
     if len(password) < 12:
         raise ValidationError("Password must contain at least 12 characters.")
+    if len(password) > 256:
+        raise ValidationError("Password must not exceed 256 characters.")
     validate_password(password)
 
 

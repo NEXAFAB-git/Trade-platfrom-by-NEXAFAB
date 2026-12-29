@@ -165,6 +165,16 @@ class AuthenticationFlowTests(unittest.TestCase):
             cursor.execute("SELECT count(*) FROM impex_user WHERE email=%s", [self.email])
             self.assertEqual(cursor.fetchone()[0], 0)
 
+    def test_login_does_not_disclose_pending_account_status(self):
+        self.post("/api/auth/register", {"email": self.email, "password": self.password})
+        pending = self.post("/api/auth/login", {"email": self.email, "password": self.password})
+        unknown = self.post("/api/auth/login", {
+            "email": f"missing-{uuid.uuid4().hex}@example.test", "password": self.password,
+        })
+        self.assertEqual(pending.status_code, 401)
+        self.assertEqual(pending.status_code, unknown.status_code)
+        self.assertEqual(pending.json()["detail"], unknown.json()["detail"])
+
     def test_login_rejects_wrong_password(self):
         self.register_and_verify()
         response = self.post("/api/auth/login", {"email": self.email, "password": "wrong-password"})

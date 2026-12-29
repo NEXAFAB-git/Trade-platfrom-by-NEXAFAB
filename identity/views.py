@@ -16,7 +16,7 @@ from django.conf import settings
 from .security import (
     RateLimitExceeded, audit_event, clear_session_cookie, create_session,
     create_token, current_session, enforce_rate_limit, hash_secret,
-    normalize_email, queue_auth_email, set_session_cookie,
+    normalize_email, queue_auth_email, set_session_cookie, DUMMY_PASSWORD_HASH,
     validate_new_password,
 )
 
@@ -210,10 +210,16 @@ def login(request):
                 [email],
             )
             row = cursor.fetchone()
-        if not row or not check_password(password, row[6]):
+        if not row:
+            # Perform an Argon2 verification even for unknown addresses to reduce
+            # account-enumeration timing differences.
+            check_password(password, DUMMY_PASSWORD_HASH)
+            return _error("Email or password is incorrect.", 401)
+        if not check_password(password, row[6]):
             return _error("Email or password is incorrect.", 401)
         if row[4] != "active" or row[5] is None:
-            return _error("Your account is not active. Verify your email or contact support.", 403)
+            # Keep pending-account responses indistinguishable from bad credentials.
+            return _error("Email or password is incorrect.", 401)
         raw_session = create_session(row[0], request)
         audit_event(row[0], "auth.login", "user", row[0], request)
         response = JsonResponse({
