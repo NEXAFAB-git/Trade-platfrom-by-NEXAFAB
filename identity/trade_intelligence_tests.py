@@ -16,6 +16,7 @@ from django.db import connection
 from django.test import Client
 
 from .security import hash_secret
+from .comtrade import fetch_trade_records
 from .trade_intelligence import _normalize_search
 
 
@@ -113,3 +114,31 @@ class TradeIntelligenceApiTests(unittest.TestCase):
                 data=json.dumps(payload),content_type="application/json")
         self.assertEqual(response.status_code,400)
         provider.assert_not_called()
+
+
+class ComtradeAdapterTests(unittest.TestCase):
+    def test_public_preview_fetches_each_year_with_fair_use_delay(self):
+        payload={"data":[{"period":"2024","reporterCode":586,"partnerCode":756}],"elapsedTime":"0.1 secs"}
+        with patch.dict(os.environ,{"UN_COMTRADE_API_KEY":""}), \
+             patch("identity.comtrade._request_json",return_value=payload) as request, \
+             patch("identity.comtrade.time.sleep") as sleep:
+            result=fetch_trade_records(reporter_code=586,partner_code=756,
+                flow_code="X",hs_code="6302",periods=["2024","2023"])
+        self.assertEqual(result["metadata"]["provider_mode"],"public_preview")
+        self.assertEqual(result["metadata"]["record_count"],2)
+        self.assertEqual(request.call_count,2)
+        self.assertIn("period=2024",request.call_args_list[0].args[0])
+        self.assertIn("period=2023",request.call_args_list[1].args[0])
+        sleep.assert_called_once_with(1.05)
+
+    def test_registered_api_uses_server_key_and_marks_record_cap_partial(self):
+        payload={"data":[{} for _ in range(100000)],"elapsedTime":"1 secs"}
+        with patch.dict(os.environ,{"UN_COMTRADE_API_KEY":"server-secret"}), \
+             patch("identity.comtrade._request_json",return_value=payload) as request:
+            result=fetch_trade_records(reporter_code=586,partner_code=0,
+                flow_code="M",hs_code="TOTAL",periods=["2024"])
+        self.assertEqual(result["metadata"]["provider_mode"],"registered_data_api")
+        self.assertTrue(result["metadata"]["truncated"])
+        self.assertEqual(request.call_count,1)
+        self.assertEqual(request.call_args.args[1],"server-secret")
+        self.assertIn("maxRecords=100000",request.call_args.args[0])
