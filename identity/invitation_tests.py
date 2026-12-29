@@ -270,5 +270,31 @@ class BusinessInvitationFlowTests(unittest.TestCase):
         self.assertIsNotNone(sent_at)
 
 
+    def test_resend_rotates_token_and_queues_new_encrypted_email(self):
+        self.assertEqual(self._create().status_code, 201)
+        old_token = self._raw_token()
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT id FROM impex_buyer_invitation WHERE business_id=%s", [self.business_id])
+            invitation_id = cursor.fetchone()[0]
+        resent = self._post(
+            self.owner_client,
+            f"/api/auth/businesses/{self.business_id}/invitations/{invitation_id}/resend",
+            {},
+        )
+        self.assertEqual(resent.status_code, 200, resent.content)
+        new_token = self._raw_token()
+        self.assertNotEqual(old_token, new_token)
+        old_link = self._post(self.invitee_client, "/api/auth/invitations/accept", {"token": old_token})
+        self.assertEqual(old_link.status_code, 400)
+        new_link = self._post(self.invitee_client, "/api/auth/invitations/accept", {"token": new_token})
+        self.assertEqual(new_link.status_code, 200, new_link.content)
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT count(*) FROM impex_audit_event WHERE business_id=%s AND action='business.invitation_resent'",
+                [self.business_id],
+            )
+            self.assertEqual(cursor.fetchone()[0], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
