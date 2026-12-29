@@ -14,6 +14,15 @@ from .security import current_session
 MAX_PAGE_SIZE = 100
 
 
+def _json_value(value):
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except json.JSONDecodeError:
+            return value
+    return value
+
+
 def _json_body(request, limit=16384):
     if request.content_type != "application/json" or len(request.body) > limit:
         return None, JsonResponse({"detail": "A JSON request body is required."}, status=400)
@@ -42,7 +51,7 @@ def _product(row):
         "hs_code": {"id": row[6], "code": row[7], "description": row[8],
                     "nomenclature": row[9], "version": row[10],
                     "jurisdiction_country": row[11]} if row[6] else None,
-        "attributes": row[12], "created_at": row[13].isoformat(),
+        "attributes": _json_value(row[12]), "created_at": row[13].isoformat(),
         "updated_at": row[14].isoformat(),
     }
 
@@ -209,8 +218,8 @@ def supplier_profile(request, business_id):
             "country_code": row[3], "verification_status": row[4], "description": row[6],
             "supplier_type": row[7], "website": row[8], "contact_email": row[9],
             "contact_phone": row[10], "address_line1": row[11], "city": row[12],
-            "region": row[13], "postal_code": row[14], "capabilities": row[15],
-            "certifications": row[16], "publication_status": row[17],
+            "region": row[13], "postal_code": row[14], "capabilities": _json_value(row[15]),
+            "certifications": _json_value(row[16]), "publication_status": row[17],
         }})
     context, error = authorize_request(request, business_id, "supplier.manage")
     if error:
@@ -412,13 +421,19 @@ def public_supplier_listings(request, business_id):
                       op.unit_price,op.unit,op.min_quantity,op.valid_from,op.valid_until
                FROM impex_supplier_listing l
                JOIN impex_product p ON p.id=l.product_id AND p.is_active
-               JOIN impex_offer_price op ON op.supplier_listing_id=l.id
+               JOIN LATERAL (
+                 SELECT candidate.id,candidate.currency,candidate.unit_price,candidate.unit,
+                        candidate.min_quantity,candidate.valid_from,candidate.valid_until
+                 FROM impex_offer_price candidate
+                 WHERE candidate.supplier_listing_id=l.id
+                   AND candidate.source_status IN ('declared','verified')
+                   AND (candidate.valid_from IS NULL OR candidate.valid_from<=CURRENT_DATE)
+                   AND (candidate.valid_until IS NULL OR candidate.valid_until>=CURRENT_DATE)
+                 ORDER BY candidate.created_at DESC,candidate.id DESC LIMIT 1
+               ) op ON true
                WHERE l.supplier_business_id=%s AND l.publication_status='published'
                  AND l.status NOT IN ('suspended','removed','inactive')
-                 AND op.source_status IN ('declared','verified')
-                 AND (op.valid_from IS NULL OR op.valid_from<=CURRENT_DATE)
-                 AND (op.valid_until IS NULL OR op.valid_until>=CURRENT_DATE)
-               ORDER BY p.name,l.id,op.created_at DESC LIMIT %s OFFSET %s""",
+               ORDER BY p.name,l.id LIMIT %s OFFSET %s""",
             [business_id,size,(page-1)*size],
         )
         rows=cursor.fetchall()
