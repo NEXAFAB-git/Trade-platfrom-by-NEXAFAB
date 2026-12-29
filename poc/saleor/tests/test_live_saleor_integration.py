@@ -169,9 +169,105 @@ def test_saleor_preserves_negotiated_price_on_draft_order(live_saleor_order: dic
     assert line["isPriceOverridden"] is True
 
 
+def create_dummy_saleor_payment(client: SaleorClient, order_id: str) -> dict:
+    """Create a fully charged dummy transaction in disposable Saleor CI."""
+    order = client.execute(
+        """
+        query GetOrderTotalForDummyPayment($id: ID!) {
+          order(id: $id) {
+            id
+            total { gross { amount currency } }
+          }
+        }
+        """,
+        {"id": order_id},
+    )["order"]
+    if order is None:
+        pytest.fail(f"Cannot create dummy payment: order {order_id} not found")
+
+    total = order["total"]["gross"]
+    amount = str(Decimal(str(total["amount"])))
+    psp_reference = f"impex-ci:{uuid.uuid4()}"
+
+    result = client.execute(
+        """
+        mutation CreateImpexDummyPayment(
+          $id: ID!, $transaction: TransactionCreateInput!
+        ) {
+          transactionCreate(id: $id, transaction: $transaction) {
+            transaction {
+              id name message pspReference
+              chargedAmount { amount currency }
+              order { id }
+            }
+            errors { field message code }
+          }
+        }
+        """,
+        {
+            "id": order_id,
+            "transaction": {
+                "name": "IMPEX CI Dummy Payment",
+                "message": "Disposable CI test only. No real payment occurred.",
+                "pspReference": psp_reference,
+                "availableActions": [],
+                "amountCharged": {
+                    "amount": amount,
+                    "currency": total["currency"],
+                },
+            },
+        },
+    )["transactionCreate"]
+
+    if result["errors"]:
+        pytest.fail(f"Saleor rejected dummy payment transaction: {result['errors']}")
+    transaction = result["transaction"]
+    if not transaction:
+        pytest.fail("Saleor returned no dummy payment transaction")
+
+    assert transaction["order"]["id"] == order_id
+    assert transaction["pspReference"] == psp_reference
+    assert transaction["chargedAmount"]["currency"] == total["currency"]
+    assert Decimal(str(transaction["chargedAmount"]["amount"])) == Decimal(amount)
+
+    payment_state = client.execute(
+        """
+        query VerifyImpexDummyPayment($id: ID!) {
+          order(id: $id) {
+            paymentStatus
+            chargeStatus
+            transactions {
+              id pspReference
+              chargedAmount { amount currency }
+            }
+          }
+        }
+        """,
+        {"id": order_id},
+    )["order"]
+    if payment_state is None:
+        pytest.fail("Could not retrieve order payment status after transaction")
+
+    assert payment_state["paymentStatus"] == "FULLY_CHARGED", (
+        f"Expected FULLY_CHARGED, got {payment_state['paymentStatus']}"
+    )
+    assert payment_state["chargeStatus"] == "FULL"
+    assert any(
+        item["id"] == transaction["id"]
+        and item["pspReference"] == psp_reference
+        for item in payment_state["transactions"]
+    ), "Dummy transaction was not attached to the order"
+
+    return transaction
+
+
 def test_saleor_fulfills_from_the_selected_supplier_warehouse(live_saleor_order: dict) -> None:
     client: SaleorClient = live_saleor_order["client"]
     order_id = live_saleor_order["order_id"]
+
+    # This transaction exists only in the disposable CI Saleor database.
+    dummy_payment = create_dummy_saleor_payment(client, order_id)
+    assert dummy_payment["order"]["id"] == order_id
 
     completed = client.execute(
         """
