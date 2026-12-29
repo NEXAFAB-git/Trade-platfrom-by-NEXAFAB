@@ -333,7 +333,8 @@ def accept_rfq_quote(request, business_id, rfq_id, quote_id):
                 """SELECT q.id,q.supplier_business_id,q.status,qi.rfq_item_id,ri.product_id,
                           p.name,qi.supplier_listing_id,l.sku,qi.offer_price_id,qi.currency,
                           qi.unit_price,qi.unit,qi.quantity,qi.validity_date,qi.delivery_terms,
-                          qi.notes,l.saleor_variant_id,l.saleor_warehouse_id
+                          qi.notes,l.saleor_variant_id,l.saleor_warehouse_id,
+                          q.revision_number,q.supersedes_quote_id,q.revision_note
                    FROM impex_supplier_quote q
                    JOIN impex_supplier_quote_item qi ON qi.quote_id=q.id
                    JOIN impex_rfq_item ri ON ri.id=qi.rfq_item_id AND ri.rfq_id=q.rfq_id
@@ -366,7 +367,8 @@ def accept_rfq_quote(request, business_id, rfq_id, quote_id):
             items_snapshot=[]
             for line in lines:
                 (qid,sid,qstatus,rfq_item_id,product_id,product_name,listing_id,sku,offer_id,
-                 currency,unit_price,unit,quantity,validity,terms,notes,variant_id,warehouse_id)=line
+                 currency,unit_price,unit,quantity,validity,terms,notes,variant_id,warehouse_id,
+                 quote_revision_number,quote_supersedes_quote_id,quote_revision_note)=line
                 if validity < today:
                     return JsonResponse({"detail":"An expired quotation cannot be accepted."},status=409)
                 cursor.execute(
@@ -395,7 +397,9 @@ def accept_rfq_quote(request, business_id, rfq_id, quote_id):
                 "schema_version":1,"rfq_id":rfq_id,"buyer_business_id":business_id,
                 "supplier_business_id":supplier_id,"destination_country":rfq[2].strip(),
                 "requested_delivery_date":rfq[3].isoformat() if rfq[3] else None,
-                "quote_id":quote_id,"accepted_at":datetime.now(timezone.utc).isoformat(),"items":items_snapshot,
+                "quote_id":quote_id,"quote_revision_number":lines[0][18],
+                "quote_supersedes_quote_id":lines[0][19],"quote_revision_note":lines[0][20],
+                "accepted_at":datetime.now(timezone.utc).isoformat(),"items":items_snapshot,
             }
             cursor.execute(
                 """INSERT INTO impex_trade_order_group
@@ -456,6 +460,7 @@ def rfq_quotes(request, business_id, rfq_id):
             buyer_owns = cursor.fetchone() is not None
             if buyer_owns:
                 query = """SELECT q.id,q.supplier_business_id,b.name,q.status,q.created_at,
+                                  q.revision_number,q.supersedes_quote_id,q.revision_note,
                                   qi.currency,qi.unit_price,qi.unit,qi.quantity,qi.validity_date,qi.delivery_terms,
                                   qi.rfq_item_id,qi.notes
                            FROM impex_supplier_quote q JOIN impex_buyer_business b ON b.id=q.supplier_business_id
@@ -470,6 +475,7 @@ def rfq_quotes(request, business_id, rfq_id):
                 if not cursor.fetchone():
                     return JsonResponse({"detail":"RFQ not found."},status=404)
                 query = """SELECT q.id,q.supplier_business_id,b.name,q.status,q.created_at,
+                                  q.revision_number,q.supersedes_quote_id,q.revision_note,
                                   qi.currency,qi.unit_price,qi.unit,qi.quantity,qi.validity_date,qi.delivery_terms,
                                   qi.rfq_item_id,qi.notes
                            FROM impex_supplier_quote q JOIN impex_buyer_business b ON b.id=q.supplier_business_id
@@ -481,10 +487,11 @@ def rfq_quotes(request, business_id, rfq_id):
         quotes={}
         for r in rows:
             q=quotes.setdefault(r[0],{"id":r[0],"supplier_business_id":r[1],"supplier_name":r[2],
-                "status":r[3],"created_at":r[4].isoformat(),"items":[]})
-            q["items"].append({"rfq_item_id":r[11],"currency":r[5].strip(),"unit_price":str(r[6]),
-                "unit":r[7],"quantity":str(r[8]),"validity_date":r[9].isoformat(),
-                "delivery_terms":r[10],"notes":r[12]})
+                "status":r[3],"created_at":r[4].isoformat(),"revision_number":r[5],
+                "supersedes_quote_id":r[6],"revision_note":r[7],"items":[]})
+            q["items"].append({"rfq_item_id":r[14],"currency":r[8].strip(),"unit_price":str(r[9]),
+                "unit":r[10],"quantity":str(r[11]),"validity_date":r[12].isoformat(),
+                "delivery_terms":r[13],"notes":r[15]})
         return JsonResponse({"quotes":list(quotes.values())})
 
     context, error = authorize_request(request, business_id, "procurement.write")
@@ -493,6 +500,13 @@ def rfq_quotes(request, business_id, rfq_id):
     data, error = _json_body(request, 32768)
     if error:
         return error
+    supersedes_quote_id=data.get("supersedes_quote_id")
+    revision_note=data.get("revision_note")
+    if supersedes_quote_id is not None and (not isinstance(supersedes_quote_id,str) or not supersedes_quote_id.strip()):
+        return JsonResponse({"detail":"supersedes_quote_id is invalid."},status=400)
+    if revision_note is not None and (not isinstance(revision_note,str) or len(revision_note)>1000):
+        return JsonResponse({"detail":"revision_note must be at most 1000 characters."},status=400)
+    revision_note=revision_note.strip() if isinstance(revision_note,str) and revision_note.strip() else None
     lines = data.get("items")
     if not isinstance(lines,list) or not 1 <= len(lines) <= 50:
         return JsonResponse({"detail":"A quote must contain 1 to 50 priced items."},status=400)
@@ -528,14 +542,28 @@ def rfq_quotes(request, business_id, rfq_id):
         with transaction.atomic():
             with connection.cursor() as cursor:
                 cursor.execute(
-                    """SELECT r.status FROM impex_rfq r JOIN impex_rfq_invitation i ON i.rfq_id=r.id
-                       WHERE r.id=%s AND i.supplier_business_id=%s AND i.response_status='invited'
+                    """SELECT r.status,i.response_status FROM impex_rfq r JOIN impex_rfq_invitation i ON i.rfq_id=r.id
+                       WHERE r.id=%s AND i.supplier_business_id=%s AND i.response_status IN ('invited','responded')
                        FOR UPDATE OF r,i""",[rfq_id,business_id])
                 invitation=cursor.fetchone()
                 if not invitation:
                     return JsonResponse({"detail":"An active invitation is required to quote this RFQ."},status=404)
                 if invitation[0]!="open":
                     return JsonResponse({"detail":"RFQ is not open for quotations."},status=409)
+                revision_number=1
+                if supersedes_quote_id:
+                    if invitation[1]!="responded":
+                        return JsonResponse({"detail":"Only an existing submitted quote can be revised."},status=409)
+                    cursor.execute(
+                        """SELECT revision_number FROM impex_supplier_quote
+                           WHERE id=%s AND rfq_id=%s AND supplier_business_id=%s AND status='submitted'
+                           FOR UPDATE""",[supersedes_quote_id,rfq_id,business_id])
+                    previous=cursor.fetchone()
+                    if not previous:
+                        return JsonResponse({"detail":"The quote to revise is not the active submitted revision."},status=409)
+                    revision_number=previous[0]+1
+                elif invitation[1]!="invited":
+                    return JsonResponse({"detail":"A submitted quote already exists; use the revision endpoint."},status=409)
                 cursor.execute("SELECT verification_status FROM impex_buyer_business WHERE id=%s AND status='active'",[business_id])
                 supplier=cursor.fetchone()
                 if not supplier or supplier[0]!="approved":
@@ -570,9 +598,15 @@ def rfq_quotes(request, business_id, rfq_id):
                         return JsonResponse({"detail":"The selected supplier offer is outside its validity period."},status=409)
                     if offer[8] and validity>offer[8]:
                         return JsonResponse({"detail":"Quote validity cannot extend beyond the selected offer's validity."},status=400)
+                if supersedes_quote_id:
+                    cursor.execute(
+                        "UPDATE impex_supplier_quote SET status='superseded',updated_at=now() WHERE id=%s AND status='submitted'",
+                        [supersedes_quote_id])
                 cursor.execute(
-                    "INSERT INTO impex_supplier_quote (id,rfq_id,supplier_business_id,status) VALUES (%s,%s,%s,'submitted')",
-                    [quote_id,rfq_id,business_id])
+                    """INSERT INTO impex_supplier_quote
+                       (id,rfq_id,supplier_business_id,status,revision_number,supersedes_quote_id,revision_note)
+                       VALUES (%s,%s,%s,'submitted',%s,%s,%s)""",
+                    [quote_id,rfq_id,business_id,revision_number,supersedes_quote_id,revision_note])
                 for values in normalized:
                     cursor.execute(
                         """INSERT INTO impex_supplier_quote_item
@@ -587,4 +621,20 @@ def rfq_quotes(request, business_id, rfq_id):
                        "supplier_quote",quote_id,{"rfq_id":rfq_id,"item_count":len(normalized)})
     except IntegrityError:
         return JsonResponse({"detail":"A submitted quote already exists for this supplier and RFQ."},status=409)
-    return JsonResponse({"quote":{"id":quote_id,"rfq_id":rfq_id,"status":"submitted"}},status=201)
+    return JsonResponse({"quote":{"id":quote_id,"rfq_id":rfq_id,"status":"submitted",
+                         "revision_number":revision_number,"supersedes_quote_id":supersedes_quote_id}},status=201)
+
+
+
+@require_http_methods(["POST"])
+def revise_supplier_quote(request,business_id,rfq_id,quote_id):
+    data,error=_json_body(request,32768)
+    if error:
+        return error
+    if not isinstance(data,dict):
+        return JsonResponse({"detail":"Quote revision body must be an object."},status=400)
+    if "supersedes_quote_id" in data:
+        return JsonResponse({"detail":"supersedes_quote_id is assigned by the server."},status=400)
+    data["supersedes_quote_id"]=quote_id
+    request._body=json.dumps(data).encode("utf-8")
+    return rfq_quotes(request,business_id,rfq_id)

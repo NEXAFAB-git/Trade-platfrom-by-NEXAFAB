@@ -39,7 +39,8 @@ Acceptance: unverified accounts cannot use protected workflows; credentials/toke
 - [x] Implement IMPEX product and offer ownership; Saleor IDs remain optional.
 - [x] Implement authenticated RFQ creation, listing, closure, supplier invitations and supplier quote submission/review in IMPEX.
 - [x] Implement single-award quote acceptance and immutable accepted-commercial snapshots.
-- [ ] Implement quote revisions and negotiation.
+- [x] Implement immutable numbered supplier quote revisions, supersession chains and revision notes before award.
+- [ ] Implement multi-party negotiation messages/attachments and notifications.
 - [x] Implement supplier-specific IMPEX order records, immutable line snapshots, buyer/supplier views and append-only status events on quote acceptance.
 - [ ] Implement idempotent Saleor order synchronization and reconciliation (no production commerce calls are made).
 - [x] Add buyer/supplier workflow and authorization tests.
@@ -59,11 +60,12 @@ Acceptance: unverified accounts cannot use protected workflows; credentials/toke
 - [x] Add PostgreSQL-backed regression and tenant-isolation tests.
 
 ## Phase 6 — Shipment Management
-- [ ] Define provider-neutral shipment and event contracts.
-- [ ] Implement append-only shipment event history.
-- [ ] Map provider statuses to an internal status vocabulary.
-- [ ] Implement active-only dashboard queries and separate Shipment History.
-- [ ] Map Saleor order/fulfillment IDs to IMPEX shipment records.
+- [x] Define provider-neutral shipment and event contracts.
+- [x] Implement append-only shipment event history.
+- [x] Map provider statuses to an internal status vocabulary.
+- [x] Implement active-only dashboard queries, history queries and container/vessel/status/date filters.
+- [x] Link shipments to IMPEX order IDs; Saleor remains optional and is not synchronized.
+- [ ] Add live AIS position feeds and provider retry/reconciliation.
 
 ## Phase 7 — Release readiness
 - [ ] Add Python formatting and static checks; unit and PostgreSQL integration suites are implemented for completed workflows.

@@ -165,7 +165,7 @@ class RFQWorkflowTests(unittest.TestCase):
                       "offer_price_id":self.offer_id,"currency":"USD","unit_price":"2.35",
                       "unit":"piece","quantity":"500","validity_date":validity,
                       "delivery_terms":"FOB Karachi"}]})
-        self.assertEqual(duplicate.status_code,404)
+        self.assertEqual(duplicate.status_code,409)
 
     def test_buyer_accepts_quote_into_immutable_order_snapshot(self):
         created=self.create_rfq()
@@ -317,6 +317,53 @@ class RFQWorkflowTests(unittest.TestCase):
                 with connection.cursor() as c:
                     c.execute("UPDATE impex_trade_order_group SET accepted_quote_snapshot='{}'::jsonb WHERE id=%s",[group_id])
 
+    def test_supplier_can_submit_immutable_quote_revision_before_award(self):
+        created=self.create_rfq()
+        self.assertEqual(created.status_code,201,created.content)
+        rfq_id=created.json()["rfq"]["id"]
+        item_id=created.json()["rfq"]["items"][0]["id"]
+        validity=(date.today()+timedelta(days=30)).isoformat()
+        initial=self.post_json(self.supplier,f"/api/businesses/{self.supplier_id}/rfqs/{rfq_id}/quotes",{
+            "items":[{"rfq_item_id":item_id,"supplier_listing_id":self.listing_id,
+                      "offer_price_id":self.offer_id,"currency":"USD","unit_price":"2.35",
+                      "unit":"piece","quantity":"500","validity_date":validity,
+                      "delivery_terms":"FOB Karachi"}]})
+        self.assertEqual(initial.status_code,201,initial.content)
+        first_id=initial.json()["quote"]["id"]
+        revised=self.post_json(self.supplier,
+            f"/api/businesses/{self.supplier_id}/rfqs/{rfq_id}/quotes/{first_id}/revisions",{
+                "revision_note":"Updated freight and packing cost",
+                "items":[{"rfq_item_id":item_id,"supplier_listing_id":self.listing_id,
+                          "offer_price_id":self.offer_id,"currency":"USD","unit_price":"2.50",
+                          "unit":"piece","quantity":"500","validity_date":validity,
+                          "delivery_terms":"FOB Karachi"}]})
+        self.assertEqual(revised.status_code,201,revised.content)
+        second_id=revised.json()["quote"]["id"]
+        self.assertEqual(revised.json()["quote"]["revision_number"],2)
+        self.assertEqual(revised.json()["quote"]["supersedes_quote_id"],first_id)
+        with connection.cursor() as c:
+            c.execute("SELECT status,revision_number FROM impex_supplier_quote WHERE id=%s",[first_id])
+            self.assertEqual(c.fetchone(),("superseded",1))
+            c.execute("SELECT status,revision_number,supersedes_quote_id,revision_note FROM impex_supplier_quote WHERE id=%s",[second_id])
+            self.assertEqual(c.fetchone(),("submitted",2,first_id,"Updated freight and packing cost"))
+            c.execute("SELECT unit_price FROM impex_supplier_quote_item WHERE quote_id=%s",[second_id])
+            self.assertEqual(c.fetchone()[0],Decimal("2.500000"))
+        visible=self.buyer.get(f"/api/businesses/{self.buyer_id}/rfqs/{rfq_id}/quotes")
+        self.assertEqual(visible.status_code,200,visible.content)
+        self.assertEqual(len(visible.json()["quotes"]),2)
+        accepted=self.post_json(self.buyer,
+            f"/api/businesses/{self.buyer_id}/rfqs/{rfq_id}/quotes/{second_id}/accept",{})
+        self.assertEqual(accepted.status_code,201,accepted.content)
+        with connection.cursor() as c:
+            c.execute("SELECT accepted_quote_snapshot FROM impex_trade_order_group WHERE id=%s",
+                      [accepted.json()["trade_order_group_id"]])
+            snapshot=c.fetchone()[0]
+            if isinstance(snapshot,str):
+                snapshot=json.loads(snapshot)
+            self.assertEqual(snapshot["quote_revision_number"],2)
+            self.assertEqual(snapshot["quote_revision_note"],"Updated freight and packing cost")
+            self.assertEqual(snapshot["items"][0]["unit_price"],"2.500000")
+
     def test_expired_quote_cannot_be_accepted(self):
         created=self.create_rfq()
         self.assertEqual(created.status_code,201,created.content)
@@ -330,8 +377,8 @@ class RFQWorkflowTests(unittest.TestCase):
         self.assertEqual(quote.status_code,201,quote.content)
         quote_id=quote.json()["quote"]["id"]
         with connection.cursor() as c:
-            c.execute("UPDATE impex_supplier_quote_item SET validity_date=%s WHERE quote_id=%s",
-                      [date.today()-timedelta(days=1),quote_id])
+            c.execute("UPDATE impex_offer_price SET valid_until=%s WHERE id=%s",
+                      [date.today()-timedelta(days=1),self.offer_id])
         accepted=self.post_json(self.buyer,
             f"/api/businesses/{self.buyer_id}/rfqs/{rfq_id}/quotes/{quote_id}/accept",{})
         self.assertEqual(accepted.status_code,409,accepted.content)
