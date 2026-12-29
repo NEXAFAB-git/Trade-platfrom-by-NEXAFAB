@@ -1,47 +1,47 @@
-# IMPEX × Saleor adapter POC
+# IMPEX × Saleor commerce POC
 
-This branch is a limited, isolated evaluation of Saleor 3.23.56 from the IMPEX Python backend boundary. It is not production code and is not an end-to-end marketplace workflow.
+This is an isolated evaluation on `spike/saleor-commerce-poc`. It is not production code. Authentication, authorization, OIDC, role processing and invitation acceptance remain deferred to a separate PR as agreed.
 
-## Canonical IMPEX database rule
+## Database alignment
 
-The canonical IMPEX schema and migration history under `database/schema/` remain the only IMPEX schema. This POC:
-- Does not create or migrate an IMPEX database.
-- Does not add SQL tables, migrations, ORM models or a parallel persistence layer.
-- Does not alter the canonical Business, User or BusinessMembership model.
-- Does not change `main`.
+- The canonical IMPEX migration runner and migration directory under `database/schema/` are the only IMPEX schema path.
+- This PR adds the missing marketplace workflow entities as a forward-only canonical migration, `0004_saleor_trade_workflows.sql`; it does not create a POC-only schema, database, or migration runner.
+- Buyer and supplier records both reference the existing canonical Business entity, physically named `impex_buyer_business` in the current schema. No duplicate supplier-business table is created.
+- The existing canonical User and BusinessMembership tables remain untouched. Synthetic supplier IDs in tests are only test context, not authentication or authorization.
+- Saleor has its own separate PostgreSQL database and migration lifecycle. IMPEX stores only Saleor external IDs/mappings and agreed commercial snapshots; it never reads or writes Saleor's internal database.
 
-The local Saleor development stack has its own Saleor-owned PostgreSQL database. It is separate from any IMPEX database and is managed by Saleor's own migrations.
+## Workflow entities added to the canonical migration chain
 
-The current canonical IMPEX migrations do not yet define Product, SupplierListing/OfferPrice, RFQ, SupplierQuote or Order/TradeOrderGroup persistence. Accordingly, this branch does not implement or claim to persist those workflows. Before an end-to-end workflow is built, those entities must be aligned with `docs/DOMAIN_MODEL.md` and introduced through separately reviewed, forward-only migrations in `database/schema/migrations/`. The exact same canonical migrations must then be used in main, spike and other IMPEX environments.
+The current main migrations did not yet contain marketplace workflow persistence. Migration 0004 adds only those missing domain entities:
+- Product (IMPEX normalized product concept; Saleor remains owner of its commerce catalog/variants).
+- SupplierListing and OfferPrice (separate supplier-owned listing and price statement).
+- RFQ, RFQItem and RFQInvitation.
+- SupplierQuote and SupplierQuoteItem.
+- TradeOrderGroup and supplier-specific TradeOrder mapping.
+- Saleor webhook event inbox for byte-identical delivery deduplication.
 
-## What this POC currently contains
+The accepted commercial snapshot has a database trigger preventing it from being rewritten. The migration reuses the existing canonical Business table for both buyer and supplier references rather than introducing another business identity model.
 
-- A Python server-side Saleor GraphQL client outside Saleor Core.
-- A draft-order mutation adapter that passes a supplied negotiated unit price and stable external reference. Its unit tests use a mocked GraphQL response; live order creation and price preservation have not yet been verified.
-- A read-only live Saleor connectivity smoke test.
-- Pure webhook JSON-envelope parsing only. This is not signature verification, durable intake, deduplication or asynchronous processing.
-- POC-only currency formatting helpers and unit tests. They are not an approved canonical IMPEX pricing contract.
+## Implemented POC workflow
 
-## What is deliberately not implemented
+- Two suppliers can create separate listings and price statements for the same IMPEX Product.
+- A buyer can create an RFQ and invite selected suppliers.
+- Invited suppliers can submit private quote records; supplier-scoped reads are tested at the workflow query layer.
+- The buyer can accept one quote; the RFQ is locked during award and a partial unique index enforces one accepted quote per RFQ.
+- Accepted commercial terms are snapshotted and protected against updates.
+- The accepted quote maps to a Saleor draft-order mutation with a stable external reference and negotiated line price.
+- Durable local order-create attempt tracking blocks blind retries after an ambiguous remote outcome; manual reconciliation is still required.
+- Webhook JSON is parsed and byte-identical deliveries are durably deduplicated. Production signature verification (JWS/RS256 + JWKS), HTTP receiver, asynchronous processing and retries are not implemented.
 
-- IMPEX-owned product, supplier, offer, RFQ, quote, trade-order or webhook persistence.
-- Buyer/supplier workflow orchestration or supplier authorization.
-- Durable Saleor order-create attempt tracking or reconciliation.
-- Production webhook receiver, JWS/JWKS verification, queue/outbox or retry worker.
-- Authentication, OIDC, memberships, roles, invitations or user-facing portals.
-- Payments, escrow, wallets, payouts or production deployment.
+## Run tests
 
-## Prerequisites and tests
-
-- Python 3.12+
-- A disposable Saleor 3.23.56 local instance is optional for the read-only live smoke test.
-
-Install and run the local unit tests:
+Use a disposable PostgreSQL database only. Apply the exact canonical migration set using the repository runner, then run tests:
 
 ```bash
 python -m venv .venv
-# activate the environment
 pip install -r poc/saleor/requirements.txt
+export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/impex_poc
+python database/schema/apply.py
 python -m pytest -q poc/saleor/tests
 ```
 
@@ -51,45 +51,23 @@ PowerShell:
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r poc/saleor/requirements.txt
+$env:DATABASE_URL = "postgresql://postgres:postgres@localhost:5432/impex_poc"
+python database/schema/apply.py
 python -m pytest -q poc/saleor/tests
 ```
 
 ## Saleor local runtime
 
-Use Saleor's official local-development platform, not a production deployment:
+Use the official local-development platform:
 https://github.com/saleor/saleor-platform
 https://docs.saleor.io/setup/docker-compose
 
-The official platform is local-development-only. Use Saleor Core image `ghcr.io/saleor/saleor:3.23.56`; use the matching 3.23 Dashboard line and record its exact resolved image digest during the run. The platform's PostgreSQL service belongs to Saleor only; this POC does not create an IMPEX database.
+Use Saleor Core `ghcr.io/saleor/saleor:3.23.56` and a compatible 3.23 Dashboard. The Saleor database belongs exclusively to Saleor. Set `SALEOR_GRAPHQL_URL` and `SALEOR_APP_TOKEN` locally; never commit credentials. The adapter's unit tests use mocked GraphQL responses. Live draft-order creation, negotiated-price preservation and supplier-specific fulfillment remain integration gates.
 
-Set `SALEOR_GRAPHQL_URL` and `SALEOR_APP_TOKEN` only in the local environment. Never commit tokens. Use a dedicated Saleor App and grant only the permissions needed for each operation under test.
+## Explicitly deferred
 
-## Start and stop Saleor on Windows
-
-From the repository root, initialize the disposable local Saleor sample dataset:
-
-```powershell
-.\poc\saleor\start-saleor.ps1 -InitializeSampleData
-```
-
-For later starts, omit `-InitializeSampleData`. Stop the stack with:
-
-```powershell
-.\poc\saleor\stop-saleor.ps1
-```
-
-The helper clones the official Saleor Platform repository into an ignored local folder and overrides the Core API/worker image to 3.23.56. It does not copy Saleor source into IMPEX.
-
-## Read-only live smoke test
-
-After Saleor is running and a channel plus product variants exist:
-
-```bash
-python -m poc.saleor.live_smoke
-```
-
-This checks GraphQL reachability and queries the channel/product variants. It does not create orders or mutate Saleor data.
-
-## Integration gates
-
-Before any end-to-end commerce workflow is implemented, approve its canonical IMPEX domain model and forward-only migration(s), then use those same migration files in every IMPEX environment. Validate negotiated-price order creation, supplier-specific fulfillment, webhook authenticity/idempotency, authorization and reconciliation against a disposable Saleor instance. This branch alone does not prove those capabilities.
+- Authentication, OIDC, business membership resolution, roles, authorization and invitation acceptance (separate PR).
+- Production webhook JWS/JWKS verification, receiver, durable queue/outbox and async retries.
+- Full multi-item RFQ/quote commercial workflow; current service slice tests a single RFQ item while schema supports multiple items.
+- Live Saleor order/fulfillment validation, automated remote reconciliation and production deployment.
+- Payments, escrow, wallets, platform-held funds and supplier payouts.
