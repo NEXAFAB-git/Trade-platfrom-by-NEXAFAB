@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -40,6 +41,12 @@ def create_rfq(
 ) -> str:
     if quantity <= 0 or not target_supplier_ids:
         raise ValueError("RFQ needs a positive quantity and at least one supplier")
+    supplier_rows = conn.execute(
+        "SELECT id FROM impex_poc_supplier_business WHERE id = ANY(%s) AND status='active'",
+        (sorted(set(target_supplier_ids)),),
+    ).fetchall()
+    if len(supplier_rows) != len(set(target_supplier_ids)):
+        raise ValueError("Every RFQ target must be an active POC supplier business")
     rfq_id = new_id()
     conn.execute(
         """INSERT INTO impex_rfq
@@ -66,12 +73,21 @@ def submit_quote(
 ) -> str:
     """Synthetic supplier context is explicit; real identity resolution is deferred."""
     target = conn.execute(
-        """SELECT 1 FROM impex_rfq_target
-        WHERE rfq_id=%s AND supplier_business_id=%s""",
+        """SELECT r.status FROM impex_rfq_target t
+        JOIN impex_rfq r ON r.id=t.rfq_id
+        WHERE t.rfq_id=%s AND t.supplier_business_id=%s""",
         (rfq_id, supplier_business_id),
     ).fetchone()
     if not target:
         raise PermissionError("Supplier is not a target of this RFQ")
+    if target[0] != "open":
+        raise ValueError("RFQ is not open for quotations")
+    try:
+        parsed_validity = date.fromisoformat(validity_date)
+    except ValueError as exc:
+        raise ValueError("Quote validity_date must be an ISO date") from exc
+    if parsed_validity < date.today():
+        raise ValueError("Quote validity date cannot be in the past")
     offer = conn.execute(
         """SELECT product_id, currency, unit, min_quantity
         FROM impex_supplier_offer WHERE id=%s AND supplier_business_id=%s AND status='active'""",
@@ -120,7 +136,28 @@ def accept_quote(
     conn: Connection, *, buyer_business_id: str, quote_id: str,
     buyer_email: str, saleor_channel_id: str,
 ) -> dict[str, Any]:
-    """Accept a quote, freeze its terms, and create one Saleor draft order per supplier."""
+    """Atomically award one RFQ quote and freeze its commercial terms.
+
+    Locking the parent RFQ serializes competing awards across different quote
+    rows. A partial unique index is the final database-level safety net.
+    """
+    owner = conn.execute(
+        """SELECT q.rfq_id FROM impex_supplier_quote q
+           JOIN impex_rfq r ON r.id=q.rfq_id
+           WHERE q.id=%s AND r.buyer_business_id=%s""",
+        (quote_id, buyer_business_id),
+    ).fetchone()
+    if not owner:
+        raise LookupError("Quote not found for this buyer")
+
+    rfq_id = owner[0]
+    rfq = conn.execute(
+        "SELECT status FROM impex_rfq WHERE id=%s FOR UPDATE",
+        (rfq_id,),
+    ).fetchone()
+    if not rfq or rfq[0] != "open":
+        raise ValueError("RFQ is not open for quote acceptance")
+
     quote = conn.execute(
         """SELECT q.id,q.rfq_id,q.supplier_business_id,q.offer_id,q.currency,
                   q.unit_price,q.unit,q.quantity,q.validity_date,q.delivery_terms,
@@ -132,12 +169,16 @@ def accept_quote(
            JOIN impex_rfq_item i ON i.rfq_id=r.id
            WHERE q.id=%s AND r.buyer_business_id=%s AND q.status='submitted'
            FOR UPDATE OF q""",
-        (quote_id,buyer_business_id),
+        (quote_id, buyer_business_id),
     ).fetchone()
     if not quote:
-        raise LookupError("Quote not found for this buyer or is no longer available")
+        raise LookupError("Quote is no longer available for acceptance")
+
     (qid,rfq_id,supplier_id,offer_id,currency,unit_price,unit,quantity,
      validity,terms,variant_id,warehouse_id,_,product_id)=quote
+    if validity < date.today():
+        raise ValueError("Quote has expired and cannot be accepted")
+
     snapshot = {
         "quote_id": qid, "rfq_id": rfq_id, "buyer_business_id": buyer_business_id,
         "supplier_business_id": supplier_id, "offer_id": offer_id,
@@ -161,6 +202,10 @@ def accept_quote(
         WHERE rfq_id=%s AND id<>%s AND status='submitted'""",
         (rfq_id,qid),
     )
+    conn.execute(
+        "UPDATE impex_rfq SET status='awarded' WHERE id=%s AND status='open'",
+        (rfq_id,),
+    )
     return {
         "trade_order_group_id": group_id,
         "supplier_business_id": supplier_id,
@@ -176,7 +221,6 @@ def accept_quote(
             }],
         },
     }
-
 
 def create_saleor_order_for_accepted_quote(
     conn: Connection, *, accepted: dict[str, Any], saleor_client: Any,
