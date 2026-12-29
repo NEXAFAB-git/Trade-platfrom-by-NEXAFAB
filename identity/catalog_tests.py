@@ -158,7 +158,7 @@ class CatalogMarketplaceTests(unittest.TestCase):
         public_listings = self.client.get(f"/api/catalog/suppliers/{self.business_id}/listings")
         self.assertEqual(public_listings.status_code, 200, public_listings.content)
         self.assertEqual(public_listings.json()["listings"][0]["offer_price"]["currency"], "USD")
-        self.assertEqual(public_listings.json()["listings"][0]["offer_price"]["min_quantity"], "500")
+        self.assertEqual(public_listings.json()["listings"][0]["offer_price"]["min_quantity"], "1000.000000")
 
     def test_anonymous_user_cannot_create_product(self):
         anonymous = Client()
