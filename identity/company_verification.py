@@ -409,7 +409,7 @@ def review_company(request, business_id):
     with transaction.atomic():
         with connection.cursor() as cursor:
             cursor.execute(
-                """SELECT verification_status FROM impex_buyer_business
+                """SELECT verification_status, verification_reviewer_id FROM impex_buyer_business
                    WHERE id=%s AND deleted_at IS NULL FOR UPDATE""",
                 [business_id],
             )
@@ -418,6 +418,8 @@ def review_company(request, business_id):
                 return _error("Company not found.", 404)
             if row[0] not in {"submitted","in_review"}:
                 return _error("Company is not awaiting review.", 409)
+            if row[0] == "in_review" and row[1] != actor["id"] and reviewer_role != "senior_reviewer":
+                return _error("This application is assigned to another reviewer.", 409)
             cursor.execute(
                 "SELECT 1 FROM impex_buyer_membership WHERE business_id=%s AND actor_id=%s AND status='active' AND deleted_at IS NULL",
                 [business_id,actor["id"]],
