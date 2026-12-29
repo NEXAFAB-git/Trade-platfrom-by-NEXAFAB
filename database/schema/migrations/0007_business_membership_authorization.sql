@@ -18,6 +18,7 @@ WITH missing_owners AS (
   SELECT b."id" AS business_id, b."created_by_actor_id" AS actor_id,
          COALESCE(c."last_number", 0) + 1 AS next_number
   FROM "impex_buyer_business" b
+  JOIN "impex_user" u ON u."id" = b."created_by_actor_id" AND u."deleted_at" IS NULL
   LEFT JOIN "impex_buyer_member_counter" c ON c."business_id" = b."id"
   WHERE b."deleted_at" IS NULL
     AND NOT EXISTS (

@@ -451,6 +451,8 @@ class BusinessAuthorizationTests(unittest.TestCase):
             c.execute("DELETE FROM impex_buyer_business WHERE id=%s",[self.business_id])
             c.execute("DELETE FROM impex_auth_session WHERE user_id IN (%s,%s)",[self.owner_id,self.buyer_id])
             c.execute("DELETE FROM impex_user WHERE id IN (%s,%s)",[self.owner_id,self.buyer_id])
+            for action in ("business-membership-revoke","business-invitation-create","business-invitation-revoke"):
+                c.execute("DELETE FROM impex_auth_rate_limit WHERE key_hash=%s",[hash_secret(f"{action}:{self.ip}")])
 
     def test_membership_role_controls_context_member_listing_and_revocation(self):
         context=self.client_buyer.get(f"/api/businesses/{self.business_id}/context",REMOTE_ADDR=self.ip)
@@ -479,6 +481,25 @@ class BusinessAuthorizationTests(unittest.TestCase):
         listing=self.client_buyer.get("/api/businesses",REMOTE_ADDR=self.ip)
         self.assertEqual(listing.status_code,200,listing.content)
         self.assertEqual([b["id"] for b in listing.json()["businesses"]],[self.business_id])
+
+
+    def test_invitation_creation_uses_business_role_permissions(self):
+        denied=self.client_buyer.post(
+            "/api/business/invitations/create",
+            data=json.dumps({"business_id":self.business_id,"email":"new-member@example.test","role":"buyer"}),
+            content_type="application/json",REMOTE_ADDR=self.ip)
+        self.assertEqual(denied.status_code,403)
+        with connection.cursor() as c:
+            c.execute("UPDATE impex_buyer_membership SET role='procurement_manager' WHERE id=%s",
+                      [self.buyer_membership_id])
+        allowed=self.client_buyer.post(
+            "/api/business/invitations/create",
+            data=json.dumps({"business_id":self.business_id,"email":"new-member@example.test","role":"buyer"}),
+            content_type="application/json",REMOTE_ADDR=self.ip)
+        self.assertEqual(allowed.status_code,201,allowed.content)
+        with connection.cursor() as c:
+            c.execute("DELETE FROM impex_buyer_invitation WHERE business_id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_email_outbox WHERE recipient='new-member@example.test'")
 
     def test_owner_membership_cannot_be_revoked_by_member_endpoint(self):
         response=self.client_owner.post(
