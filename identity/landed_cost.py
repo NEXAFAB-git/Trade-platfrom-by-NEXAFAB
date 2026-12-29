@@ -364,8 +364,13 @@ def landed_cost_collection(request, business_id):
         customs_value=None
         if all(k in base_amounts for k in ("goods_value","freight","insurance")):
             customs_value=_bounded_money(sum((base_amounts[k] for k in ("goods_value","freight","insurance")),Decimal("0")),"customs_value")
+        tariff_component_results=[]
+        tariff_duty_missing=[]
         duty=None
-        if customs_value is not None and duty_rate is not None:
+        if tariff_schedule:
+            duty,tariff_component_results,tariff_duty_missing=_calculate_tariff_duty(
+                tariff_components,customs_value,quantity,unit,gross_weight,net_weight,rates)
+        elif customs_value is not None and duty_rate is not None:
             duty=_bounded_money(customs_value*duty_rate/Decimal("100"),"import_duty")
         tax=None
         if customs_value is not None and duty is not None and tax_rate is not None:
