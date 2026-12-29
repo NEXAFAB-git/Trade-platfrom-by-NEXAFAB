@@ -369,7 +369,7 @@ def reviewer_queue(request):
             """SELECT id,name,legal_name,country_code,registration_number,city,
                       verification_status,verification_submitted_at
                FROM impex_buyer_business
-               WHERE verification_status IN ('submitted','in_review','needs_information')
+               WHERE verification_status IN ('submitted','in_review')
                  AND deleted_at IS NULL
                ORDER BY verification_submitted_at ASC NULLS LAST,id"""
         )
