@@ -45,7 +45,7 @@ def _request_json(url, api_key=None):
         raise ComtradeUnavailable("UN Comtrade returned a server error.") from exc
     except (URLError,TimeoutError,OSError,UnicodeDecodeError,json.JSONDecodeError) as exc:
         raise ComtradeUnavailable("UN Comtrade is temporarily unavailable.") from exc
-    if not isinstance(payload,dict) or not isinstance(payload.get("data"),list):
+    if not isinstance(payload,dict) or not isinstance(payload.get("data",payload.get("results")),list):
         raise ComtradeUnavailable("UN Comtrade returned an unexpected response.")
     if payload.get("error"):
         raise ComtradeQueryError(str(payload["error"])[:500])
@@ -99,5 +99,20 @@ def fetch_trade_records(*, reporter_code, partner_code, flow_code, hs_code, peri
             "limit_per_period":limit_per_period,"truncated":truncated,
             "elapsed_time":elapsed,"source_url":"https://comtrade.un.org/data/",
             "request_urls_by_period":request_urls_by_period,
+        },
+    }
+
+
+
+def fetch_reporter_reference():
+    """Fetch the official UN Comtrade country/area reporter reference table."""
+    url="https://comtradeapi.un.org/files/v1/app/reference/Reporters.json"
+    payload=_request_json(url)
+    return {
+        "records":payload["results"],
+        "metadata":{
+            "provider":"UN Comtrade reference tables",
+            "source_url":url,
+            "record_count":len(payload["results"]),
         },
     }
