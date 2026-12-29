@@ -5,7 +5,7 @@ import uuid
 
 from django.db import connection, transaction
 from django.http import JsonResponse
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
 from .authorization import ROLE_PERMISSIONS, authorize_request
 from .security import current_session, enforce_rate_limit, RateLimitExceeded
@@ -169,3 +169,11 @@ def change_member_role(request, business_id, membership_id):
                  json.dumps({"member_actor_id": target[2], "previous_role": target[1], "new_role": role})],
             )
     return JsonResponse({"detail": "Business membership role updated.", "role": role})
+
+
+@require_http_methods(["GET", "POST"])
+def business_collection(request):
+    if request.method == "POST":
+        from .company_verification import create_business
+        return create_business(request)
+    return list_businesses(request)
