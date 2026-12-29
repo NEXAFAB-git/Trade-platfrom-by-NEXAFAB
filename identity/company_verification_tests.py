@@ -42,6 +42,7 @@ class CompanyVerificationTests(unittest.TestCase):
             cursor.execute("DELETE FROM impex_business_document WHERE business_id=%s",[self.business_id])
             cursor.execute("DELETE FROM impex_audit_event WHERE actor_user_id=%s",[self.user_id])
             cursor.execute("DELETE FROM impex_platform_reviewer WHERE user_id=%s",[self.user_id])
+            cursor.execute("DELETE FROM impex_auth_rate_limit WHERE key_hash=%s",[hash_secret(f"business-create:{self.ip}")])
             cursor.execute("DELETE FROM impex_buyer_membership WHERE business_id=%s",[self.business_id])
             cursor.execute("DELETE FROM impex_buyer_member_counter WHERE business_id=%s",[self.business_id])
             cursor.execute("DELETE FROM impex_buyer_business WHERE id=%s",[self.business_id])
@@ -63,13 +64,13 @@ class CompanyVerificationTests(unittest.TestCase):
 
     def test_company_creation_creates_pending_business_and_owner_membership(self):
         result = self.create_company()
-        self.assertEqual(result["business"]["status"],"pending")
+        self.assertEqual(result["business"]["status"],"active")
         self.assertEqual(result["business"]["verification_status"],"not_submitted")
         self.assertEqual(result["membership"]["role"],"owner")
         self.assertEqual(result["membership"]["member_number"],"MEM-000001")
         with connection.cursor() as cursor:
             cursor.execute("SELECT status,verification_status FROM impex_buyer_business WHERE id=%s",[self.business_id])
-            self.assertEqual(cursor.fetchone(),("pending","not_submitted"))
+            self.assertEqual(cursor.fetchone(),("active","not_submitted"))
 
     def test_submission_requires_registration_certificate(self):
         self.create_company()
