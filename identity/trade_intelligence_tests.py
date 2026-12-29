@@ -93,9 +93,14 @@ class TradeIntelligenceApiTests(unittest.TestCase):
                 "partnerISO":"CHE","flowCode":"X","cmdCode":"6302","cmdDesc":"Bed linen",
                 "primaryValue":123456.78,"netWgt":2500,"qty":1000,"qtyUnitAbbr":"kg",
                 "legacyEstimationFlag":False,"datasetCode":123456
+            },{
+                "period":"2023","reporterCode":586,"reporterISO":None,"partnerCode":756,
+                "partnerISO":"CHE","flowCode":"X","cmdCode":"6302","cmdDesc":"Bed linen",
+                "primaryValue":100000,"netWgt":2300,"qty":900,"qtyUnitAbbr":"kg",
+                "legacyEstimationFlag":False,"datasetCode":123457
             }],
             "metadata":{"provider":"UN Comtrade","provider_mode":"public_preview",
-                        "periods":["2024"],"record_count":1,"limit_per_period":500,
+                        "periods":["2024","2023"],"record_count":2,"limit_per_period":500,
                         "truncated":False,"elapsed_time":["0.1 secs"],
                         "source_url":"https://comtrade.un.org/data/"}
         }
@@ -106,7 +111,7 @@ class TradeIntelligenceApiTests(unittest.TestCase):
         self.assertEqual(response.status_code,201,response.content)
         provider.assert_called_once_with(reporter_code=586,partner_code=756,flow_code="X",hs_code="6302",periods=["2024"])
         search=response.json()["search"]
-        self.assertEqual(search["result_count"],1)
+        self.assertEqual(search["result_count"],2)
         self.assertEqual(search["provider_mode"],"public_preview")
         detail=self.client.get(
             f"/api/businesses/{self.business_id}/trade-intelligence/searches/{search['id']}")
@@ -115,7 +120,7 @@ class TradeIntelligenceApiTests(unittest.TestCase):
         self.assertEqual(record["trade_value"],"123456.780000")
         self.assertIsNone(record["reporter_iso"])
         self.assertEqual(record["trade_value_currency"],"USD")
-        self.assertEqual(detail.json()["pagination"]["total"],1)
+        self.assertEqual(detail.json()["pagination"]["total"],2)
         with connection.cursor() as c:
             c.execute(
                 """INSERT INTO impex_trade_country_reference
@@ -126,11 +131,12 @@ class TradeIntelligenceApiTests(unittest.TestCase):
         analysis=self.client.get(
             f"/api/businesses/{self.business_id}/trade-intelligence/searches/{search['id']}/analysis")
         self.assertEqual(analysis.status_code,200,analysis.content)
-        self.assertEqual(analysis.json()["summary"]["total_trade_value_usd"],"123456.780000")
+        self.assertEqual(analysis.json()["summary"]["total_trade_value_usd"],"223456.780000")
         self.assertEqual(analysis.json()["annual_trend"][0]["period"],"2024")
         self.assertEqual(analysis.json()["top_partner_markets"][0]["partner_name"],"Switzerland")
         self.assertEqual(analysis.json()["top_partner_markets"][0]["share_pct"],"100.00")
-        self.assertEqual(analysis.json()["market_signal"]["signal"],"insufficient_history")
+        self.assertEqual(analysis.json()["market_signal"]["signal"],"growing_trade_flow")
+        self.assertEqual(analysis.json()["market_signal"]["latest_growth_pct"],"23.46")
 
     def test_country_reference_refreshes_and_then_uses_cached_official_codes(self):
         reference={
