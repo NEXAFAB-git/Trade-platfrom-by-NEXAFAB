@@ -31,6 +31,10 @@ These findings support Saleor as a commerce engine, not as the owner of IMPEX su
 - Official marketplace recipe covering vendor modeling, warehouses, vendor portals and operator portals.
 - OIDC support for centralized user login.
 
+## Marketplace fulfillment pattern
+
+Saleor's official marketplace recipe describes associating a vendor reference with a product variant attribute, reading that reference from order lines, and using it to implement vendor-specific fulfillment. This is a useful starting pattern for IMPEX: one buyer-facing Saleor order can potentially contain lines from multiple suppliers and be fulfilled separately by vendor. The application must implement the vendor mapping, portal filtering and authorization; this pattern does not create a native vendor security boundary.
+
 ## Limitations and security requirements
 - Vendor identity and vendor-level ownership are application responsibilities.
 - Vendor and operator portals require custom apps, dashboard extensions or separate applications.
