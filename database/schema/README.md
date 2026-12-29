@@ -1,73 +1,39 @@
-# IMPEX database schema
+# IMPEX PostgreSQL schema
 
-## Source of truth
+The canonical IMPEX schema is defined by the ordered SQL migrations in this directory. Python backend services must use these migrations; do not maintain a second independently authored schema.
 
-The canonical physical database schema is versioned in this directory on
-`main`. The logical product/domain model remains documented in
-`docs/DOMAIN_MODEL.md`.
+## Database ownership
 
-The first physical migration is:
+- IMPEX owns its application database and migration history.
+- Saleor owns a separate PostgreSQL database for its commerce engine.
+- Do not share tables, ORM models or database ownership between IMPEX and Saleor.
+- Main and spike environments use separate physical IMPEX databases with the exact same migration files and runner.
+- Saleor's local development database is separate from both IMPEX databases.
+- Never point CI or a spike at production.
 
-- `migrations/0001_buyer_business.ts` — buyer businesses, memberships,
-  invitations, their constraints/indexes, and the migration ledger.
-- `apply.mjs` — extracts and applies the canonical SQL to exactly one
-  PostgreSQL database, records a SHA-256 checksum, and refuses to silently
-  rewrite an already-applied migration.
+## Applying migrations
 
-## Environment rule
+Set DATABASE_URL to exactly one IMPEX database and run:
 
-- `main` owns canonical schema migrations.
-- A spike consumes the exact migration source from `main`; it must not
-  maintain an independently authored schema.
-- Main and spike use physically separate PostgreSQL databases.
-- Both databases are migrated using the same runner and exact migration file.
-- Production and staging use the same migration history, applied to their own
-  database instances.
-- Never point CI or a spike at the production connection string.
-- Never put database credentials, connection strings or production data in
-  this directory or Git.
+    python database/schema/apply.py
 
-## Applying the migration
-
-Run once per database, with a separate connection string for each environment:
-
-```powershell
-$env:DATABASE_URL = "postgresql://USER:PASSWORD@HOST:5432/IMPEX_MAIN"
-node database/schema/apply.mjs
-
-$env:DATABASE_URL = "postgresql://USER:PASSWORD@HOST:5432/IMPEX_SPIKE"
-node database/schema/apply.mjs
-```
-
-The runner uses `psql` from `PATH`; set `PSQL_BIN` if it is installed at a
-non-standard location. It executes each migration in one PostgreSQL
-transaction. The ledger checksum makes applied migrations immutable: if the
-source changes after application, the runner fails instead of pretending the
-new source was applied.
+The runner uses psql from PATH. Set PSQL_BIN if needed. It applies ordered .sql files, records SHA-256 checksums in impex_schema_migrations, skips migrations whose checksums match, and refuses to silently rewrite an applied migration.
 
 ## Migration rules
 
-1. Add a new immutable, numbered migration for every schema change.
-2. Never edit an applied migration; add a new migration instead.
-3. Apply the same canonical migration to each isolated database.
-4. Test the exact migration against disposable PostgreSQL before production.
-5. Inspect actual PostgreSQL columns, indexes, constraints and foreign keys.
-6. Compare the migrated database structures, not just migration filenames.
-7. Back up production before applying approved migrations.
-8. Do not point CI or a spike at the production connection string.
+1. Add a new, monotonically numbered SQL migration for every schema change.
+2. Never edit an applied migration; add a forward-only migration.
+3. Apply the exact same migration files to main, spike, staging and production databases.
+4. Test every migration against disposable PostgreSQL before production.
+5. Inspect actual columns, indexes, constraints and foreign keys.
+6. Compare actual schema structures between main and spike, not only filenames.
+7. Keep credentials and production data out of Git.
+8. Review production migration and restore procedures before deployment.
 
-## Current verification state
+## Current migrations
 
-The first buyer-business migration is implemented and has been applied to
-separate local PostgreSQL 18 databases for `impex_main` and `impex_spike`.
-Their schema-only dumps are structurally identical after excluding the
-random per-dump PostgreSQL security guard lines. Re-running the migration is
-idempotent, and the database CHECK, foreign-key, and partial-unique constraints
-were exercised on both databases.
+- 0001_buyer_business.sql — buyer businesses, memberships, invitations and migration ledger.
+- 0002_impex_user_auth.sql — IMPEX user identity profile.
+- 0003_buyer_member_numbers.sql — business-scoped member numbers and concurrent allocation counter.
 
-The main-branch `IMPEX Database Schema CI` run passed. The spike CI has also
-passed its byte-for-byte migration mirror check and its two-database
-PostgreSQL migration/schema-parity steps. The remaining spike CI stages are
-the pinned Mercur build and authorization/invitation unit tests. These are
-local development databases; no production or Oracle Cloud database has been
-migrated or claimed as verified.
+The SQL preserves the existing canonical table names, columns, indexes and constraints while removing TypeScript from the backend schema toolchain.
