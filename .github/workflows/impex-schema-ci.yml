@@ -15,6 +15,7 @@ on:
       - "docs/IMPEX_MEMBERSHIP_AUTHORIZATION.md"
       - "docs/IMPEX_BUSINESS_INVITATIONS.md"
       - "docs/IMPEX_COMPANY_VERIFICATION.md"
+      - "docs/IMPEX_PRODUCT_CATALOG_SUPPLIER_MARKETPLACE.md"
       - "database/schema/README.md"
       - ".github/workflows/impex-schema-ci.yml"
   pull_request:
@@ -101,7 +102,7 @@ jobs:
           main_ledger=$(psql -h 127.0.0.1 -U postgres -d impex_main -Atc "SELECT concat_ws(chr(124), version, checksum) FROM impex_schema_migrations ORDER BY version")
           spike_ledger=$(psql -h 127.0.0.1 -U postgres -d impex_spike -Atc "SELECT concat_ws(chr(124), version, checksum) FROM impex_schema_migrations ORDER BY version")
           test "$main_ledger" = "$spike_ledger"
-          test "$(psql -h 127.0.0.1 -U postgres -d impex_main -Atc "SELECT count(*) FROM impex_schema_migrations")" = "9"
+          test "$(psql -h 127.0.0.1 -U postgres -d impex_main -Atc "SELECT count(*) FROM impex_schema_migrations")" = "10"
 
       - name: Verify canonical tables and indexes
         env:
@@ -140,4 +141,4 @@ jobs:
           IMPEX_PUBLIC_BASE_URL: http://localhost:3000
         run: |
           python manage.py check
-          python -m unittest identity.tests identity.invitation_tests identity.company_verification_tests -v
+          python -m unittest identity.tests identity.invitation_tests identity.company_verification_tests identity.catalog_tests -v
