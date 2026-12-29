@@ -11,9 +11,9 @@ Represents an individual IMPEX login identity.
 - First and last name (optional profile attributes)
 - Email verification timestamp and account status
 - Created/updated timestamps
-- Authentication credentials, password hashing, verification tokens and reset tokens are managed by Medusa Auth and associated through `app_metadata.impex_user_id`; they are not duplicated in the IMPEX User table.
+- Authentication credentials, password hashing, verification tokens and reset tokens are managed by the IMPEX Python identity service or configured identity provider; they are not duplicated in the IMPEX User table.
 
-The Medusa technical actor type is `impex_user`. The IMPEX domain entity remains `User`; Medusa's reserved `user` actor is exclusively for Admin accounts.
+The IMPEX domain entity remains `User`. A stable identity-provider issuer/subject maps to the IMPEX User ID; Saleor internal user IDs are not used as IMPEX primary keys.
 
 ### Business
 Represents a legal or trading entity using IMPEX.

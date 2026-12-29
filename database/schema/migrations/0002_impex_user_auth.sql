@@ -1,9 +1,4 @@
-/**
- * IMPEX buyer identity foundation.
- * Password credentials and verification tokens are owned by Medusa Auth;
- * this table stores the IMPEX User domain record only.
- */
-export const IMPEX_USER_AUTH_UP_SQL = String.raw`CREATE TABLE IF NOT EXISTS "impex_user" (
+CREATE TABLE IF NOT EXISTS "impex_user" (
   "id" text PRIMARY KEY,
   "email" text NOT NULL,
   "first_name" text NULL,
@@ -18,6 +13,4 @@ export const IMPEX_USER_AUTH_UP_SQL = String.raw`CREATE TABLE IF NOT EXISTS "imp
 
 CREATE UNIQUE INDEX IF NOT EXISTS "IDX_impex_user_email_unique"
   ON "impex_user" ("email")
-  WHERE "deleted_at" IS NULL;`
-
-export const IMPEX_USER_AUTH_DOWN_SQL = String.raw`DROP TABLE IF EXISTS "impex_user";`
+  WHERE "deleted_at" IS NULL;

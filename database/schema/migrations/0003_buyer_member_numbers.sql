@@ -1,5 +1,4 @@
-/** Forward-only member-number migration. Numbers are unique within each business. */
-export const IMPEX_BUYER_MEMBER_NUMBER_UP_SQL = String.raw`ALTER TABLE "impex_buyer_membership"
+ALTER TABLE "impex_buyer_membership"
   ADD COLUMN IF NOT EXISTS "member_number" text;
 
 CREATE TABLE IF NOT EXISTS "impex_buyer_member_counter" (
@@ -33,8 +32,4 @@ ALTER TABLE "impex_buyer_membership"
 
 CREATE UNIQUE INDEX IF NOT EXISTS "IDX_impex_buyer_membership_business_member_number"
   ON "impex_buyer_membership" ("business_id", "member_number")
-  WHERE "deleted_at" IS NULL;`;
-
-export const IMPEX_BUYER_MEMBER_NUMBER_DOWN_SQL = String.raw`DROP INDEX IF EXISTS "IDX_impex_buyer_membership_business_member_number";
-ALTER TABLE "impex_buyer_membership" DROP COLUMN IF EXISTS "member_number";
-DROP TABLE IF EXISTS "impex_buyer_member_counter";`;
+  WHERE "deleted_at" IS NULL;

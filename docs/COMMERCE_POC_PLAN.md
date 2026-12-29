@@ -1,126 +1,79 @@
-# Commerce Foundation Proof of Concept
+# Saleor Commerce Integration Proof of Concept
 
-Status: Mercur-first disposable spike. No production engine has been selected or installed.
+Status: Approved candidate for isolated evaluation only. No production selection or deployment is authorized.
 
 ## Objective
+Determine whether Saleor can provide the commerce primitives IMPEX needs while the IMPEX-owned Python backend retains control of supplier governance, buyer businesses, RFQs/quotes, Trade Intelligence, Landed Cost and Shipment Management.
 
-Prove whether Mercur materially reduces IMPEX's multi-supplier marketplace work while leaving buyer organizations, RFQs/quotes, Trade Intelligence, Landed Cost, and shipment intelligence in clean IMPEX-owned modules.
+## Environment
+- Use the official Saleor local development stack with synthetic data.
+- Keep a separate disposable IMPEX PostgreSQL database using canonical SQL migrations.
+- Saleor uses its own database and migration lifecycle.
+- Do not connect to production or copy customer data.
+- Pin a stable supported Saleor 3.x release, not the development main branch.
+- Keep all IMPEX backend experiment code in Python; the existing frontend remains TypeScript.
 
-Detailed evidence: [COMMERCE_ENGINE_FINDINGS.md](./COMMERCE_ENGINE_FINDINGS.md) and [MERCUR_FIT_ASSESSMENT.md](./MERCUR_FIT_ASSESSMENT.md).
+## Slice A — Runtime and API
+1. Start Saleor Core, Dashboard, PostgreSQL, cache and required workers locally.
+2. Record exact release versions and supported runtime requirements.
+3. Build a Python integration adapter.
+4. Authenticate using a server-side Saleor App token.
+5. Query products, variants, channels, warehouses and orders.
+6. Register a webhook and test authenticity, idempotency and retries.
+7. Confirm no App secret reaches the browser.
 
-## Candidate priority
+## Slice B — Supplier and catalog
+1. Create Supplier X and Supplier Y in IMPEX.
+2. Create multiple members with distinct supplier roles.
+3. Map suppliers to Saleor-side vendor references.
+4. Create a shared product concept with supplier-specific offers, SKUs, price basis, MOQ, currency, origin and lead time.
+5. Represent stock through separate Saleor warehouses where appropriate.
+6. Test that each supplier manages only its own product, offer and inventory.
+7. Test cross-supplier access by substituting product, variant, warehouse and supplier IDs.
 
-### 1. Mercur + compatible Medusa v2 (first spike)
-- MIT-licensed Mercur core with vendor onboarding, seller teams, shared master catalog, seller-specific offers, commissions, order groups, and payout foundations.
-- Reviewed Mercur core v2.5.1 pins Medusa to >=2.22.3 <2.24.0 (workspace resolves 2.23.2).
-- Runtime guidance: Node.js 24.22.1+ or 22.23.4+, Bun 1.3+, PostgreSQL 14+, Redis for shared multi-instance caching.
-- Seller account has one settlement currency; test whether this fits IMPEX suppliers.
-- The basic Mercur template does not register a permission resolver. Without a resolver, its permission middleware grants all permissions. IMPEX must register a real fail-closed resolver before testing or exposing role-sensitive vendor routes.
-- Some advanced capabilities are Enterprise-licensed; keep the POC on open-source packages only unless explicitly approved.
+## Slice C — Identity and authorization
+1. Evaluate an OIDC provider shared by IMPEX and Saleor.
+2. Map issuer/subject to the stable IMPEX User ID and Saleor customer identity.
+3. Test login, token expiry, membership revocation and role changes.
+4. Confirm channel permissions are used only for visibility.
+5. Test buyer-to-buyer and buyer-to-supplier IDOR cases.
 
-### 2. Medusa official B2B Starter (reference only)
-- Current official starter has buyer companies, employees, spending limits, approvals, and quote workflows.
-- Reviewed starter uses Medusa 2.25.5, which is outside Mercur 2.5.1's peer dependency range.
-- Source review identified company/employee routes requiring security hardening.
-- Use as a design reference or port selected modules only after resolving version compatibility and passing adversarial tests.
-- Do not use the deprecated archived `medusajs/b2b-starter-medusa` repository.
+## Slice D — RFQ and negotiated quote
+1. Implement RFQ, RFQItem, RFQInvitation, SupplierQuote and SupplierQuoteItem in the IMPEX Python service.
+2. Invite both suppliers to one RFQ.
+3. Prove each supplier sees only its own invitation and quote.
+4. Prove the buyer can compare quotes submitted to its RFQ.
+5. Accept a quote and store an immutable snapshot of currency, unit, quantity, delivery terms, price and validity.
+6. Create a Saleor commerce record from the accepted quote.
+7. Verify negotiated terms are preserved.
 
-### 3. Saleor (fallback)
-- BSD-3-Clause commerce core and dashboard.
-- Its official marketplace recipe leaves vendor identity, vendor portal, and vendor authorization to the application layer.
-- Reconsider only if Mercur's currency, security, or maintenance constraints fail the POC.
+## Slice E — Multi-supplier orders and fulfillment
+Compare one Saleor order with vendor-owned lines/fulfillments against separate supplier orders grouped by one IMPEX TradeOrderGroup.
 
-## POC scope
+Test mixed-supplier carts, per-supplier visibility, partial fulfillment, cancellations, inventory reservation/release, taxes, shipping, currencies, returns and webhook reconciliation. Do not select an order model until all cases are demonstrated.
 
-Build in a disposable branch/environment with synthetic data only. Do not use production/customer data.
+## Slice F — Trade-domain boundaries
+- Keep Trade Intelligence and its eight approved filters in IMPEX.
+- Keep landed-cost calculations deterministic and versioned in IMPEX.
+- Keep container/vessel/carrier tracking and append-only ShipmentEvents in IMPEX.
+- Map Saleor order/fulfillment IDs to IMPEX records without treating fulfillment status as external shipment truth.
+- Keep active shipments on the main dashboard and completed shipments in Shipment History.
 
-### Slice A — Mercur runtime and compatibility
-1. Scaffold using the official Mercur CLI/template.
-2. Pin the compatible Mercur/Medusa versions.
-3. Run migrations and seed the development environment.
-4. Verify backend, operator dashboard, and vendor dashboard start.
-5. Record Node, Bun, PostgreSQL, Redis, and memory requirements.
-6. Build and run the upstream integration tests relevant to seller, offer, order, and permissions.
-
-### Slice B — vendor identity and security
-1. Create Supplier X and Supplier Y.
-2. Create two members per supplier with distinct roles.
-3. Register a server-side permission resolver that fails closed.
-4. Verify every vendor route is scoped to the active seller and the caller's role.
-5. Attempt cross-seller reads/writes/deletes by changing IDs.
-6. Remove a member and verify access is revoked on the next request.
-7. Suspend a seller and verify normal operations are blocked.
-
-### Slice C — supplier catalog and offers
-1. Create one master product.
-2. Create one offer from Supplier X and one offer from Supplier Y for that product.
-3. Give each offer its own SKU, explicit unit of measure, price basis (for example per kg or per piece), MOQ, packaging, origin/manufacturing evidence, stock, and lead time.
-4. Test quantity tiers and more than one price currency.
-5. Verify each supplier can manage only its own offer and inventory.
-6. Verify buyers see approved offers and can compare normalized supplier prices without seeing private supplier data.
-
-### Slice D — buyer business and RFQ
-1. Implement BuyerBusiness and BuyerMembership as an IMPEX-owned module.
-2. Create Buyer A with two users (admin and buyer).
-3. Create Buyer B with a separate membership.
-4. Implement RFQ, RFQ items, supplier invitations, supplier quotes, quote messages, and validity.
-5. Send one RFQ to both suppliers.
-6. Verify each supplier can see only its invitation and its own quote.
-7. Verify Buyer A can compare quotes but Buyer B cannot read them.
-8. Accept one quote and create an immutable accepted-quote/order snapshot.
-
-### Slice E — checkout, orders, and payouts
-1. Complete a cart containing offers from both suppliers.
-2. Verify the resulting order group and one order per supplier.
-3. Verify each supplier sees only its own order.
-4. Verify buyer sees the order group and relevant seller-specific order data.
-5. Verify commission arithmetic with decimal-safe calculations.
-6. Test payout account onboarding, payout workflow triggers, refunds/reversals, and settlement currency.
-7. Record any Enterprise-only dependency or provider-specific limitation.
-
-### Slice F — IMPEX module boundaries
-1. Confirm Trade Intelligence can be a separate module/service with documented APIs/events.
-2. Confirm Landed Cost can run as a deterministic calculation module without opaque checkout hooks.
-3. Confirm external Shipment Intelligence is separate from Medusa fulfillment/order status.
-4. Confirm custom IMPEX code can be maintained without forking Mercur core.
+## Payment exclusions
+Do not implement escrow, wallets, platform-held funds, live split payments or supplier payouts. Use sandbox/mock bank APIs for initiation, status and reconciliation. Clearly label every sandbox transaction.
 
 ## Security acceptance
-
-Use [AUTHORIZATION_TEST_MATRIX.md](./AUTHORIZATION_TEST_MATRIX.md) and add Mercur-specific cases for:
-- Missing permission resolver fails closed.
-- Seller role separation (admin, inventory, order, accounting, support).
-- Cross-seller ID substitution for products, offers, orders, payouts, and members.
-- Buyer-business isolation for RFQs, quotes, messages, orders, and documents.
-- Revoked membership and suspended seller access.
-- Webhook and background-job tenant context.
-
-## Evaluation scorecard
-
-Score each criterion from 1 (poor) to 5 (excellent), recording evidence and engineering time:
-- Runtime installation and upgrade complexity
-- Seller accounts and membership
-- Supplier offer/catalog fit
-- Buyer company membership fit
-- RFQ/quote workflow effort
-- Multi-currency and unit normalization
-- Vendor role enforcement and tenant isolation
-- Multi-seller order splitting
-- Commission and payout provider fit
-- API/webhook/event integration
-- Deployment and resource footprint
-- License and Enterprise-feature exposure
-- Actual development time saved versus custom implementation
+- Supplier X cannot read or mutate Supplier Y's products, offers, warehouses, stock, orders or fulfillments.
+- Buyer A cannot access Buyer B's private RFQs, quotes, orders or documents.
+- Missing identity or membership context denies access.
+- Channel permissions are not relied on for isolation.
+- Webhook authenticity and idempotency are tested.
+- App tokens remain server-side.
+- Critical operations are auditable without logging secrets or raw tokens.
 
 ## Decision gates
+- Pass: workflows work, authorization tests pass, quote terms are preserved, custom code stays outside Saleor Core, and licensing/operations are acceptable.
+- Conditional: Saleor handles catalog/inventory/orders but marketplace or B2B behavior needs manageable custom Python workflows.
+- Reject: tenant isolation cannot be proven, negotiated order creation is unreliable, essential behavior requires a long-lived core fork, or operating/licensing constraints are unacceptable.
 
-- **Pass:** all required workflows work, negative authorization tests pass, and no essential feature depends on unapproved Enterprise packages.
-- **Conditional:** Mercur handles seller/catalog/order workflows but buyer accounts, RFQs, currency, or payout behavior need custom modules with a manageable maintenance burden.
-- **Reject:** tenant isolation cannot be proven, currency/payout constraints are unacceptable, or customizations require a long-lived core fork.
-
-## Explicit exclusions
-
-- Do not build Trade Intelligence inside Mercur.
-- Do not put landed-cost calculations into opaque checkout hooks without an independently testable calculation service.
-- Do not use commerce order status as the source of truth for external shipment tracking.
-- Do not copy upstream code into IMPEX during evaluation.
-- Do not select the production stack until the POC results and dependency/license review are documented.
+A POC pass authorizes a separate architecture review, not automatic production deployment.
