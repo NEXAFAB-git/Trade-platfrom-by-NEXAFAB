@@ -66,7 +66,7 @@ class SupplierCandidateImportTests(unittest.TestCase):
             f"/api/businesses/{self.buyer_id}/supplier-candidates/import",
             {"source_code":"tdap_hems_exhibitors_2025","file":upload})
         self.assertEqual(response.status_code,201,response.content)
-        self.assertEqual(response.json()["accepted"],1)
+        self.assertEqual(response.json()["accepted"],1,response.content)
         self.assertEqual(response.json()["duplicates"],1)
         self.assertEqual(response.json()["rejected"],1)
         self.assertEqual(response.json()["initial_status"],"source_review_required")
