@@ -29,7 +29,7 @@ def _amount(value, field, *, positive=False):
         result = Decimal(str(value))
         if not result.is_finite() or result < 0 or (positive and result <= 0):
             raise InvalidOperation
-        if result > Decimal("999999999999.999999"):
+        if result > Decimal("999999999999.999999") or result != result.quantize(Decimal("0.000001")):
             raise InvalidOperation
         return result
     except (InvalidOperation, TypeError, ValueError):
