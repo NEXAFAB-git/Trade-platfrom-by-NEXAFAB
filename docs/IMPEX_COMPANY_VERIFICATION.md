@@ -33,7 +33,7 @@ All endpoints require an authenticated IMPEX session. Unsafe methods require the
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| POST | `/api/businesses/create` | Create a pending company and owner membership |
+| POST | `/api/businesses/` | Create a company account and owner membership using the existing business collection endpoint |
 | POST | `/api/businesses/{business_id}/profile/update` | Owner updates the draft company profile |
 | GET | `/api/businesses/{business_id}/verification` | Read status and document metadata for a member |
 | POST multipart | `/api/businesses/{business_id}/verification/documents` | Owner uploads a supporting document; fields: `file`, `document_type` |
