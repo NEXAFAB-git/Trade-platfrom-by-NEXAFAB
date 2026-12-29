@@ -132,7 +132,7 @@ def _update_current_from_events(shipment_id):
         cursor.execute(
             """SELECT occurred_at FROM impex_shipment_event
                WHERE shipment_id=%s AND planned=true AND event_type='vessel_arrived'
-               ORDER BY occurred_at DESC,id DESC LIMIT 1""",[shipment_id])
+               ORDER BY received_at DESC,id DESC LIMIT 1""",[shipment_id])
         planned_eta=cursor.fetchone()
         eta=planned_eta[0] if planned_eta else None
         cursor.execute(
