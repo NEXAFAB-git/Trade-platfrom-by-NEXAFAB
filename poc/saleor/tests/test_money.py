@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from poc.saleor.money import currency_precision, format_money
+from poc.saleor.money import currency_precision, format_money, format_unit_price
 
 
 @pytest.mark.parametrize(
@@ -57,3 +57,21 @@ def test_non_finite_amounts_are_rejected(amount):
 def test_float_inputs_are_rejected():
     with pytest.raises(TypeError, match="Decimal"):
         format_money(2.10, "USD")
+
+
+@pytest.mark.parametrize(
+    ("currency", "amount", "expected"),
+    [
+        ("USD", Decimal("2.031"), "2.031"),
+        ("USD", Decimal("2.100000"), "2.10"),
+        ("JPY", Decimal("125.5"), "125.5"),
+        ("KWD", Decimal("0.001"), "0.001"),
+    ],
+)
+def test_unit_price_uses_currency_scale_as_minimum_not_hard_limit(currency, amount, expected):
+    assert format_unit_price(amount, currency) == expected
+
+
+def test_unit_price_rejects_precision_beyond_poc_storage_limit():
+    with pytest.raises(ValueError, match="precision limit"):
+        format_unit_price(Decimal("1.1234567"), "USD")
