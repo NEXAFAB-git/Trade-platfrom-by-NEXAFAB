@@ -53,6 +53,7 @@ class ImporterEntityTests(unittest.TestCase):
 
     def tearDown(self):
         with connection.cursor() as c:
+            c.execute("DELETE FROM impex_audit_event WHERE business_id=%s", [self.business_id])
             c.execute("DELETE FROM impex_importer_sourcing_requirement WHERE importer_business_id=%s", [self.business_id])
             c.execute("DELETE FROM impex_importer_profile WHERE business_id=%s", [self.business_id])
             c.execute("DELETE FROM impex_business_trade_role WHERE business_id=%s", [self.business_id])
@@ -104,6 +105,8 @@ class ImporterEntityTests(unittest.TestCase):
         path=f"/api/businesses/{self.business_id}/importer-profile"
         invalid=self.request_json(self.client,"put",path,{"importer_type":"unknown"})
         self.assertEqual(invalid.status_code,400)
+        malformed=self.request_json(self.client,"put",path,{"importer_type":[]})
+        self.assertEqual(malformed.status_code,400)
         outsider=self.request_json(self.outsider,"put",path,{"importer_type":"wholesaler"})
         self.assertEqual(outsider.status_code,404)
 
