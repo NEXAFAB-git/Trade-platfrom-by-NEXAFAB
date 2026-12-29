@@ -20,7 +20,7 @@ def seed_two_quotes(db):
       validity_date=(date.today() + timedelta(days=30)).isoformat(),delivery_terms="FOB Karachi")
     qy = submit_quote(db,supplier_business_id="supplier-y",rfq_id=rfq,offer_id=oy,
       unit_price=Decimal("2.03"),currency="USD",unit="piece",quantity=500,
-      validity_date="2027-01-31",delivery_terms="CIF Basel")
+      validity_date=(date.today() + timedelta(days=30)).isoformat(),delivery_terms="CIF Basel")
     return rfq,qx,qy
 
 def test_two_suppliers_quote_same_rfq_and_buyer_accepts_one(db):
@@ -51,7 +51,7 @@ def test_supplier_cannot_submit_quote_for_another_supplier_offer(db):
     with pytest.raises(PermissionError):
       submit_quote(db,supplier_business_id="supplier-x",rfq_id=rfq,offer_id=offer,
         unit_price=Decimal("2.00"),currency="USD",unit="piece",quantity=50,
-        validity_date="2027-01-31",delivery_terms="EXW")
+        validity_date=(date.today() + timedelta(days=30)).isoformat(),delivery_terms="EXW")
 
 def test_quote_acceptance_is_scoped_to_buyer_business(db):
     import pytest
@@ -62,7 +62,7 @@ def test_quote_acceptance_is_scoped_to_buyer_business(db):
       unit="piece",target_supplier_ids=["supplier-x"],destination_country="CH")
     quote = submit_quote(db,supplier_business_id="supplier-x",rfq_id=rfq,offer_id=offer,
       unit_price=Decimal("2.10"),currency="USD",unit="piece",quantity=20,
-      validity_date="2027-01-31",delivery_terms="FOB")
+      validity_date=(date.today() + timedelta(days=30)).isoformat(),delivery_terms="FOB")
     with pytest.raises(LookupError):
       accept_quote(db,buyer_business_id="buyer-b",quote_id=quote,
         buyer_email="other@example.test",saleor_channel_id="channel-id")
@@ -75,7 +75,7 @@ def test_accepted_quote_snapshot_is_immutable(db):
       unit="piece",target_supplier_ids=["supplier-x"],destination_country="CH")
     quote = submit_quote(db,supplier_business_id="supplier-x",rfq_id=rfq,offer_id=offer,
       unit_price=Decimal("2.10"),currency="USD",unit="piece",quantity=20,
-      validity_date="2027-01-31",delivery_terms="FOB")
+      validity_date=(date.today() + timedelta(days=30)).isoformat(),delivery_terms="FOB")
     accepted = accept_quote(db,buyer_business_id="buyer-a",quote_id=quote,
       buyer_email="buyer@example.test",saleor_channel_id="channel-id")
     db.execute("UPDATE impex_supplier_quote SET unit_price=99 WHERE id=%s",(quote,))
