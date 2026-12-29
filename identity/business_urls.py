@@ -1,7 +1,10 @@
 from django.urls import path
-from . import businesses, catalog, company_verification, importers, rfqs, landed_cost, discovery, trade_intelligence
+from . import businesses, catalog, company_verification, importers, rfqs, landed_cost, discovery, trade_intelligence, orders
 
 urlpatterns = [
+    path("<str:business_id>/orders", orders.order_collection, name="order-collection"),
+    path("<str:business_id>/orders/<str:order_id>", orders.order_detail, name="order-detail"),
+    path("<str:business_id>/orders/<str:order_id>/status", orders.update_order_status, name="order-status-update"),
     path("<str:business_id>/trade-intelligence/reference-countries", trade_intelligence.trade_intelligence_country_reference, name="trade-intelligence-country-reference"),
     path("<str:business_id>/trade-intelligence/searches", trade_intelligence.trade_intelligence_searches, name="trade-intelligence-searches"),
     path("<str:business_id>/trade-intelligence/searches/<str:search_id>", trade_intelligence.trade_intelligence_search_detail, name="trade-intelligence-search-detail"),
