@@ -84,7 +84,7 @@ class TradeIntelligenceApiTests(unittest.TestCase):
             c.execute("DELETE FROM impex_user WHERE id=%s",[self.user_id])
 
     def test_search_persists_source_records_and_detail_is_business_scoped(self):
-        payload={"reporter_code":586,"partner_code":756,"flow_code":"X","hs_code":"6302","periods":["2024"]}
+        payload={"origin_country_code":586,"destination_country_code":756,"trade_direction":"export","hs_code":"6302","periods":["2024"]}
         provider_result={
             "records":[{
                 "period":"2024","reporterCode":586,"reporterISO":None,"partnerCode":756,
@@ -102,7 +102,7 @@ class TradeIntelligenceApiTests(unittest.TestCase):
                 f"/api/businesses/{self.business_id}/trade-intelligence/searches",
                 data=json.dumps(payload),content_type="application/json")
         self.assertEqual(response.status_code,201,response.content)
-        provider.assert_called_once()
+        provider.assert_called_once_with(reporter_code=586,partner_code=756,flow_code="X",hs_code="6302",periods=["2024"])
         search=response.json()["search"]
         self.assertEqual(search["result_count"],1)
         self.assertEqual(search["provider_mode"],"public_preview")
