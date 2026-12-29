@@ -101,7 +101,7 @@ def create_invitation(request, business_id=None):
         raw_token = secrets.token_urlsafe(32)
         if not settings.IMPEX_EMAIL_ENCRYPTION_KEY:
             return _error("Invitation email is not configured.", 503)
-        ttl = settings.IMPEX_INVITATION_TTL_SECONDS
+        ttl = settings.BUSINESS_INVITATION_TTL_SECONDS
         if ttl <= 0:
             return _error("Invitation expiry is not configured correctly.", 503)
         with transaction.atomic():
@@ -421,7 +421,7 @@ def resend_invitation(request, business_id, invitation_id):
         enforce_rate_limit("business-invitation-resend", request, limit=10, window_seconds=900)
         if not settings.IMPEX_EMAIL_ENCRYPTION_KEY:
             return _error("Invitation email is not configured.", 503)
-        ttl = settings.IMPEX_INVITATION_TTL_SECONDS
+        ttl = settings.BUSINESS_INVITATION_TTL_SECONDS
         if ttl <= 0:
             return _error("Invitation expiry is not configured correctly.", 503)
         raw_token = secrets.token_urlsafe(32)
