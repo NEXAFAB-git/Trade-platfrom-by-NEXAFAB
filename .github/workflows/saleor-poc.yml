@@ -122,7 +122,6 @@ jobs:
         env:
           RUN_SALEOR_LIVE_TESTS: "1"
           SALEOR_GRAPHQL_URL: http://127.0.0.1:8000/graphql/
-          SALEOR_APP_TOKEN: live-test-token-is-created-by-the-test
         run: python -m pytest -q poc/saleor/tests/test_live_saleor_integration.py
       - name: Print Saleor logs on failure
         if: failure()
