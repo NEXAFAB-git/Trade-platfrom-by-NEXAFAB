@@ -51,11 +51,8 @@ def live_saleor_order() -> dict:
     readiness = client.execute("""
       query ImpexLiveSaleorFixtures {
         shop { version }
-        channels(first: 20) {
-          edges { node { id slug currencyCode isActive } }
-        }
-        products(first: 30) {
-          edges { node { id name variants(first: 20) { edges { node { id name } } } } }
+        channels {
+          id slug currencyCode isActive
         }
         warehouses(first: 20) {
           edges {
@@ -79,8 +76,8 @@ def live_saleor_order() -> dict:
         pytest.fail(f"Expected Saleor 3.23.56, got {version!r}")
 
     channels = [
-        edge["node"] for edge in readiness["channels"]["edges"]
-        if edge["node"]["isActive"]
+        channel for channel in readiness["channels"]
+        if channel["isActive"]
     ]
     if not channels:
         pytest.fail("Saleor populatedb did not create an active channel")
