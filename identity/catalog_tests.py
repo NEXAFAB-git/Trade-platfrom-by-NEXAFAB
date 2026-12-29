@@ -64,8 +64,8 @@ class CatalogMarketplaceTests(unittest.TestCase):
 
     def tearDown(self):
         with connection.cursor() as cursor:
+            cursor.execute("DELETE FROM impex_offer_price WHERE supplier_listing_id IN (SELECT id FROM impex_supplier_listing WHERE supplier_business_id=%s)", [self.business_id])
             cursor.execute("DELETE FROM impex_supplier_listing WHERE supplier_business_id=%s", [self.business_id])
-            cursor.execute("DELETE FROM impex_offer_price WHERE supplier_listing_id NOT IN (SELECT id FROM impex_supplier_listing)")
             cursor.execute("DELETE FROM impex_supplier_profile WHERE business_id=%s", [self.business_id])
             cursor.execute("DELETE FROM impex_product WHERE created_by_business_id=%s", [self.business_id])
             cursor.execute("DELETE FROM impex_product_category WHERE id=%s", [self.category_id])
