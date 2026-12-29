@@ -453,12 +453,15 @@ def create_manual_shipment_event(request,business_id,shipment_id):
     planned=data.get("planned",False)
     if event_type not in EVENT_TYPES or not isinstance(description,str) or not description.strip() or len(description)>500:
         return JsonResponse({"detail":"event_type and a description of at most 500 characters are required."},status=400)
-    if status_after not in SHIPMENT_STATUSES-{"pending"}:
-        return JsonResponse({"detail":"Unsupported status_after."},status=400)
     if not isinstance(planned,bool):
         return JsonResponse({"detail":"planned must be a boolean."},status=400)
     if planned:
         status_after=None
+    elif status_after not in SHIPMENT_STATUSES-{"pending"}:
+        return JsonResponse({"detail":"Unsupported status_after."},status=400)
+    expected_status=EVENT_STATUS.get(event_type)
+    if expected_status and not planned and status_after!=expected_status:
+        return JsonResponse({"detail":"status_after does not match the selected event_type."},status=400)
     try:
         occurred_at=_parse_datetime(data.get("occurred_at"),"occurred_at",default_now=True)
     except ValueError as exc:
