@@ -98,8 +98,29 @@ class ImporterEntityTests(unittest.TestCase):
         updated=self.request_json(self.client,"patch",detail,{"status":"paused","visibility":"shared"})
         self.assertEqual(updated.status_code,200,updated.content)
         self.assertEqual(updated.json()["requirement"]["status"],"paused")
+        listed=self.client.get(path+"?page=1&page_size=1")
+        self.assertEqual(listed.status_code,200)
+        self.assertEqual(listed.json()["pagination"]["total"],1)
+        with connection.cursor() as c:
+            c.execute(
+                "SELECT count(*) FROM impex_audit_event WHERE business_id=%s AND action='importer.sourcing_requirement_updated' AND target_id=%s",
+                [self.business_id, requirement_id],
+            )
+            self.assertEqual(c.fetchone()[0],1)
         self.assertEqual(self.outsider.get(detail).status_code,404)
         self.assertEqual(self.request_json(self.outsider,"post",path,payload).status_code,404)
+
+    def test_requirement_delivery_date_requires_strict_iso_format(self):
+        profile=f"/api/businesses/{self.business_id}/importer-profile"
+        self.request_json(self.client,"put",profile,{"importer_type":"trading_company"})
+        path=f"/api/businesses/{self.business_id}/sourcing-requirements"
+        payload={"product_name":"Cotton towels","quantity":"10","unit":"piece",
+                 "destination_country":"CH","target_delivery_date":"20270101"}
+        invalid=self.request_json(self.client,"post",path,payload)
+        self.assertEqual(invalid.status_code,400)
+        payload["target_delivery_date"]="2027-01-01"
+        valid=self.request_json(self.client,"post",path,payload)
+        self.assertEqual(valid.status_code,201,valid.content)
 
     def test_profile_requires_membership_and_rejects_invalid_values(self):
         path=f"/api/businesses/{self.business_id}/importer-profile"
