@@ -16,7 +16,7 @@ from .catalog import _json_body, _page, _json_value
 from .security import enforce_rate_limit, RateLimitExceeded
 from .comtrade import (
     fetch_trade_records, ComtradeUnavailable, ComtradeRateLimited,
-    ComtradeAuthenticationError, ComtradeQueryError, fetch_reporter_reference,
+    ComtradeAuthenticationError, ComtradeQueryError, fetch_reporter_reference, fetch_partner_reference,
 )
 
 FLOW_CODES={"M","X","RX","RM","MIP","XIP","MOP","XOP","MIF","XIF","DX","FM"}
@@ -273,32 +273,33 @@ def trade_intelligence_country_reference(request,business_id):
     refreshed=False
     if stale:
         try:
-            reference=fetch_reporter_reference()
+            references=[fetch_reporter_reference(),fetch_partner_reference()]
             retrieved_at=datetime.now(timezone.utc)
             with transaction.atomic():
                 with connection.cursor() as cursor:
-                    for item in reference["records"]:
-                        code=item.get("reporterCode")
-                        name=item.get("reporterDesc") or item.get("text")
-                        if code is None or not isinstance(name,str) or not name.strip():
-                            continue
-                        iso2=(item.get("reporterCodeIsoAlpha2") or "").strip().upper()
-                        iso3=(item.get("reporterCodeIsoAlpha3") or "").strip().upper()
-                        cursor.execute(
-                            """INSERT INTO impex_trade_country_reference
-                               (reporter_code,name,iso2,iso3,is_group,effective_from,effective_until,
-                                source_url,retrieved_at)
-                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
-                               ON CONFLICT (reporter_code) DO UPDATE SET
-                                 name=EXCLUDED.name,iso2=EXCLUDED.iso2,iso3=EXCLUDED.iso3,
-                                 is_group=EXCLUDED.is_group,effective_from=EXCLUDED.effective_from,
-                                 effective_until=EXCLUDED.effective_until,source_url=EXCLUDED.source_url,
-                                 retrieved_at=EXCLUDED.retrieved_at""",
-                            [int(code),name.strip(),iso2 if len(iso2)==2 else None,
-                             iso3 if len(iso3)==3 else None,bool(item.get("isGroup")),
-                             _reference_date(item.get("entryEffectiveDate")),
-                             _reference_date(item.get("entryExpiredDate")),
-                             reference["metadata"]["source_url"],retrieved_at])
+                    for reference in references:
+                        for item in reference["records"]:
+                            code=item.get("reporterCode",item.get("partnerCode"))
+                            name=(item.get("reporterDesc") or item.get("partnerDesc") or item.get("text"))
+                            if code is None or not isinstance(name,str) or not name.strip():
+                                continue
+                            iso2=(item.get("reporterCodeIsoAlpha2") or item.get("partnerCodeIsoAlpha2") or "").strip().upper()
+                            iso3=(item.get("reporterCodeIsoAlpha3") or item.get("partnerCodeIsoAlpha3") or "").strip().upper()
+                            cursor.execute(
+                                """INSERT INTO impex_trade_country_reference
+                                   (reporter_code,name,iso2,iso3,is_group,effective_from,effective_until,
+                                    source_url,retrieved_at)
+                                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                                   ON CONFLICT (reporter_code) DO UPDATE SET
+                                     name=EXCLUDED.name,iso2=EXCLUDED.iso2,iso3=EXCLUDED.iso3,
+                                     is_group=EXCLUDED.is_group,effective_from=EXCLUDED.effective_from,
+                                     effective_until=EXCLUDED.effective_until,source_url=EXCLUDED.source_url,
+                                     retrieved_at=EXCLUDED.retrieved_at""",
+                                [int(code),name.strip(),iso2 if len(iso2)==2 else None,
+                                 iso3 if len(iso3)==3 else None,bool(item.get("isGroup")),
+                                 _reference_date(item.get("entryEffectiveDate")),
+                                 _reference_date(item.get("entryExpiredDate")),
+                                 reference["metadata"]["source_url"],retrieved_at])
             refreshed=True
             stale=False
         except (ComtradeUnavailable,ComtradeRateLimited,ComtradeAuthenticationError,ComtradeQueryError):
@@ -332,7 +333,7 @@ def trade_intelligence_country_reference(request,business_id):
     } for r in rows]
     return JsonResponse({
         "countries":countries,"pagination":{"page":page,"page_size":size,"total":total},
-        "source":"UN Comtrade official reporter reference table",
+        "source":"UN Comtrade official reporter and partner-area reference tables",
         "refreshed":refreshed,"stale":stale,
         "last_retrieved_at":last_retrieved.isoformat() if last_retrieved and not refreshed else
                             datetime.now(timezone.utc).isoformat() if refreshed else None
