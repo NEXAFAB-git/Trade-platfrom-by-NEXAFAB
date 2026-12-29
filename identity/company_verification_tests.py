@@ -82,6 +82,27 @@ class CompanyVerificationTests(unittest.TestCase):
         response = self.client.get("/api/businesses/platform/verification/queue",REMOTE_ADDR=self.ip)
         self.assertEqual(response.status_code,403)
 
+
+    def test_reviewer_cannot_decide_a_business_they_belong_to(self):
+        self.create_company()
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO impex_platform_reviewer (user_id,role) VALUES (%s,'reviewer')",
+                [self.user_id],
+            )
+            cursor.execute(
+                "UPDATE impex_buyer_business SET verification_status='submitted' WHERE id=%s",
+                [self.business_id],
+            )
+        response = self.post_json(
+            f"/api/businesses/platform/verification/{self.business_id}/decision",
+            {"decision":"approved"},
+        )
+        self.assertEqual(response.status_code,403,response.content)
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT verification_status,status FROM impex_buyer_business WHERE id=%s",[self.business_id])
+            self.assertEqual(cursor.fetchone(),("submitted","pending"))
+
     def test_reviewer_grant_is_separate_from_business_membership(self):
         self.create_company()
         with connection.cursor() as cursor:
