@@ -165,7 +165,7 @@ class RFQWorkflowTests(unittest.TestCase):
                       "offer_price_id":self.offer_id,"currency":"USD","unit_price":"2.35",
                       "unit":"piece","quantity":"500","validity_date":validity,
                       "delivery_terms":"FOB Karachi"}]})
-        self.assertEqual(duplicate.status_code,404)
+        self.assertEqual(duplicate.status_code,409)
 
     def test_buyer_accepts_quote_into_immutable_order_snapshot(self):
         created=self.create_rfq()
@@ -377,8 +377,8 @@ class RFQWorkflowTests(unittest.TestCase):
         self.assertEqual(quote.status_code,201,quote.content)
         quote_id=quote.json()["quote"]["id"]
         with connection.cursor() as c:
-            c.execute("UPDATE impex_supplier_quote_item SET validity_date=%s WHERE quote_id=%s",
-                      [date.today()-timedelta(days=1),quote_id])
+            c.execute("UPDATE impex_offer_price SET valid_until=%s WHERE id=%s",
+                      [date.today()-timedelta(days=1),self.offer_id])
         accepted=self.post_json(self.buyer,
             f"/api/businesses/{self.buyer_id}/rfqs/{rfq_id}/quotes/{quote_id}/accept",{})
         self.assertEqual(accepted.status_code,409,accepted.content)
