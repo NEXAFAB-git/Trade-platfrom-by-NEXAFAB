@@ -248,11 +248,18 @@ def import_supplier_candidates(request,business_id):
                 if website and not domain:
                     raise ValueError("website must be a valid HTTP or HTTPS URL.")
                 source_url=(row.get("source_record_url") or "").strip()
-                if not _source_url_allowed(source_url,source[2]):
+                manual_source=source[1]=="manual_user_submission"
+                if manual_source:
+                    if source_url and not _domain(source_url):
+                        raise ValueError("source_record_url must be a valid HTTP or HTTPS URL.")
+                    source_url=source_url or website or ""
+                elif not _source_url_allowed(source_url,source[2]):
                     raise ValueError("source_record_url must belong to the selected source's approved domain.")
                 evidence=(row.get("evidence_url") or "").strip() or source_url
-                if not (_source_url_allowed(evidence,source[2]) or (domain and _domain(evidence)==domain)):
+                if evidence and not (_source_url_allowed(evidence,source[2]) or (domain and _domain(evidence)==domain)):
                     raise ValueError("evidence_url must be on the source domain or the candidate's official website.")
+                if not evidence:
+                    raise ValueError("evidence_url is required.")
                 email=(row.get("public_business_email") or "").strip().lower() or None
                 if email and (len(email)>254 or not EMAIL_RE.fullmatch(email)):
                     raise ValueError("public_business_email is not a valid email address.")
