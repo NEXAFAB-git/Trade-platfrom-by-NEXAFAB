@@ -29,6 +29,15 @@ class TradeIntelligenceValidationTests(unittest.TestCase):
             "reporter_code":586,"partner_code":756,"flow_code":"X",
             "hs_code":"6302","periods":["2024","2023"]})
 
+    def test_import_export_filters_map_origin_and_destination_to_reporter_partner(self):
+        common={"origin_country_code":586,"destination_country_code":756,
+                "hs_code":"6302","periods":["2024"]}
+        export=_normalize_search({**common,"trade_direction":"export"})
+        self.assertEqual((export["reporter_code"],export["partner_code"],export["flow_code"]),(586,756,"X"))
+        self.assertEqual((export["origin_country_code"],export["destination_country_code"]),(586,756))
+        imported=_normalize_search({**common,"trade_direction":"import"})
+        self.assertEqual((imported["reporter_code"],imported["partner_code"],imported["flow_code"]),(756,586,"M"))
+
     def test_rejects_invalid_country_flow_hs_and_periods(self):
         base={"reporter_code":586,"partner_code":756,"flow_code":"X","hs_code":"6302","periods":["2024"]}
         for key,value in (
@@ -105,6 +114,29 @@ class TradeIntelligenceApiTests(unittest.TestCase):
         self.assertIsNone(record["reporter_iso"])
         self.assertEqual(record["trade_value_currency"],"USD")
         self.assertEqual(detail.json()["pagination"]["total"],1)
+
+    def test_country_reference_refreshes_and_then_uses_cached_official_codes(self):
+        reference={
+            "records":[
+                {"reporterCode":586,"reporterDesc":"Pakistan","reporterCodeIsoAlpha2":"PK",
+                 "reporterCodeIsoAlpha3":"PAK","isGroup":False,"entryEffectiveDate":"1947-08-14T00:00:00"},
+                {"reporterCode":756,"reporterDesc":"Switzerland","reporterCodeIsoAlpha2":"CH",
+                 "reporterCodeIsoAlpha3":"CHE","isGroup":False,"entryEffectiveDate":"1900-01-01T00:00:00"},
+                {"reporterCode":0,"reporterDesc":"World","reporterCodeIsoAlpha2":"W0",
+                 "reporterCodeIsoAlpha3":"WLD","isGroup":True,"entryEffectiveDate":"1900-01-01T00:00:00"}
+            ],
+            "metadata":{"source_url":"https://comtradeapi.un.org/files/v1/app/reference/Reporters.json"}
+        }
+        with patch("identity.trade_intelligence.fetch_reporter_reference",return_value=reference) as fetch:
+            first=self.client.get(f"/api/businesses/{self.business_id}/trade-intelligence/reference-countries")
+            second=self.client.get(f"/api/businesses/{self.business_id}/trade-intelligence/reference-countries",{"q":"pak"})
+        self.assertEqual(first.status_code,200,first.content)
+        self.assertEqual(first.json()["pagination"]["total"],2)
+        self.assertEqual(first.json()["refreshed"],True)
+        self.assertEqual(second.status_code,200,second.content)
+        self.assertEqual(second.json()["countries"][0]["code"],586)
+        self.assertEqual(second.json()["countries"][0]["iso3"],"PAK")
+        fetch.assert_called_once()
 
     def test_invalid_search_is_rejected_before_provider_call(self):
         payload={"reporter_code":"PK","partner_code":756,"flow_code":"X","hs_code":"6302","periods":["2024"]}
