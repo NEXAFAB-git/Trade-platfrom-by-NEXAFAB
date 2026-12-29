@@ -1,7 +1,10 @@
 from django.urls import path
-from . import businesses, catalog, company_verification
+from . import businesses, catalog, company_verification, importers
 
 urlpatterns = [
+    path("<str:business_id>/importer-profile", importers.importer_profile, name="importer-profile"),
+    path("<str:business_id>/sourcing-requirements", importers.sourcing_requirement_collection, name="importer-sourcing-requirements"),
+    path("<str:business_id>/sourcing-requirements/<str:requirement_id>", importers.sourcing_requirement_detail, name="importer-sourcing-requirement-detail"),
     path("<str:business_id>/supplier-profile", catalog.supplier_profile, name="supplier-profile"),
     path("<str:business_id>/supplier-listings", catalog.supplier_listing_collection, name="supplier-listings"),
     path("<str:business_id>/supplier-listings/<str:listing_id>", catalog.supplier_listing_detail, name="supplier-listing-detail"),
