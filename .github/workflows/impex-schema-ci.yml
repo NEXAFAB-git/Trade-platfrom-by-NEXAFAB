@@ -21,7 +21,7 @@ on:
       - "database/schema/README.md"
       - ".github/workflows/impex-schema-ci.yml"
   pull_request:
-    branches: [main, feature/importer-entity]
+    branches: [main, feature/importer-entity, feat/rfq-quote-api]
     paths:
       - "database/schema/**"
       - "identity/**"
