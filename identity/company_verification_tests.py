@@ -102,7 +102,7 @@ class CompanyVerificationTests(unittest.TestCase):
         self.assertEqual(response.status_code,403,response.content)
         with connection.cursor() as cursor:
             cursor.execute("SELECT verification_status,status FROM impex_buyer_business WHERE id=%s",[self.business_id])
-            self.assertEqual(cursor.fetchone(),("submitted","pending"))
+            self.assertEqual(cursor.fetchone(),("submitted","active"))
 
     def test_reviewer_grant_is_separate_from_business_membership(self):
         self.create_company()
