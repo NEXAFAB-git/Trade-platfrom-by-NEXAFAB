@@ -47,6 +47,12 @@ def _source_url_allowed(url,allowed_domains,optional=False):
     host=_domain(url)
     if not host:
         return False
+    if isinstance(allowed_domains,str):
+        try:
+            parsed_domains=json.loads(allowed_domains)
+            allowed_domains=parsed_domains if isinstance(parsed_domains,list) else [allowed_domains]
+        except (TypeError,ValueError):
+            allowed_domains=[allowed_domains]
     for allowed in allowed_domains or []:
         domain=str(allowed).lower().lstrip(".")
         if host==domain or host.endswith("."+domain):
