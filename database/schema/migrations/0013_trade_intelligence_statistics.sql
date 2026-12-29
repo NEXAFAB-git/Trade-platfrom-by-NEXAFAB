@@ -21,8 +21,10 @@ CREATE TABLE IF NOT EXISTS impex_trade_statistic_record (
   provider text NOT NULL,
   source_record_id text NOT NULL,
   period text NOT NULL CHECK (period ~ '^[0-9]{4}$'),
-  reporter_iso char(3) NOT NULL,
-  partner_iso char(3) NOT NULL,
+  reporter_code integer NOT NULL,
+  reporter_iso char(3) NULL,
+  partner_code integer NOT NULL,
+  partner_iso char(3) NULL,
   flow_code text NOT NULL CHECK (flow_code IN ('M','X','RX','RM','MIP','XIP','MOP','XOP','MIF','XIF','DX','FM')),
   hs_code text NOT NULL,
   commodity_description text NULL,
@@ -41,4 +43,4 @@ CREATE TABLE IF NOT EXISTS impex_trade_statistic_record (
 CREATE INDEX IF NOT EXISTS idx_impex_trade_record_search_period
   ON impex_trade_statistic_record(search_id,period,hs_code);
 CREATE INDEX IF NOT EXISTS idx_impex_trade_record_flow_countries
-  ON impex_trade_statistic_record(flow_code,reporter_iso,partner_iso,period);
+  ON impex_trade_statistic_record(flow_code,reporter_code,partner_code,period);
