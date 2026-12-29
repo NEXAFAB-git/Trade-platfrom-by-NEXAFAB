@@ -1,0 +1,120 @@
+from __future__ import annotations
+
+import json
+import os
+import unittest
+import uuid
+
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "impex.settings")
+os.environ.setdefault("IMPEX_COOKIE_SECURE", "false")
+import django
+django.setup()
+
+from django.conf import settings
+from django.db import connection
+from django.test import Client
+from .security import hash_secret
+
+
+class ImporterEntityTests(unittest.TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.outsider = Client()
+        self.user_id = str(uuid.uuid4())
+        self.outsider_id = str(uuid.uuid4())
+        self.business_id = str(uuid.uuid4())
+        self.session = "importer-session-" + uuid.uuid4().hex
+        self.outsider_session = "importer-outsider-" + uuid.uuid4().hex
+        self.ip = "10.91.82.73"
+        with connection.cursor() as c:
+            c.execute(
+                """INSERT INTO impex_user (id,email,status,email_verified_at)
+                   VALUES (%s,%s,'active',now()),(%s,%s,'active',now())""",
+                [self.user_id, f"importer-{uuid.uuid4().hex}@example.test",
+                 self.outsider_id, f"outsider-{uuid.uuid4().hex}@example.test"])
+            c.execute(
+                """INSERT INTO impex_auth_session (id,user_id,token_hash,expires_at,ip_address)
+                   VALUES (%s,%s,%s,now()+interval '1 day',%s),
+                          (%s,%s,%s,now()+interval '1 day',%s)""",
+                [str(uuid.uuid4()), self.user_id, hash_secret(self.session), self.ip,
+                 str(uuid.uuid4()), self.outsider_id, hash_secret(self.outsider_session), self.ip])
+            c.execute(
+                """INSERT INTO impex_buyer_business
+                   (id,name,country_code,status,created_by_actor_id)
+                   VALUES (%s,'Importer Test Business','PK','active',%s)""",
+                [self.business_id, self.user_id])
+            c.execute(
+                """INSERT INTO impex_buyer_membership
+                   (id,business_id,actor_id,role,status,member_number)
+                   VALUES (%s,%s,%s,'owner','active','MEM-000001')""",
+                [str(uuid.uuid4()), self.business_id, self.user_id])
+        self.client.cookies[settings.SESSION_COOKIE_NAME] = self.session
+        self.outsider.cookies[settings.SESSION_COOKIE_NAME] = self.outsider_session
+
+    def tearDown(self):
+        with connection.cursor() as c:
+            c.execute("DELETE FROM impex_importer_sourcing_requirement WHERE importer_business_id=%s", [self.business_id])
+            c.execute("DELETE FROM impex_importer_profile WHERE business_id=%s", [self.business_id])
+            c.execute("DELETE FROM impex_business_trade_role WHERE business_id=%s", [self.business_id])
+            c.execute("DELETE FROM impex_buyer_membership WHERE business_id=%s", [self.business_id])
+            c.execute("DELETE FROM impex_buyer_business WHERE id=%s", [self.business_id])
+            c.execute("DELETE FROM impex_auth_session WHERE user_id IN (%s,%s)", [self.user_id,self.outsider_id])
+            c.execute("DELETE FROM impex_user WHERE id IN (%s,%s)", [self.user_id,self.outsider_id])
+
+    def request_json(self, client, method, path, payload=None):
+        return getattr(client, method)(
+            path, data=json.dumps(payload or {}), content_type="application/json", REMOTE_ADDR=self.ip)
+
+    def test_profile_creation_activates_importer_role_and_is_idempotent(self):
+        path=f"/api/businesses/{self.business_id}/importer-profile"
+        payload={"importer_type":"wholesaler","importing_countries":["CN","TR"],
+                 "destination_markets":["PK"],"preferred_origins":["CN"],
+                 "product_categories":["Textiles"],"annual_import_volume_band":"USD 100k-500k",
+                 "preferred_trade_terms":["FOB","CIF"]}
+        first=self.request_json(self.client,"put",path,payload)
+        self.assertEqual(first.status_code,200,first.content)
+        second=self.request_json(self.client,"put",path,payload)
+        self.assertEqual(second.status_code,200,second.content)
+        self.assertEqual(self.client.get(path).json()["profile"]["importer_type"],"wholesaler")
+        with connection.cursor() as c:
+            c.execute("SELECT count(*) FROM impex_business_trade_role WHERE business_id=%s AND role='importer' AND status='active'",[self.business_id])
+            self.assertEqual(c.fetchone()[0],1)
+
+    def test_sourcing_requirement_create_list_patch_and_tenant_isolation(self):
+        profile=f"/api/businesses/{self.business_id}/importer-profile"
+        self.request_json(self.client,"put",profile,{"importer_type":"trading_company"})
+        path=f"/api/businesses/{self.business_id}/sourcing-requirements"
+        payload={"product_name":"500 GSM cotton towels","specifications":{"gsm":500,"material":"100% cotton"},
+                 "quantity":"5000","unit":"piece","target_unit_price":"2.50","target_currency":"USD",
+                 "origin_countries":["PK","TR"],"destination_country":"CH",
+                 "required_certifications":["OEKO-TEX"],"status":"active","visibility":"private"}
+        created=self.request_json(self.client,"post",path,payload)
+        self.assertEqual(created.status_code,201,created.content)
+        requirement_id=created.json()["requirement"]["id"]
+        self.assertEqual(len(self.client.get(path).json()["requirements"]),1)
+        detail=f"{path}/{requirement_id}"
+        self.assertEqual(self.client.get(detail).status_code,200)
+        updated=self.request_json(self.client,"patch",detail,{"status":"paused","visibility":"shared"})
+        self.assertEqual(updated.status_code,200,updated.content)
+        self.assertEqual(updated.json()["requirement"]["status"],"paused")
+        self.assertEqual(self.outsider.get(detail).status_code,404)
+        self.assertEqual(self.request_json(self.outsider,"post",path,payload).status_code,404)
+
+    def test_profile_requires_membership_and_rejects_invalid_values(self):
+        path=f"/api/businesses/{self.business_id}/importer-profile"
+        invalid=self.request_json(self.client,"put",path,{"importer_type":"unknown"})
+        self.assertEqual(invalid.status_code,400)
+        outsider=self.request_json(self.outsider,"put",path,{"importer_type":"wholesaler"})
+        self.assertEqual(outsider.status_code,404)
+
+    def test_requirement_requires_profile_and_valid_quantity(self):
+        path=f"/api/businesses/{self.business_id}/sourcing-requirements"
+        missing=self.request_json(self.client,"post",path,{"product_name":"Cotton towels","quantity":"1","unit":"piece","destination_country":"CH"})
+        self.assertEqual(missing.status_code,409)
+        self.request_json(self.client,"put",f"/api/businesses/{self.business_id}/importer-profile",{})
+        invalid=self.request_json(self.client,"post",path,{"product_name":"Cotton towels","quantity":"0","unit":"piece","destination_country":"CH"})
+        self.assertEqual(invalid.status_code,400)
+
+
+if __name__ == "__main__":
+    unittest.main()
