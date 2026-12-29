@@ -14,6 +14,9 @@ Use one IMPEX TradeOrderGroup for the buyer-facing transaction and one Saleor dr
 ## Implemented in this branch
 - POC-only SQL schema at `poc/saleor/schema/0001_saleor_commerce_poc.sql` for product references, supplier offers, RFQs, targeted suppliers, supplier quotes, immutable accepted quote snapshots, supplier-specific Saleor order mappings and webhook idempotency. It is deliberately separate from the canonical IMPEX migration chain.
 - Python domain workflow functions.
+- The POC uses a dedicated `impex_poc_supplier_business` fixture table rather than pretending supplier records are buyer businesses. It is test-only and is not the final canonical Business model.
+- RFQ award is serialized by locking the RFQ row and backed by a database uniqueness constraint for one accepted quote per RFQ. Closed RFQs and expired quotes are rejected.
+- Saleor draft-order creation persists an operation row and stable external reference before the remote call. Ambiguous outcomes block automatic retries and require manual reconciliation to avoid duplicate orders.
 - Server-side Saleor GraphQL client for draft order creation, passing the negotiated unit price using Saleor's `OrderLineCreateInput.price`.
 - Legacy HMAC verification helper clearly marked deprecated-mode only.
 - PostgreSQL integration tests and GraphQL client tests.
