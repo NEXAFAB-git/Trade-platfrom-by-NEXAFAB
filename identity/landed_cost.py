@@ -1,0 +1,317 @@
+from __future__ import annotations
+
+import json
+import re
+import uuid
+from datetime import date
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+
+from django.db import connection, transaction, IntegrityError
+from django.http import JsonResponse
+from django.views.decorators.http import require_http_methods
+
+from .authorization import authorize_request
+from .catalog import _json_body, _page, _json_value
+from .fx import fetch_fx_rate, FXRateUnavailable, InvalidCurrency
+
+
+CALCULATION_VERSION = "1.0.0"
+MONEY_QUANTUM = Decimal("0.000001")
+COMPONENT_TYPES = ("goods_value", "freight", "insurance", "handling", "other_charges")
+INCOTERMS = {"EXW","FCA","FAS","FOB","CFR","CIF","CPT","CIP","DAP","DPU","DDP"}
+
+
+def _decimal(value, field, *, positive=False, maximum=Decimal("999999999999.999999")):
+    try:
+        amount = Decimal(str(value))
+        if (not amount.is_finite() or amount < 0 or (positive and amount <= 0)
+                or amount > maximum or amount != amount.quantize(MONEY_QUANTUM)):
+            raise InvalidOperation
+        return amount
+    except (InvalidOperation, TypeError, ValueError):
+        raise ValueError(f"{field} must be a valid {'positive ' if positive else ''}number with at most 6 decimal places.")
+
+
+def _percent(value, field):
+    if value is None:
+        return None
+    return _decimal(value, field, maximum=Decimal("100"))
+
+
+def _currency(value, field):
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z]{3}", value.strip()):
+        raise ValueError(f"{field} must be a three-letter currency code.")
+    return value.strip().upper()
+
+
+def _country(value, field):
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z]{2}", value.strip()):
+        raise ValueError(f"{field} must be a two-letter country code.")
+    return value.strip().upper()
+
+
+def _iso_date(value):
+    return value.isoformat() if value else None
+
+
+def _scenario_row(row):
+    return {
+        "id":row[0],"name":row[1],"product_id":row[2],"hs_code_id":row[3],
+        "origin_country":row[4].strip(),"destination_country":row[5].strip(),
+        "quantity":str(row[6]),"unit":row[7],"base_currency":row[8].strip(),
+        "incoterm":row[9],"duty_rate_pct":str(row[10]) if row[10] is not None else None,
+        "tax_rate_pct":str(row[11]) if row[11] is not None else None,
+        "calculation_version":row[12],"completeness_status":row[13],
+        "missing_inputs":_json_value(row[14]),"result":_json_value(row[15]),
+        "created_at":row[16].isoformat(),
+    }
+
+
+SCENARIO_SELECT = """SELECT id,name,product_id,hs_code_id,origin_country,destination_country,
+ quantity,unit,base_currency,incoterm,duty_rate_pct,tax_rate_pct,calculation_version,
+ completeness_status,missing_inputs,result_snapshot,created_at
+ FROM impex_landed_cost_scenario"""
+
+
+def _components_for(scenario_id):
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """SELECT component_type,amount,currency,fx_rate,base_amount,fx_source,
+                      fx_effective_date,fx_retrieved_at,calculation_basis
+               FROM impex_landed_cost_component WHERE scenario_id=%s
+               ORDER BY component_type""",[scenario_id])
+        rows=cursor.fetchall()
+    return [{
+        "type":r[0],"amount":str(r[1]),"currency":r[2].strip(),"fx_rate":str(r[3]),
+        "base_amount":str(r[4]),"base_currency":None,"fx_source":r[5],
+        "fx_effective_date":_iso_date(r[6]),"fx_retrieved_at":r[7].isoformat(),
+        "calculation_basis":_json_value(r[8]),
+    } for r in rows]
+
+
+@require_http_methods(["GET", "POST"])
+def landed_cost_collection(request, business_id):
+    permission="procurement.read" if request.method=="GET" else "procurement.write"
+    context,error=authorize_request(request,business_id,permission)
+    if error:
+        return error
+    if request.method=="GET":
+        page,size=_page(request)
+        if page is None:
+            return JsonResponse({"detail":"page and page_size must be integers."},status=400)
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT count(*) FROM impex_landed_cost_scenario WHERE business_id=%s",[business_id])
+            total=cursor.fetchone()[0]
+            cursor.execute(SCENARIO_SELECT+" WHERE business_id=%s ORDER BY created_at DESC,id LIMIT %s OFFSET %s",
+                           [business_id,size,(page-1)*size])
+            rows=cursor.fetchall()
+        return JsonResponse({"scenarios":[_scenario_row(r) for r in rows],
+                             "pagination":{"page":page,"page_size":size,"total":total}})
+
+    data,error=_json_body(request,32768)
+    if error:
+        return error
+    name=data.get("name")
+    if not isinstance(name,str) or not name.strip() or len(name.strip())>160:
+        return JsonResponse({"detail":"name is required and must be at most 160 characters."},status=400)
+    try:
+        origin=_country(data.get("origin_country"),"origin_country")
+        destination=_country(data.get("destination_country"),"destination_country")
+        base_currency=_currency(data.get("base_currency"),"base_currency")
+        quantity=_decimal(data.get("quantity"),"quantity",positive=True)
+        duty_rate=_percent(data.get("duty_rate_pct"),"duty_rate_pct")
+        tax_rate=_percent(data.get("tax_rate_pct"),"tax_rate_pct")
+    except ValueError as exc:
+        return JsonResponse({"detail":str(exc)},status=400)
+    unit=data.get("unit")
+    if not isinstance(unit,str) or not unit.strip() or len(unit.strip())>32:
+        return JsonResponse({"detail":"unit is required and must be at most 32 characters."},status=400)
+    incoterm=data.get("incoterm")
+    if incoterm is not None:
+        if not isinstance(incoterm,str) or incoterm.upper() not in INCOTERMS:
+            return JsonResponse({"detail":"Unsupported Incoterm."},status=400)
+        incoterm=incoterm.upper()
+    product_id=data.get("product_id")
+    hs_code_id=data.get("hs_code_id")
+    if product_id is not None and not isinstance(product_id,str):
+        return JsonResponse({"detail":"product_id must be a string or null."},status=400)
+    if hs_code_id is not None and not isinstance(hs_code_id,str):
+        return JsonResponse({"detail":"hs_code_id must be a string or null."},status=400)
+    if not product_id and not hs_code_id:
+        return JsonResponse({"detail":"product_id or hs_code_id is required for a landed-cost scenario."},status=400)
+    components=data.get("components")
+    if not isinstance(components,dict) or "goods_value" not in components or set(components)-set(COMPONENT_TYPES):
+        return JsonResponse({"detail":"components must include goods_value and may include freight, insurance, handling and other_charges."},status=400)
+    normalized={}
+    try:
+        for component_type,raw in components.items():
+            if not isinstance(raw,dict) or set(raw)!={"amount","currency"}:
+                raise ValueError(f"{component_type} must contain amount and currency only.")
+            amount=_decimal(raw["amount"],component_type,positive=(component_type=="goods_value"))
+            currency=_currency(raw["currency"],f"{component_type}.currency")
+            normalized[component_type]={"amount":amount,"currency":currency}
+    except ValueError as exc:
+        return JsonResponse({"detail":str(exc)},status=400)
+    if duty_rate is not None and (not isinstance(data.get("duty_rate_source","user_assumption"),str) or len(data.get("duty_rate_source","user_assumption"))>300):
+        return JsonResponse({"detail":"duty_rate_source must be a short string."},status=400)
+    if tax_rate is not None and (not isinstance(data.get("tax_rate_source","user_assumption"),str) or len(data.get("tax_rate_source","user_assumption"))>300):
+        return JsonResponse({"detail":"tax_rate_source must be a short string."},status=400)
+    duty_source=(data.get("duty_rate_source") or "user_assumption") if duty_rate is not None else None
+    tax_source=(data.get("tax_rate_source") or "user_assumption") if tax_rate is not None else None
+    with connection.cursor() as cursor:
+        if product_id:
+            cursor.execute("SELECT 1 FROM impex_product WHERE id=%s AND is_active=true",[product_id])
+            if not cursor.fetchone():
+                return JsonResponse({"detail":"Active catalog product not found."},status=404)
+        if hs_code_id:
+            cursor.execute("SELECT 1 FROM impex_hs_code WHERE id=%s AND is_active=true",[hs_code_id])
+            if not cursor.fetchone():
+                return JsonResponse({"detail":"Active HS code not found."},status=404)
+
+    # Obtain and persist one reference rate per distinct input currency.
+    rates={}
+    try:
+        for currency in sorted({v["currency"] for v in normalized.values()}):
+            rates[currency]=fetch_fx_rate(currency,base_currency)
+    except InvalidCurrency as exc:
+        return JsonResponse({"detail":str(exc)},status=400)
+    except FXRateUnavailable as exc:
+        return JsonResponse({"detail":str(exc),"code":"fx_provider_unavailable"},status=503)
+
+    base_amounts={}
+    for component_type,value in normalized.items():
+        rate=rates[value["currency"]]["rate"]
+        base_amounts[component_type]=(value["amount"]*rate).quantize(MONEY_QUANTUM,rounding=ROUND_HALF_UP)
+    customs_value=None
+    if all(k in base_amounts for k in ("goods_value","freight","insurance")):
+        customs_value=sum((base_amounts[k] for k in ("goods_value","freight","insurance")),Decimal("0")).quantize(MONEY_QUANTUM)
+    duty=None
+    if customs_value is not None and duty_rate is not None:
+        duty=(customs_value*duty_rate/Decimal("100")).quantize(MONEY_QUANTUM,rounding=ROUND_HALF_UP)
+    tax=None
+    if customs_value is not None and duty is not None and tax_rate is not None:
+        tax=((customs_value+duty)*tax_rate/Decimal("100")).quantize(MONEY_QUANTUM,rounding=ROUND_HALF_UP)
+    missing=[]
+    for key in ("freight","insurance"):
+        if key not in normalized:
+            missing.append(key)
+    if duty_rate is None:
+        missing.append("duty_rate_pct")
+    if tax_rate is None:
+        missing.append("tax_rate_pct")
+    if customs_value is None:
+        missing.append("customs_value")
+    if duty is None:
+        missing.append("import_duty")
+    if tax is None:
+        missing.append("import_tax")
+    known_total=sum(base_amounts.values(),Decimal("0"))+(duty or Decimal("0"))+(tax or Decimal("0"))
+    known_total=known_total.quantize(MONEY_QUANTUM)
+    complete=not missing
+    result={
+        "currency":base_currency,"calculation_version":CALCULATION_VERSION,
+        "customs_value":str(customs_value) if customs_value is not None else None,
+        "import_duty":str(duty) if duty is not None else None,
+        "import_tax":str(tax) if tax is not None else None,
+        "known_subtotal":str(known_total),
+        "estimated_total":str(known_total) if complete else None,
+        "completeness_status":"complete" if complete else "partial",
+        "missing_inputs":missing,
+        "formula":{
+            "customs_value":"goods_value + freight + insurance",
+            "import_duty":"customs_value * duty_rate_pct / 100",
+            "import_tax":"(customs_value + import_duty) * tax_rate_pct / 100",
+            "known_subtotal":"all supplied cost components + calculated duty and tax",
+        },
+        "limitations":[
+            "This is an indicative estimate, not a customs assessment or binding tariff ruling.",
+            "Duty and tax percentages are user-supplied assumptions; no official tariff determination is performed.",
+            "The tax-base formula is a generic estimate and must be checked against destination-country law.",
+            "Freight and insurance are required to complete the generic customs-value calculation.",
+        ],
+    }
+    input_snapshot={
+        "name":name.strip(),"product_id":product_id,"hs_code_id":hs_code_id,
+        "origin_country":origin,"destination_country":destination,"quantity":str(quantity),
+        "unit":unit.strip(),"base_currency":base_currency,"incoterm":incoterm,
+        "duty_rate_pct":str(duty_rate) if duty_rate is not None else None,
+        "duty_rate_source":duty_source,"tax_rate_pct":str(tax_rate) if tax_rate is not None else None,
+        "tax_rate_source":tax_source,
+        "components":{k:{"amount":str(v["amount"]),"currency":v["currency"],
+                         "fx_rate":str(rates[v["currency"]]["rate"]),
+                         "fx_source":rates[v["currency"]]["source"],
+                         "fx_effective_date":_iso_date(rates[v["currency"]]["effective_date"]),
+                         "fx_retrieved_at":rates[v["currency"]]["retrieved_at"].isoformat()}
+                      for k,v in normalized.items()},
+    }
+    scenario_id=str(uuid.uuid4())
+    retrieved_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc)
+    try:
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """INSERT INTO impex_landed_cost_scenario
+                       (id,business_id,created_by_user_id,name,product_id,hs_code_id,origin_country,
+                        destination_country,quantity,unit,base_currency,incoterm,duty_rate_pct,
+                        duty_rate_source,tax_rate_pct,tax_rate_source,calculation_version,
+                        completeness_status,missing_inputs,input_snapshot,result_snapshot)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s::jsonb)""",
+                    [scenario_id,business_id,context["actor"]["id"],name.strip(),product_id,hs_code_id,
+                     origin,destination,quantity,unit.strip(),base_currency,incoterm,duty_rate,duty_source,
+                     tax_rate,tax_source,CALCULATION_VERSION,result["completeness_status"],
+                     json.dumps(missing),json.dumps(input_snapshot,sort_keys=True),json.dumps(result,sort_keys=True)])
+                for component_type,value in normalized.items():
+                    rate=rates[value["currency"]]
+                    cursor.execute(
+                        """INSERT INTO impex_landed_cost_component
+                           (id,scenario_id,component_type,amount,currency,fx_rate,base_amount,
+                            fx_source,fx_effective_date,fx_retrieved_at,calculation_basis)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb)""",
+                        [str(uuid.uuid4()),scenario_id,component_type,value["amount"],value["currency"],
+                         rate["rate"],base_amounts[component_type],rate["source"],rate["effective_date"],
+                         rate["retrieved_at"],json.dumps({"kind":"input_component"})])
+                derived=[]
+                if customs_value is not None:
+                    derived.append(("customs_value",customs_value,{"formula":result["formula"]["customs_value"]}))
+                if duty is not None:
+                    derived.append(("import_duty",duty,{"rate_pct":str(duty_rate),"source":duty_source}))
+                if tax is not None:
+                    derived.append(("import_tax",tax,{"rate_pct":str(tax_rate),"source":tax_source,
+                        "tax_base":str(customs_value+duty)}))
+                for component_type,amount,basis in derived:
+                    cursor.execute(
+                        """INSERT INTO impex_landed_cost_component
+                           (id,scenario_id,component_type,amount,currency,fx_rate,base_amount,
+                            fx_source,fx_effective_date,fx_retrieved_at,calculation_basis)
+                           VALUES (%s,%s,%s,%s,%s,1,%s,'IMPEX calculation v1.0.0',%s,%s,%s::jsonb)""",
+                        [str(uuid.uuid4()),scenario_id,component_type,amount,base_currency,amount,
+                         date.today(),retrieved_at,json.dumps(basis,sort_keys=True)])
+                cursor.execute(
+                    """INSERT INTO impex_audit_event
+                       (id,actor_user_id,business_id,action,target_type,target_id,ip_address,metadata)
+                       VALUES (%s,%s,%s,'finance.landed_cost_scenario_created','landed_cost_scenario',%s,%s,%s::jsonb)""",
+                    [str(uuid.uuid4()),context["actor"]["id"],business_id,scenario_id,
+                     request.META.get("REMOTE_ADDR"),json.dumps({"completeness_status":result["completeness_status"],
+                     "base_currency":base_currency,"component_count":len(normalized)})])
+                cursor.execute(SCENARIO_SELECT+" WHERE id=%s",[scenario_id])
+                row=cursor.fetchone()
+    except IntegrityError:
+        return JsonResponse({"detail":"Landed-cost scenario could not be saved."},status=409)
+    response=_scenario_row(row)
+    response["components"]=_components_for(scenario_id)
+    return JsonResponse({"scenario":response},status=201)
+
+
+@require_http_methods(["GET"])
+def landed_cost_detail(request,business_id,scenario_id):
+    context,error=authorize_request(request,business_id,"procurement.read")
+    if error:
+        return error
+    with connection.cursor() as cursor:
+        cursor.execute(SCENARIO_SELECT+" WHERE id=%s AND business_id=%s",[scenario_id,business_id])
+        row=cursor.fetchone()
+    if not row:
+        return JsonResponse({"detail":"Landed-cost scenario not found."},status=404)
+    scenario=_scenario_row(row)
+    scenario["components"]=_components_for(scenario_id)
+    return JsonResponse({"scenario":scenario})
