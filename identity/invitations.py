@@ -109,7 +109,11 @@ def create_invitation(request, business_id):
 
         invitation_id = str(uuid.uuid4())
         raw_token = secrets.token_urlsafe(32)
+        if not settings.IMPEX_EMAIL_ENCRYPTION_KEY:
+            return _error("Invitation email is not configured.", 503)
         ttl = settings.IMPEX_INVITATION_TTL_SECONDS
+        if ttl <= 0:
+            return _error("Invitation expiry is not configured correctly.", 503)
         with transaction.atomic():
             business, actor_role = _business_actor(business_id, session["id"], lock_business=True)
             if not business or actor_role not in {"owner", "procurement_manager"}:
@@ -369,13 +373,21 @@ def revoke_invitation(request, business_id, invitation_id):
     return JsonResponse({"detail": "Invitation revoked.", "invitation_id": invitation_id})
 
 
-@require_GET
+@require_POST
 def invitation_status(request):
-    """Return safe metadata for a token so the acceptance screen can render."""
+    """Return safe metadata without putting invitation tokens in URL logs."""
     session = _authenticated(request)
     if not session:
         return _error("Authentication required.", 401)
-    token = request.GET.get("token", "")
+    try:
+        enforce_rate_limit("business-invitation-status", request, limit=20, window_seconds=900)
+        token = _body(request).get("token", "")
+    except RateLimitExceeded as exc:
+        response = _error("Too many invitation attempts. Please try again later.", 429)
+        response["Retry-After"] = str(exc.retry_after)
+        return response
+    except ValueError as exc:
+        return _error(str(exc), 400)
     if not token or len(token) > 256:
         return _error("Invitation is invalid, expired, or unavailable.", 400)
     with connection.cursor() as cursor:
