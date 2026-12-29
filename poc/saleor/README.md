@@ -1,0 +1,51 @@
+# IMPEX × Saleor isolated commerce POC
+
+This is an isolated experiment on `spike/saleor-commerce-poc`. It is not production code and does not implement user registration, authentication, invitations, OIDC, roles, or a real authorization system. All actors and business records are synthetic.
+
+## What this proves
+- Two suppliers can own separate offers for the same IMPEX product.
+- A buyer can create an RFQ and compare supplier quotes.
+- Accepting a quote stores an immutable commercial snapshot.
+- Each accepted supplier quote maps to its own Saleor draft order, grouped under one IMPEX buyer-facing trade order group. This is the safer first model to test; it avoids assuming Saleor natively splits a multi-vendor cart.
+- Saleor order and fulfillment events can be ingested idempotently after signature verification.
+
+## Prerequisites
+- Python 3.12+
+- PostgreSQL 18 (disposable database only)
+- A disposable Saleor 3.23.56 local instance for live GraphQL smoke tests (optional for unit/integration tests).
+
+Install and test:
+
+```bash
+python -m venv .venv
+# activate the environment
+pip install -r poc/saleor/requirements.txt
+export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/impex_poc
+python database/schema/apply.py
+pytest -q poc/saleor/tests
+```
+
+On PowerShell, set `$env:DATABASE_URL` instead of export.
+
+## Saleor local runtime
+Use Saleor's official local-development platform, not a production deployment:
+https://github.com/saleor/saleor-platform
+https://docs.saleor.io/setup/docker-compose
+
+The official platform is local-development-only. Use Saleor Core image `ghcr.io/saleor/saleor:3.23.56`; use the matching 3.23 Dashboard line and record its exact resolved image digest during the run. The platform repository's compose stack supplies PostgreSQL, Valkey, worker, Mailpit and tracing.
+
+Set `SALEOR_GRAPHQL_URL` and `SALEOR_APP_TOKEN` only in the local environment. Never commit tokens. Create a dedicated Saleor App with the minimum permissions required by the operations under test (`MANAGE_ORDERS`; additional permissions only if a live test proves they are required).
+
+## Live smoke test
+After Saleor is running and a channel plus product variants exist:
+
+```bash
+python -m poc.saleor.live_smoke
+```
+
+This checks GraphQL reachability and queries the channel/product variants. It does not create orders or mutate Saleor data. Order creation is enabled only through the explicit workflow function after a quote has been accepted.
+
+## Important design boundary
+IMPEX's PostgreSQL database and Saleor's database remain physically separate. IMPEX communicates with Saleor only through GraphQL and signed webhooks. No Saleor internal table is read or written.
+
+The POC uses an explicit synthetic `supplier_business_id` context to test data scoping. This is a test seam, not authentication. A later, separate PR must implement identity, business membership, authorization, invitation processing, OIDC decision and end-to-end IDOR tests before any user-facing workflow is enabled.
