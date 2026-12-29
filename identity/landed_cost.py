@@ -136,8 +136,20 @@ def landed_cost_collection(request, business_id):
         quantity=_decimal(data.get("quantity"),"quantity",positive=True)
         duty_rate=_percent(data.get("duty_rate_pct"),"duty_rate_pct")
         tax_rate=_percent(data.get("tax_rate_pct"),"tax_rate_pct")
+        gross_weight=_decimal(data.get("gross_weight_kg"),"gross_weight_kg",positive=True) if data.get("gross_weight_kg") is not None else None
+        net_weight=_decimal(data.get("net_weight_kg"),"net_weight_kg",positive=True) if data.get("net_weight_kg") is not None else None
     except ValueError as exc:
         return JsonResponse({"detail":str(exc)},status=400)
+    tariff_schedule_id=data.get("tariff_schedule_id")
+    if tariff_schedule_id is not None and (not isinstance(tariff_schedule_id,str) or not tariff_schedule_id.strip() or len(tariff_schedule_id)>128):
+        return JsonResponse({"detail":"tariff_schedule_id must be a valid string or null."},status=400)
+    tariff_schedule_id=tariff_schedule_id.strip() if isinstance(tariff_schedule_id,str) else None
+    if tariff_schedule_id and duty_rate is not None:
+        return JsonResponse({"detail":"Use either tariff_schedule_id or a user duty_rate_pct, not both."},status=400)
+    try:
+        tariff_as_of=date.fromisoformat(data.get("tariff_as_of")) if data.get("tariff_as_of") else date.today()
+    except (TypeError,ValueError):
+        return JsonResponse({"detail":"tariff_as_of must be an ISO date (YYYY-MM-DD)."},status=400)
     unit=data.get("unit")
     if not isinstance(unit,str) or not unit.strip() or len(unit.strip())>32:
         return JsonResponse({"detail":"unit is required and must be at most 32 characters."},status=400)
