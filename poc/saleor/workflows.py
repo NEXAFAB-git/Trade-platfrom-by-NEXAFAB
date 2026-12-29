@@ -13,6 +13,12 @@ def new_id() -> str:
     return str(uuid.uuid4())
 
 
+def _decimal_text(value: Decimal) -> str:
+    """Serialize a database Decimal without insignificant trailing zeroes."""
+    normalized = value.normalize()
+    return format(normalized, "f")
+
+
 def create_supplier_offer(
     conn: Connection, *, supplier_business_id: str, product_id: str,
     saleor_variant_id: str, saleor_warehouse_id: str, sku: str,
@@ -138,7 +144,7 @@ def accept_quote(
         "supplier_business_id": supplier_id, "offer_id": offer_id,
         "product_id": product_id, "saleor_variant_id": variant_id,
         "saleor_warehouse_id": warehouse_id, "currency": currency,
-        "unit_price": str(unit_price), "unit": unit, "quantity": quantity,
+        "unit_price": _decimal_text(unit_price), "unit": unit, "quantity": quantity,
         "validity_date": str(validity), "delivery_terms": terms,
     }
     group_id = new_id()
@@ -167,7 +173,7 @@ def accept_quote(
             "lines": [{
                 "variantId": variant_id,
                 "quantity": quantity,
-                "price": str(unit_price),
+                "price": _decimal_text(unit_price),
             }],
         },
     }
