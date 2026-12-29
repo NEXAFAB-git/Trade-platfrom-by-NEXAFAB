@@ -11,7 +11,7 @@ The importer is a first-class business capability attached to the existing canon
 - No RFQ, quotation, order, payment, shipment, trade-data ingestion or AI functionality in this milestone.
 
 ## Business role
-`impex_business_trade_role` stores business-level `importer` and `supplier` capabilities independently of user membership roles. Saving an importer profile activates the importer role. Existing supplier profile records remain unchanged; supplier role activation is not implicitly backfilled by this milestone.
+`impex_business_trade_role` stores business-level `importer` and `supplier` capabilities independently of user membership roles. Saving an importer profile activates the importer role. Migration `0011_importer_entity.sql` also backfills an active supplier role for every existing supplier profile, preserving the business-level capability for existing suppliers without changing their supplier profile or listing records.
 
 ## Importer profile
 One-to-one with canonical `impex_buyer_business`. Fields include importer type, importing countries, destination markets, preferred origins, product categories, annual import volume band, preferred trade terms and profile status. Profile defaults to draft. Commercial preferences are private to authorized business members.
