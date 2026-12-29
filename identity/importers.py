@@ -64,7 +64,7 @@ def importer_profile(request, business_id):
     if error:
         return error
     importer_type = data.get("importer_type", "trading_company")
-    if importer_type not in IMPORTER_TYPES:
+    if not isinstance(importer_type, str) or importer_type not in IMPORTER_TYPES:
         return JsonResponse({"detail": "Unsupported importer_type."}, status=400)
     try:
         arrays = {
@@ -198,7 +198,7 @@ def sourcing_requirement_collection(request, business_id):
             return JsonResponse({"detail": "target_delivery_date must use YYYY-MM-DD."}, status=400)
     status = data.get("status", "draft")
     visibility = data.get("visibility", "private")
-    if status not in REQUIREMENT_STATUSES or visibility not in {"private", "shared"}:
+    if not isinstance(status, str) or status not in REQUIREMENT_STATUSES or not isinstance(visibility, str) or visibility not in {"private", "shared"}:
         return JsonResponse({"detail": "Invalid requirement status or visibility."}, status=400)
     product_id = data.get("product_id")
     hs_code_id = data.get("hs_code_id")
@@ -265,7 +265,7 @@ def sourcing_requirement_detail(request, business_id, requirement_id):
         return JsonResponse({"detail": "Only status, visibility and target_delivery_date may be updated."}, status=400)
     assignments, params = [], []
     if "status" in data:
-        if data["status"] not in REQUIREMENT_STATUSES:
+        if not isinstance(data["status"], str) or data["status"] not in REQUIREMENT_STATUSES:
             return JsonResponse({"detail": "Invalid requirement status."}, status=400)
         assignments.append("status=%s"); params.append(data["status"])
     if "visibility" in data:
