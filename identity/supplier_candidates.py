@@ -230,15 +230,16 @@ def import_supplier_candidates(request,business_id):
             "detail":"CSV headers must include company_name, country_code and source_record_url and may contain only supported business fields.",
             "required_headers":sorted(required),"allowed_headers":sorted(CSV_COLUMNS)
         },status=400)
+    csv_rows=list(reader)
+    if len(csv_rows)>5000:
+        return JsonResponse({"detail":"CSV is limited to 5000 data rows."},status=413)
     accepted=0
     duplicates=0
     rejected=0
     errors=[]
     initial_status="source_review_required" if source[3]=="not_reviewed" else "internal_research"
     with transaction.atomic():
-        for row_number,row in enumerate(reader,start=2):
-            if row_number>5002:
-                return JsonResponse({"detail":"CSV is limited to 5000 data rows."},status=413)
+        for row_number,row in enumerate(csv_rows,start=2):
             try:
                 name=(row.get("company_name") or "").strip()
                 country=(row.get("country_code") or "").strip().upper()
