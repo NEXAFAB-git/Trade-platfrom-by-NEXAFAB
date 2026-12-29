@@ -21,6 +21,7 @@ urlpatterns = [
     path("<str:business_id>/rfq-invitations/<str:rfq_id>", rfqs.supplier_rfq_detail, name="supplier-rfq-detail"),
     path("<str:business_id>/rfq-invitations/<str:rfq_id>/response", rfqs.respond_to_rfq_invitation, name="supplier-rfq-invitation-response"),
     path("<str:business_id>/rfqs/<str:rfq_id>/quotes", rfqs.rfq_quotes, name="rfq-quotes"),
+    path("<str:business_id>/rfqs/<str:rfq_id>/quotes/<str:quote_id>/revisions", rfqs.revise_supplier_quote, name="rfq-quote-revision"),
     path("<str:business_id>/rfqs/<str:rfq_id>/quotes/<str:quote_id>/accept", rfqs.accept_rfq_quote, name="rfq-quote-accept"),
     path("<str:business_id>/importer-profile", importers.importer_profile, name="importer-profile"),
     path("<str:business_id>/sourcing-requirements", importers.sourcing_requirement_collection, name="importer-sourcing-requirements"),
