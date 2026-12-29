@@ -82,7 +82,22 @@ class RFQWorkflowTests(unittest.TestCase):
 
     def tearDown(self):
         with connection.cursor() as c:
+            c.execute("""SELECT 1 FROM impex_trade_order o
+                          JOIN impex_trade_order_group g ON g.id=o.trade_order_group_id
+                          WHERE g.buyer_business_id=%s LIMIT 1""",[self.buyer_id])
+            if c.fetchone():
+                # Accepted orders and their append-only events are retained for this
+                # ephemeral integration database; the database is discarded after CI.
+                return
             c.execute("DELETE FROM impex_audit_event WHERE business_id=ANY(%s)",[[self.buyer_id,self.supplier_id]])
+            c.execute("""DELETE FROM impex_trade_order_event WHERE trade_order_id IN
+                          (SELECT o.id FROM impex_trade_order o JOIN impex_trade_order_group g
+                           ON g.id=o.trade_order_group_id WHERE g.buyer_business_id=%s)""",[self.buyer_id])
+            c.execute("""DELETE FROM impex_trade_order_item WHERE trade_order_id IN
+                          (SELECT o.id FROM impex_trade_order o JOIN impex_trade_order_group g
+                           ON g.id=o.trade_order_group_id WHERE g.buyer_business_id=%s)""",[self.buyer_id])
+            c.execute("""DELETE FROM impex_trade_order WHERE trade_order_group_id IN
+                          (SELECT id FROM impex_trade_order_group WHERE buyer_business_id=%s)""",[self.buyer_id])
             c.execute("DELETE FROM impex_trade_order_group WHERE rfq_id IN (SELECT id FROM impex_rfq WHERE buyer_business_id=%s)",[self.buyer_id])
             c.execute("DELETE FROM impex_supplier_quote WHERE rfq_id IN (SELECT id FROM impex_rfq WHERE buyer_business_id=%s)",[self.buyer_id])
             c.execute("DELETE FROM impex_rfq WHERE buyer_business_id=%s",[self.buyer_id])
@@ -169,6 +184,8 @@ class RFQWorkflowTests(unittest.TestCase):
             f"/api/businesses/{self.buyer_id}/rfqs/{rfq_id}/quotes/{quote_id}/accept",{})
         self.assertEqual(accepted.status_code,201,accepted.content)
         group_id=accepted.json()["trade_order_group_id"]
+        order_id=accepted.json()["trade_order_id"]
+        self.assertTrue(accepted.json()["external_reference"].startswith("IMX-"))
         with connection.cursor() as c:
             c.execute("SELECT status,accepted_quote_snapshot FROM impex_trade_order_group WHERE id=%s",[group_id])
             status,snapshot=c.fetchone()
@@ -181,6 +198,38 @@ class RFQWorkflowTests(unittest.TestCase):
             self.assertEqual(c.fetchone()[0],"accepted")
             c.execute("SELECT status FROM impex_rfq WHERE id=%s",[rfq_id])
             self.assertEqual(c.fetchone()[0],"awarded")
+            c.execute("SELECT status,saleor_order_id,saleor_warehouse_id FROM impex_trade_order WHERE id=%s",[order_id])
+            self.assertEqual(c.fetchone(),("accepted",None,None))
+            c.execute("SELECT currency,unit_price,quantity FROM impex_trade_order_item WHERE trade_order_id=%s",[order_id])
+            self.assertEqual(c.fetchone(),("USD",Decimal("2.350000"),Decimal("500.000000")))
+            c.execute("SELECT event_type,to_status FROM impex_trade_order_event WHERE trade_order_id=%s",[order_id])
+            self.assertEqual(c.fetchone(),("order_created","accepted"))
+        buyer_orders=self.buyer.get(f"/api/businesses/{self.buyer_id}/orders")
+        self.assertEqual(buyer_orders.status_code,200,buyer_orders.content)
+        self.assertEqual(buyer_orders.json()["pagination"]["total"],1)
+        supplier_detail=self.supplier.get(f"/api/businesses/{self.supplier_id}/orders/{order_id}")
+        self.assertEqual(supplier_detail.status_code,200,supplier_detail.content)
+        self.assertEqual(len(supplier_detail.json()["items"]),1)
+        acknowledged=self.post_json(self.supplier,f"/api/businesses/{self.supplier_id}/orders/{order_id}/status",{"status":"acknowledged"})
+        self.assertEqual(acknowledged.status_code,200,acknowledged.content)
+        processing=self.post_json(self.supplier,f"/api/businesses/{self.supplier_id}/orders/{order_id}/status",{"status":"processing"})
+        self.assertEqual(processing.status_code,200,processing.content)
+        fulfilled=self.post_json(self.supplier,f"/api/businesses/{self.supplier_id}/orders/{order_id}/status",{"status":"fulfilled"})
+        self.assertEqual(fulfilled.status_code,200,fulfilled.content)
+        cancelled=self.post_json(self.buyer,f"/api/businesses/{self.buyer_id}/orders/{order_id}/status",{"status":"cancelled","note":"Too late"})
+        self.assertEqual(cancelled.status_code,409,cancelled.content)
+        buyer_detail=self.buyer.get(f"/api/businesses/{self.buyer_id}/orders/{order_id}")
+        self.assertEqual(buyer_detail.status_code,200,buyer_detail.content)
+        self.assertEqual(buyer_detail.json()["order"]["status"],"fulfilled")
+        self.assertEqual(len(buyer_detail.json()["events"]),4)
+        with self.assertRaises(DatabaseError):
+            with transaction.atomic():
+                with connection.cursor() as c:
+                    c.execute("DELETE FROM impex_trade_order_event WHERE trade_order_id=%s",[order_id])
+        with self.assertRaises(DatabaseError):
+            with transaction.atomic():
+                with connection.cursor() as c:
+                    c.execute("UPDATE impex_trade_order_item SET quantity=1 WHERE trade_order_id=%s",[order_id])
         with self.assertRaises(DatabaseError):
             with transaction.atomic():
                 with connection.cursor() as c:

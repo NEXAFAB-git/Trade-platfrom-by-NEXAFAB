@@ -111,7 +111,8 @@ class SupplierDiscoveryTests(unittest.TestCase):
         response=self.client.get(
             f"/api/businesses/{self.buyer_id}/supplier-discovery",{"manufacturer_only":"false"})
         self.assertEqual(response.status_code,200,response.content)
-        self.assertEqual(response.json()["pagination"]["total"],0)
+        returned={supplier["business_id"] for supplier in response.json()["suppliers"]}
+        self.assertNotIn(self.supplier_id,returned)
 
     def test_discovery_requires_membership_and_valid_filter_values(self):
         anonymous=Client().get(f"/api/businesses/{self.buyer_id}/supplier-discovery")
