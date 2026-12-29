@@ -12,6 +12,7 @@ Authenticated buyer/importer business members:
 Supported filters:
 - `q` — supplier, company, product, listing or manufacturer-name search.
 - `country` — supplier profile country.
+- `province`, `city` — supplier profile region and city.
 - `type` — manufacturer, trader, distributor, exporter or service_provider.
 - `manufacturer_only=true|false` — include only suppliers declaring manufacturer capability, or exclude them.
 - `product_id`, `category_id`, `hs_code_id` — match published product listings.
@@ -61,7 +62,7 @@ List-valued fields use semicolon separators. Personal contact names, personal ph
 - `POST /api/businesses/{business_id}/supplier-candidates/{candidate_id}/review` with `internal_research`, `contact_approved` or `rejected`.
 - `POST /api/businesses/{business_id}/supplier-candidates/{candidate_id}/link` to link an existing supplier business.
 
-Candidate records are private to the buyer business. Review actions are append-only. Contact approval is blocked until the source's data-use permission is reviewed. Linking requires an existing active supplier business with approved company verification and a published supplier profile; the candidate and verified supplier website domains must match. IMPEX never auto-creates or publishes an unverified supplier from a directory record.
+Candidate records are private to the buyer business. Results prioritize Punjab-based candidates before other regions when no explicit location filter is supplied. Review actions are append-only. Contact approval is blocked until the source's data-use permission is reviewed. Linking requires an existing active supplier business with approved company verification and a published supplier profile; the candidate and verified supplier website domains must match. IMPEX never auto-creates or publishes an unverified supplier from a directory record.
 
 ### Qualification and evidence
 - `manufacturer_claimed` is a source-declared claim, not a verified fact.
