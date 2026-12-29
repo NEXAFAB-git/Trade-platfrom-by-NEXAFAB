@@ -405,3 +405,77 @@ def invitation_status(request):
         return _error("Sign in with the email address that received this invitation.", 403)
     return JsonResponse({"invitation": {"email": row[0], "role": row[1], "business_name": row[4],
                                         "expires_at": row[3].isoformat()}})
+
+
+@require_POST
+def resend_invitation(request, business_id, invitation_id):
+    """Rotate a pending invitation token and queue a fresh email safely."""
+    session = _authenticated(request)
+    if not session:
+        return _error("Authentication required.", 401)
+    try:
+        enforce_rate_limit("business-invitation-resend", request, limit=10, window_seconds=900)
+        if not settings.IMPEX_EMAIL_ENCRYPTION_KEY:
+            return _error("Invitation email is not configured.", 503)
+        ttl = settings.IMPEX_INVITATION_TTL_SECONDS
+        if ttl <= 0:
+            return _error("Invitation expiry is not configured correctly.", 503)
+        raw_token = secrets.token_urlsafe(32)
+        with transaction.atomic():
+            business, actor_role = _business_actor(business_id, session["id"], lock_business=True)
+            if not business or actor_role not in {"owner", "procurement_manager"}:
+                return _error("Business invitation permission denied.", 403)
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """SELECT email, role, status, expires_at, created_by_actor_id
+                       FROM impex_buyer_invitation
+                       WHERE id = %s AND business_id = %s AND deleted_at IS NULL
+                       FOR UPDATE""",
+                    [invitation_id, business_id],
+                )
+                row = cursor.fetchone()
+                if not row:
+                    return _error("Invitation not found.", 404)
+                email, role, status, expires_at, created_by = row
+                if status != "pending" or expires_at <= timezone.now():
+                    if status == "pending":
+                        _expire_invitation(invitation_id)
+                        _invitation_audit(session["id"], business_id,
+                                          "business.invitation_expired", invitation_id, request)
+                    return _error("Only an active pending invitation can be resent.", 409)
+                if actor_role != "owner" and created_by != session["id"]:
+                    return _error("Only the inviter or a business owner may resend this invitation.", 403)
+                cursor.execute(
+                    """UPDATE impex_buyer_invitation
+                       SET token_hash = %s,
+                           expires_at = now() + (%s * interval '1 second'),
+                           updated_at = now()
+                       WHERE id = %s AND status = 'pending'""",
+                    [hash_secret(raw_token), ttl, invitation_id],
+                )
+                link = f"{settings.IMPEX_PUBLIC_BASE_URL}/accept-invitation?token={raw_token}"
+                subject = "Reminder: your IMPEX business invitation"
+                body = (
+                    f"You have been invited to join a business on IMPEX as {role.replace('_', ' ')}.\\n\\n"
+                    f"Sign in or create an account with {email}, then accept the invitation here:\\n\\n"
+                    f"{link}\\n\\nThis invitation expires in {max(1, ttl // 3600)} hours. "
+                    "Any previously issued invitation link is no longer valid."
+                )
+                from cryptography.fernet import Fernet
+                cipher = Fernet(settings.IMPEX_EMAIL_ENCRYPTION_KEY.encode("ascii"))
+                encrypted = cipher.encrypt(json.dumps({"subject": subject, "body": body}).encode("utf-8"))
+                cursor.execute(
+                    """INSERT INTO impex_email_outbox (id, recipient, payload_ciphertext)
+                       VALUES (%s, %s, %s)""",
+                    [str(uuid.uuid4()), email, encrypted],
+                )
+            _invitation_audit(session["id"], business_id,
+                              "business.invitation_resent", invitation_id, request)
+        return JsonResponse({"detail": "Invitation resent; the previous link has been invalidated.",
+                             "invitation_id": invitation_id})
+    except RateLimitExceeded as exc:
+        response = _error("Too many invitation attempts. Please try again later.", 429)
+        response["Retry-After"] = str(exc.retry_after)
+        return response
+    except (ValueError, ValidationError) as exc:
+        return _error(str(exc), 400)
