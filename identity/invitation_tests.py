@@ -112,7 +112,7 @@ class BusinessInvitationFlowTests(unittest.TestCase):
         cipher = Fernet(settings.IMPEX_EMAIL_ENCRYPTION_KEY.encode("ascii"))
         for row in rows:
             payload = json.loads(cipher.decrypt(bytes(row[0])).decode("utf-8"))
-            match = re.search(r"token=([^\\s]+)", payload["body"])
+            match = re.search(r"[?&]token=([A-Za-z0-9_-]+)", payload["body"])
             if match and hash_secret(match.group(1)) == invitation[0]:
                 return match.group(1)
         self.fail("No queued invitation email matches the current invitation token.")
