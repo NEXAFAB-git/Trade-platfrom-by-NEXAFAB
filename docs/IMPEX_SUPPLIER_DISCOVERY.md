@@ -42,7 +42,7 @@ IMPEX also maintains a source registry and a buyer-private supplier-candidate wo
 - Sialkot Chamber Members Directory and General Body Members — official member-firm directory and member list.
 - Buyer-entered manual submission — source/evidence supplied by the buyer.
 
-All external sources are initially marked `not_reviewed` for data-use permissions. Their candidates can be retained for internal research, but cannot be approved for outreach until the source registry has been reviewed and changed to `contact_permitted` or `redistribution_authorized`. Membership, exhibitor status and supplier-declared manufacturer flags are not proof of manufacturing capacity.
+All external sources are initially marked `not_reviewed` for data-use permissions. Their candidates can be retained for internal research, but cannot be approved for outreach until the source registry has been reviewed and changed to `contact_permitted` or `redistribution_authorized`. An operator records that decision and its evidence URL with `python manage.py review_supplier_source --code tdap_hems_exhibitors_2025 --data-use-status contact_permitted --terms-evidence-url [terms-or-permission-url] --notes [review-notes]`. Contact/redistribution approval requires an evidence URL. Membership, exhibitor status and supplier-declared manufacturer flags are not proof of manufacturing capacity.
 
 ### Candidate import CSV
 `POST /api/businesses/{business_id}/supplier-candidates/import` as multipart form data:
