@@ -1,6 +1,6 @@
 # Canonical IMPEX PostgreSQL schema
 
-The canonical IMPEX schema is defined only by the ordered SQL migrations in this directory. Python backend services and experiments must use this migration runner; do not maintain a second independently authored schema.
+The canonical IMPEX schema is defined only by the ordered SQL migrations in `database/schema/migrations/`. The migration runner at `database/schema/apply.py` is the only supported way to apply them. Python backend services and experiments must use this migration runner; do not maintain a second independently authored schema.
 
 ## Database ownership
 - IMPEX owns its application database and migration history.
@@ -23,9 +23,11 @@ The runner applies ordered SQL files, records SHA-256 checksums in `impex_schema
 4. Test migrations against disposable PostgreSQL before production.
 5. Inspect actual columns, indexes, constraints and foreign keys.
 6. Keep credentials and production data out of Git.
+7. Do not create another top-level schema directory; `database/schema/` is the sole canonical location.
 
 ## Current migrations
 - `0001_buyer_business.sql` — canonical Business (legacy physical name), memberships, invitations and migration ledger.
 - `0002_impex_user_auth.sql` — IMPEX User identity profile.
 - `0003_buyer_member_numbers.sql` — business-scoped membership numbers and concurrent allocation counter.
 - `0004_saleor_trade_workflows.sql` — Product, SupplierListing, OfferPrice, RFQ, RFQItem, RFQInvitation, SupplierQuote, SupplierQuoteItem, TradeOrderGroup, TradeOrder and Saleor webhook event intake.
+- `0005_identity_credentials_sessions_tokens.sql` — password credential hashes, validated sessions, single-purpose authentication tokens and audit events.
