@@ -31,7 +31,7 @@ class TradeIntelligenceValidationTests(unittest.TestCase):
 
     def test_import_export_filters_map_origin_and_destination_to_reporter_partner(self):
         common={"origin_country_code":586,"destination_country_code":756,
-                "hs_code":"6302","periods":["2024"]}
+                "hs_code":"6302","periods":["2024","2023"]}
         export=_normalize_search({**common,"trade_direction":"export"})
         self.assertEqual((export["reporter_code"],export["partner_code"],export["flow_code"]),(586,756,"X"))
         self.assertEqual((export["origin_country_code"],export["destination_country_code"]),(586,756))
@@ -109,7 +109,7 @@ class TradeIntelligenceApiTests(unittest.TestCase):
                 f"/api/businesses/{self.business_id}/trade-intelligence/searches",
                 data=json.dumps(payload),content_type="application/json")
         self.assertEqual(response.status_code,201,response.content)
-        provider.assert_called_once_with(reporter_code=586,partner_code=756,flow_code="X",hs_code="6302",periods=["2024"])
+        provider.assert_called_once_with(reporter_code=586,partner_code=756,flow_code="X",hs_code="6302",periods=["2024","2023"])
         search=response.json()["search"]
         self.assertEqual(search["result_count"],2)
         self.assertEqual(search["provider_mode"],"public_preview")
