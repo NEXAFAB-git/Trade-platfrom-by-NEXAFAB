@@ -5,11 +5,23 @@ on:
     branches: [main]
     paths:
       - "database/schema/**"
+      - "identity/**"
+      - "impex/**"
+      - "manage.py"
+      - "requirements.txt"
+      - ".env.example"
+      - "docs/IMPEX_AUTHENTICATION.md"
       - ".github/workflows/impex-schema-ci.yml"
   pull_request:
     branches: [main]
     paths:
       - "database/schema/**"
+      - "identity/**"
+      - "impex/**"
+      - "manage.py"
+      - "requirements.txt"
+      - ".env.example"
+      - "docs/IMPEX_AUTHENTICATION.md"
       - ".github/workflows/impex-schema-ci.yml"
   workflow_dispatch:
 
@@ -81,7 +93,7 @@ jobs:
           main_ledger=$(psql -h 127.0.0.1 -U postgres -d impex_main -Atc "SELECT concat_ws(chr(124), version, checksum) FROM impex_schema_migrations ORDER BY version")
           spike_ledger=$(psql -h 127.0.0.1 -U postgres -d impex_spike -Atc "SELECT concat_ws(chr(124), version, checksum) FROM impex_schema_migrations ORDER BY version")
           test "$main_ledger" = "$spike_ledger"
-          test "$(psql -h 127.0.0.1 -U postgres -d impex_main -Atc "SELECT count(*) FROM impex_schema_migrations")" = "5"
+          test "$(psql -h 127.0.0.1 -U postgres -d impex_main -Atc "SELECT count(*) FROM impex_schema_migrations")" = "6"
 
       - name: Verify canonical tables and indexes
         env:
@@ -98,3 +110,26 @@ jobs:
           pg_dump -h 127.0.0.1 -U postgres -d impex_main --schema-only --no-owner --no-privileges --schema=public | sed '/^\\restrict /d; /^\\unrestrict /d' > /tmp/impex-main-schema.sql
           pg_dump -h 127.0.0.1 -U postgres -d impex_spike --schema-only --no-owner --no-privileges --schema=public | sed '/^\\restrict /d; /^\\unrestrict /d' > /tmp/impex-spike-schema.sql
           diff -u /tmp/impex-main-schema.sql /tmp/impex-spike-schema.sql
+
+      - name: Create isolated authentication integration database
+        env:
+          PGPASSWORD: postgres
+        run: |
+          createdb -h 127.0.0.1 -U postgres impex_auth_test
+          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/impex_auth_test python database/schema/apply.py
+
+      - name: Install IMPEX backend dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run authentication integration tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/impex_auth_test
+          DJANGO_SECRET_KEY: ci-only-secret-key-not-for-production
+          IMPEX_DEBUG: "true"
+          IMPEX_COOKIE_SECURE: "false"
+          IMPEX_EMAIL_ENCRYPTION_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+          DJANGO_EMAIL_BACKEND: django.core.mail.backends.locmem.EmailBackend
+          IMPEX_PUBLIC_BASE_URL: http://localhost:3000
+        run: |
+          python manage.py check
+          python -m unittest identity.tests -v

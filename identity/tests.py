@@ -1,0 +1,174 @@
+from __future__ import annotations
+
+import json
+import os
+import re
+import unittest
+import uuid
+from urllib.parse import urlparse, parse_qs
+
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "impex.settings")
+os.environ.setdefault("IMPEX_COOKIE_SECURE", "false")
+import django
+django.setup()
+
+from cryptography.fernet import Fernet
+from django.conf import settings
+from django.db import connection
+from django.test import Client
+from django.core.management import call_command
+from io import StringIO
+
+from .security import hash_secret
+
+
+class AuthenticationFlowTests(unittest.TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.email = f"auth-{uuid.uuid4().hex}@example.test"
+        self.ip = f"198.51.100.{(uuid.uuid4().int % 200) + 1}"
+        self.password = "Correct-Horse-Battery-Staple-934!"
+
+    def tearDown(self):
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT id FROM impex_user WHERE email = %s", [self.email])
+            row = cursor.fetchone()
+            if row:
+                user_id = row[0]
+                cursor.execute("DELETE FROM impex_audit_event WHERE actor_user_id = %s", [user_id])
+                cursor.execute("DELETE FROM impex_auth_session WHERE user_id = %s", [user_id])
+                cursor.execute("DELETE FROM impex_auth_token WHERE user_id = %s", [user_id])
+                cursor.execute("DELETE FROM impex_user_credentials WHERE user_id = %s", [user_id])
+                cursor.execute("DELETE FROM impex_user WHERE id = %s", [user_id])
+            cursor.execute("DELETE FROM impex_email_outbox WHERE recipient = %s", [self.email])
+            for action in ("register", "login", "resend-verification", "password-reset-request", "password-reset-confirm"):
+                cursor.execute(
+                    "DELETE FROM impex_auth_rate_limit WHERE key_hash = %s",
+                    [hash_secret(f"{action}:{self.ip}")],
+                )
+
+    def post(self, path, payload):
+        return self.client.post(
+            path, data=json.dumps(payload), content_type="application/json",
+            REMOTE_ADDR=self.ip,
+        )
+
+    def latest_email_token(self, purpose):
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """SELECT payload_ciphertext FROM impex_email_outbox
+                   WHERE recipient = %s ORDER BY created_at DESC, id DESC LIMIT 1""",
+                [self.email],
+            )
+            row = cursor.fetchone()
+        self.assertIsNotNone(row, "Expected a queued email.")
+        cipher = Fernet(settings.IMPEX_EMAIL_ENCRYPTION_KEY.encode("ascii"))
+        payload = json.loads(cipher.decrypt(bytes(row[0])).decode("utf-8"))
+        self.assertNotIn("token", payload, "Raw token must not be a separate plaintext outbox field.")
+        match = re.search(r"token=([^\s]+)", payload["body"])
+        self.assertIsNotNone(match, "Queued email should contain the one-time link.")
+        return match.group(1)
+
+    def register_and_verify(self):
+        response = self.post("/api/auth/register", {
+            "email": self.email, "password": self.password,
+            "first_name": "Test", "last_name": "User",
+        })
+        self.assertEqual(response.status_code, 201, response.content)
+        token = self.latest_email_token("email_verification")
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT token_hash FROM impex_auth_token WHERE user_id = (SELECT id FROM impex_user WHERE email=%s)",
+                [self.email],
+            )
+            stored_hashes = [r[0] for r in cursor.fetchall()]
+        self.assertIn(hash_secret(token), stored_hashes)
+        self.assertNotIn(token, stored_hashes)
+        verify = self.post("/api/auth/verify-email", {"token": token})
+        self.assertEqual(verify.status_code, 200, verify.content)
+        return token
+
+    def test_registration_verification_login_me_logout(self):
+        response = self.post("/api/auth/register", {
+            "email": self.email.upper(), "password": self.password,
+        })
+        self.assertEqual(response.status_code, 201, response.content)
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT status, email_verified_at FROM impex_user WHERE email=%s", [self.email])
+            status, verified_at = cursor.fetchone()
+            cursor.execute("SELECT password_hash FROM impex_user_credentials WHERE user_id=(SELECT id FROM impex_user WHERE email=%s)", [self.email])
+            password_hash = cursor.fetchone()[0]
+        self.assertEqual(status, "pending")
+        self.assertIsNone(verified_at)
+        self.assertNotEqual(password_hash, self.password)
+        self.assertTrue(password_hash.startswith("argon2$"))
+
+        token = self.latest_email_token("email_verification")
+        login_before_verify = self.post("/api/auth/login", {"email": self.email, "password": self.password})
+        self.assertEqual(login_before_verify.status_code, 403)
+        verified = self.post("/api/auth/verify-email", {"token": token})
+        self.assertEqual(verified.status_code, 200)
+        self.assertEqual(self.post("/api/auth/verify-email", {"token": token}).status_code, 400)
+
+        login = self.post("/api/auth/login", {"email": self.email, "password": self.password})
+        self.assertEqual(login.status_code, 200, login.content)
+        self.assertIn(settings.SESSION_COOKIE_NAME, login.cookies)
+        self.assertTrue(login.cookies[settings.SESSION_COOKIE_NAME]["httponly"])
+        me = self.client.get("/api/auth/me", REMOTE_ADDR=self.ip)
+        self.assertEqual(me.status_code, 200, me.content)
+        self.assertEqual(me.json()["user"]["email"], self.email)
+
+        logout = self.post("/api/auth/logout", {})
+        self.assertEqual(logout.status_code, 200)
+        self.assertEqual(self.client.get("/api/auth/me", REMOTE_ADDR=self.ip).status_code, 401)
+
+    def test_password_reset_is_single_use_and_revokes_sessions(self):
+        self.register_and_verify()
+        login = self.post("/api/auth/login", {"email": self.email, "password": self.password})
+        self.assertEqual(login.status_code, 200)
+        reset_request = self.post("/api/auth/password-reset/request", {"email": self.email})
+        self.assertEqual(reset_request.status_code, 202)
+        token = self.latest_email_token("password_reset")
+        new_password = "Another-Strong-Password-948!"
+        reset = self.post("/api/auth/password-reset/confirm", {"token": token, "password": new_password})
+        self.assertEqual(reset.status_code, 200, reset.content)
+        self.assertEqual(self.post("/api/auth/password-reset/confirm", {"token": token, "password": new_password}).status_code, 400)
+        self.assertEqual(self.client.get("/api/auth/me", REMOTE_ADDR=self.ip).status_code, 401)
+        self.assertEqual(self.post("/api/auth/login", {"email": self.email, "password": self.password}).status_code, 401)
+        self.assertEqual(self.post("/api/auth/login", {"email": self.email, "password": new_password}).status_code, 200)
+
+    def test_duplicate_registration_does_not_disclose_account(self):
+        first = self.post("/api/auth/register", {"email": self.email, "password": self.password})
+        second = self.post("/api/auth/register", {"email": self.email, "password": self.password})
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 202)
+        self.assertEqual(second.json()["detail"], "If the account is eligible, an email will be sent shortly.")
+
+    def test_email_outbox_worker_delivers_and_marks_message(self):
+        response = self.post("/api/auth/register", {
+            "email": self.email, "password": self.password,
+        })
+        self.assertEqual(response.status_code, 201, response.content)
+        output = StringIO()
+        call_command("process_email_outbox", limit=1, stdout=output)
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT status, sent_at FROM impex_email_outbox WHERE recipient=%s", [self.email])
+            status, sent_at = cursor.fetchone()
+        self.assertEqual(status, "sent")
+        self.assertIsNotNone(sent_at)
+
+    def test_weak_password_is_rejected(self):
+        response = self.post("/api/auth/register", {"email": self.email, "password": "short"})
+        self.assertEqual(response.status_code, 400)
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT count(*) FROM impex_user WHERE email=%s", [self.email])
+            self.assertEqual(cursor.fetchone()[0], 0)
+
+    def test_login_rejects_wrong_password(self):
+        self.register_and_verify()
+        response = self.post("/api/auth/login", {"email": self.email, "password": "wrong-password"})
+        self.assertEqual(response.status_code, 401)
+
+
+if __name__ == "__main__":
+    unittest.main()

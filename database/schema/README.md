@@ -31,3 +31,4 @@ The runner applies ordered SQL files, records SHA-256 checksums in `impex_schema
 - `0003_buyer_member_numbers.sql` — business-scoped membership numbers and concurrent allocation counter.
 - `0004_saleor_trade_workflows.sql` — Product, SupplierListing, OfferPrice, RFQ, RFQItem, RFQInvitation, SupplierQuote, SupplierQuoteItem, TradeOrderGroup, TradeOrder and Saleor webhook event intake.
 - `0005_identity_credentials_sessions_tokens.sql` — password credential hashes, validated sessions, single-purpose authentication tokens and audit events.
+- `0006_auth_outbox_and_rate_limits.sql` — encrypted transactional email outbox and database-backed authentication rate limits.
