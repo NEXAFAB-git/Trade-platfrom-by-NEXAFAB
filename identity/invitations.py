@@ -122,9 +122,13 @@ def create_invitation(request, business_id):
                     """UPDATE impex_buyer_invitation
                        SET status = 'expired', updated_at = now()
                        WHERE business_id = %s AND status = 'pending'
-                         AND expires_at <= now()""",
+                         AND expires_at <= now()
+                       RETURNING id""",
                     [business_id],
                 )
+                for (expired_id,) in cursor.fetchall():
+                    _invitation_audit(session["id"], business_id,
+                                      "business.invitation_expired", expired_id, request)
                 cursor.execute(
                     """SELECT 1 FROM impex_user u
                        JOIN impex_buyer_membership m ON m.actor_id = u.id
@@ -202,9 +206,13 @@ def list_invitations(request, business_id):
             cursor.execute(
                 """UPDATE impex_buyer_invitation
                    SET status = 'expired', updated_at = now()
-                   WHERE business_id = %s AND status = 'pending' AND expires_at <= now()""",
+                   WHERE business_id = %s AND status = 'pending' AND expires_at <= now()
+                   RETURNING id""",
                 [business_id],
             )
+            for (expired_id,) in cursor.fetchall():
+                _invitation_audit(session["id"], business_id,
+                                  "business.invitation_expired", expired_id, request)
             cursor.execute(
                 """SELECT id, email, role, status, expires_at, created_at,
                           accepted_at, revoked_at, created_by_actor_id
