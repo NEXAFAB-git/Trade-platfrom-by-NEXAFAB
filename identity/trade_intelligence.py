@@ -107,7 +107,7 @@ def _persist_search(business_id,actor_id,filters,result):
                         trade_value,trade_value_currency,net_weight_kg,quantity,quantity_unit,
                         estimation_flag,publication_date,source_url,raw_record,retrieved_at)
                        VALUES (%s,%s,'UN Comtrade',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'USD',%s,%s,%s,%s,NULL,
-                               'https://comtrade.un.org/data/',%s::jsonb,%s)
+                               %s,%s::jsonb,%s)
                        ON CONFLICT (search_id,provider,source_record_id) DO NOTHING""",
                     [str(uuid.uuid4()),search_id,_source_record_id(record),period,
                      int(reporter_code),record.get("reporterISO"),int(partner_code),record.get("partnerISO"),
@@ -115,7 +115,8 @@ def _persist_search(business_id,actor_id,filters,result):
                      record.get("cmdDesc"),_record_value(record.get("primaryValue")),
                      _record_value(record.get("netWgt")),_record_value(record.get("qty")),
                      record.get("qtyUnitAbbr"),record.get("legacyEstimationFlag") is True or
-                     record.get("isQtyEstimated") is True,raw,retrieved_at])
+                     record.get("isQtyEstimated") is True,
+                     metadata.get("request_urls_by_period",{}).get(period,metadata["source_url"]),raw,retrieved_at])
     return search_id
 
 
