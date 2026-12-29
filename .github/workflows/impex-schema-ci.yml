@@ -2,14 +2,12 @@ name: IMPEX Database Schema CI
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
       - "database/schema/**"
       - ".github/workflows/impex-schema-ci.yml"
   pull_request:
-    branches:
-      - main
+    branches: [main]
     paths:
       - "database/schema/**"
       - ".github/workflows/impex-schema-ci.yml"
@@ -24,7 +22,7 @@ concurrency:
 
 jobs:
   verify-postgres-schema:
-    name: Apply canonical migration + verify isolated database parity
+    name: Apply canonical SQL + verify isolated database parity
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -45,10 +43,10 @@ jobs:
       - name: Checkout IMPEX
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          node-version: "22.23.4"
+          python-version: "3.12"
 
       - name: Install PostgreSQL 18 client
         run: |
@@ -67,22 +65,31 @@ jobs:
           createdb -h 127.0.0.1 -U postgres impex_main
           createdb -h 127.0.0.1 -U postgres impex_spike
 
-      - name: Apply the same canonical migration to both databases
+      - name: Apply the same canonical migrations to both databases
         env:
           PGPASSWORD: postgres
         run: |
-          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/impex_main node database/schema/apply.mjs
-          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/impex_spike node database/schema/apply.mjs
+          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/impex_main python database/schema/apply.py
+          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/impex_spike python database/schema/apply.py
 
-      - name: Verify migration is immutable and idempotent
+      - name: Verify migration immutability and idempotency
         env:
           PGPASSWORD: postgres
         run: |
-          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/impex_main node database/schema/apply.mjs
-          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/impex_spike node database/schema/apply.mjs
+          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/impex_main python database/schema/apply.py
+          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/impex_spike python database/schema/apply.py
           main_ledger=$(psql -h 127.0.0.1 -U postgres -d impex_main -Atc "SELECT concat_ws(chr(124), version, checksum) FROM impex_schema_migrations ORDER BY version")
           spike_ledger=$(psql -h 127.0.0.1 -U postgres -d impex_spike -Atc "SELECT concat_ws(chr(124), version, checksum) FROM impex_schema_migrations ORDER BY version")
           test "$main_ledger" = "$spike_ledger"
+          test "$(psql -h 127.0.0.1 -U postgres -d impex_main -Atc "SELECT count(*) FROM impex_schema_migrations")" = "3"
+
+      - name: Verify canonical tables and indexes
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d impex_main -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.impex_user'), to_regclass('public.impex_buyer_business'), to_regclass('public.impex_buyer_membership'), to_regclass('public.impex_buyer_invitation'), to_regclass('public.impex_buyer_member_counter');"
+          psql -h 127.0.0.1 -U postgres -d impex_main -v ON_ERROR_STOP=1 -c "SELECT table_name, column_name, data_type, is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name LIKE 'impex_%' ORDER BY table_name, ordinal_position;"
+          psql -h 127.0.0.1 -U postgres -d impex_main -v ON_ERROR_STOP=1 -c "SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname='public' AND tablename LIKE 'impex_%' ORDER BY tablename, indexname;"
 
       - name: Compare actual PostgreSQL schema structures
         env:
