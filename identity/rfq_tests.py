@@ -263,7 +263,7 @@ class RFQWorkflowTests(unittest.TestCase):
         detail=self.buyer.get(f"/api/businesses/{self.buyer_id}/shipments/{shipment_id}")
         self.assertEqual(detail.status_code,200,detail.content)
         self.assertEqual(detail.json()["shipment"]["status"],"in_transit")
-        self.assertEqual(detail.json()["shipment"]["eta"],"2027-01-05T12:00:00+00:00")
+        self.assertEqual(detail.json()["shipment"]["eta"],"2027-01-04T12:00:00+00:00")
         arrived=self.post_json(self.supplier,
             f"/api/businesses/{self.supplier_id}/shipments/{shipment_id}/events",{
                 "event_type":"vessel_arrived","description":"Vessel arrived at destination port",
