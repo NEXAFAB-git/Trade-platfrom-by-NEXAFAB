@@ -1,5 +1,5 @@
 from django.urls import path
-from . import invitations, views
+from . import businesses, invitations, views
 
 urlpatterns = [
     path("csrf", views.csrf, name="auth-csrf"),
@@ -9,6 +9,9 @@ urlpatterns = [
     path("login", views.login, name="auth-login"),
     path("logout", views.logout, name="auth-logout"),
     path("me", views.me, name="auth-me"),
+    path("businesses", businesses.my_businesses, name="my-businesses"),
+    path("businesses/<str:business_id>/permissions", businesses.business_permissions, name="business-permissions"),
+    path("businesses/<str:business_id>/members", businesses.business_members, name="business-members"),
     path("password-reset/request", views.password_reset_request, name="auth-password-reset-request"),
     path("password-reset/confirm", views.password_reset_confirm, name="auth-password-reset-confirm"),
     path("businesses/<str:business_id>/invitations", invitations.list_invitations, name="business-invitations-list"),
