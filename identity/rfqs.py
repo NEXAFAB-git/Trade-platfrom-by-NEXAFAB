@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 
 from django.db import connection, transaction, IntegrityError
@@ -394,7 +394,7 @@ def accept_rfq_quote(request, business_id, rfq_id, quote_id):
                 "schema_version":1,"rfq_id":rfq_id,"buyer_business_id":business_id,
                 "supplier_business_id":supplier_id,"destination_country":rfq[2].strip(),
                 "requested_delivery_date":rfq[3].isoformat() if rfq[3] else None,
-                "quote_id":quote_id,"accepted_at":None,"items":items_snapshot,
+                "quote_id":quote_id,"accepted_at":datetime.now(timezone.utc).isoformat(),"items":items_snapshot,
             }
             cursor.execute(
                 """INSERT INTO impex_trade_order_group
@@ -408,10 +408,6 @@ def accept_rfq_quote(request, business_id, rfq_id, quote_id):
                 """UPDATE impex_supplier_quote SET status='not_selected',updated_at=now()
                    WHERE rfq_id=%s AND id<>%s AND status='submitted'""",[rfq_id,quote_id])
             cursor.execute("UPDATE impex_rfq SET status='awarded',updated_at=now() WHERE id=%s AND status='open'",[rfq_id])
-            cursor.execute(
-                """UPDATE impex_trade_order_group
-                   SET accepted_quote_snapshot=jsonb_set(accepted_quote_snapshot,'{accepted_at}',to_jsonb(now()::text))
-                   WHERE id=%s""",[group_id])
             _audit(request,context["actor"]["id"],business_id,"procurement.quote_accepted",
                    "trade_order_group",group_id,{"rfq_id":rfq_id,"quote_id":quote_id,"supplier_business_id":supplier_id})
     return JsonResponse({"trade_order_group_id":group_id,"rfq_id":rfq_id,"quote_id":quote_id,
