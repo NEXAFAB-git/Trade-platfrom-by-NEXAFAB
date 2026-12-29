@@ -15,7 +15,6 @@ from .catalog import _json_body
 
 IMPORTER_TYPES = {"manufacturer", "wholesaler", "retailer", "distributor", "trading_company", "other"}
 REQUIREMENT_STATUSES = {"draft", "active", "paused", "closed", "cancelled"}
-CURRENCIES = {"USD", "EUR", "GBP", "PKR", "CHF", "AED", "SAR", "CNY", "JPY", "TRY"}
 
 
 def _string_list(value, field, max_items=50, max_length=100):
@@ -178,7 +177,7 @@ def sourcing_requirement_collection(request, business_id):
                 raise InvalidOperation
         except (InvalidOperation, TypeError, ValueError):
             return JsonResponse({"detail": "target_unit_price must be a non-negative finite number."}, status=400)
-        if not isinstance(currency, str) or len(currency) != 3 or not currency.isalpha() or currency.upper() not in CURRENCIES:
+        if not isinstance(currency, str) or len(currency) != 3 or not currency.isalpha():
             return JsonResponse({"detail": "A supported three-letter target_currency is required with target_unit_price."}, status=400)
     elif currency is not None:
         return JsonResponse({"detail": "target_currency requires target_unit_price."}, status=400)
@@ -269,7 +268,7 @@ def sourcing_requirement_detail(request, business_id, requirement_id):
             return JsonResponse({"detail": "Invalid requirement status."}, status=400)
         assignments.append("status=%s"); params.append(data["status"])
     if "visibility" in data:
-        if data["visibility"] not in {"private", "shared"}:
+        if not isinstance(data["visibility"], str) or data["visibility"] not in {"private", "shared"}:
             return JsonResponse({"detail": "Invalid visibility."}, status=400)
         assignments.append("visibility=%s"); params.append(data["visibility"])
     if "target_delivery_date" in data:
