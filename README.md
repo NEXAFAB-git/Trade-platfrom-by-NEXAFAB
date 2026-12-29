@@ -18,8 +18,9 @@ This repository contains the Django-based IMPEX backend application, canonical P
 - Importer profiles and private sourcing requirements.
 - RFQ creation, supplier invitations, quote submission/review, quote acceptance and immutable accepted-commercial snapshots.
 - Versioned landed-cost estimates with per-component FX provenance and explicit partial-result handling.
+- Annual merchandise trade-statistics search through UN Comtrade, with persisted source records and business-scoped history.
 
-Trade Intelligence provider ingestion, external supplier discovery, supplier-specific order synchronization, and shipment tracking remain under development. The API is not yet deployed as a production service.
+UN Comtrade annual trade statistics are implemented on the current development branch. External manufacturer discovery, shipment intelligence (container/vessel/status), official tariff integrations, supplier-specific order synchronization and shipment tracking remain under development. The API is not yet deployed as a production service. The API is not yet deployed as a production service.
 
 ## Core pillars
 - Marketplace: discover products and suppliers, compare offers, submit RFQs and manage orders.
@@ -60,6 +61,8 @@ The canonical IMPEX PostgreSQL schema is maintained under database/schema as ord
 - Importer entity: docs/IMPEX_IMPORTER_ENTITY.md
 - RFQ and quotations: docs/IMPEX_RFQ_QUOTATIONS.md
 - Landed cost: docs/IMPEX_LANDED_COST.md
+- Trade intelligence: docs/IMPEX_TRADE_INTELLIGENCE.md
+- Supplier discovery: docs/IMPEX_SUPPLIER_DISCOVERY.md
 - Reuse audit: docs/REUSE_AUDIT.md
 
 ## Engineering principles
