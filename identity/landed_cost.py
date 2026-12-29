@@ -17,6 +17,8 @@ from .fx import fetch_fx_rate, FXRateUnavailable, InvalidCurrency
 
 CALCULATION_VERSION = "1.0.0"
 MONEY_QUANTUM = Decimal("0.000001")
+FX_QUANTUM = Decimal("0.000000000001")
+MAX_MONEY = Decimal("999999999999.999999")
 COMPONENT_TYPES = ("goods_value", "freight", "insurance", "handling", "other_charges")
 INCOTERMS = {"EXW","FCA","FAS","FOB","CFR","CIF","CPT","CIP","DAP","DPU","DDP"}
 
@@ -30,6 +32,16 @@ def _decimal(value, field, *, positive=False, maximum=Decimal("999999999999.9999
         return amount
     except (InvalidOperation, TypeError, ValueError):
         raise ValueError(f"{field} must be a valid {'positive ' if positive else ''}number with at most 6 decimal places.")
+
+
+def _bounded_money(value, field):
+    try:
+        result=Decimal(value).quantize(MONEY_QUANTUM,rounding=ROUND_HALF_UP)
+    except (InvalidOperation,TypeError,ValueError) as exc:
+        raise ValueError(f"{field} exceeds supported precision.") from exc
+    if not result.is_finite() or result<0 or result>MAX_MONEY:
+        raise ValueError(f"{field} exceeds the supported monetary range.")
+    return result
 
 
 def _percent(value, field):
@@ -178,19 +190,25 @@ def landed_cost_collection(request, business_id):
     except FXRateUnavailable as exc:
         return JsonResponse({"detail":str(exc),"code":"fx_provider_unavailable"},status=503)
 
-    base_amounts={}
-    for component_type,value in normalized.items():
-        rate=rates[value["currency"]]["rate"]
-        base_amounts[component_type]=(value["amount"]*rate).quantize(MONEY_QUANTUM,rounding=ROUND_HALF_UP)
-    customs_value=None
-    if all(k in base_amounts for k in ("goods_value","freight","insurance")):
-        customs_value=sum((base_amounts[k] for k in ("goods_value","freight","insurance")),Decimal("0")).quantize(MONEY_QUANTUM)
-    duty=None
-    if customs_value is not None and duty_rate is not None:
-        duty=(customs_value*duty_rate/Decimal("100")).quantize(MONEY_QUANTUM,rounding=ROUND_HALF_UP)
-    tax=None
-    if customs_value is not None and duty is not None and tax_rate is not None:
-        tax=((customs_value+duty)*tax_rate/Decimal("100")).quantize(MONEY_QUANTUM,rounding=ROUND_HALF_UP)
+    try:
+        base_amounts={}
+        for component_type,value in normalized.items():
+            rate=rates[value["currency"]]["rate"].quantize(FX_QUANTUM,rounding=ROUND_HALF_UP)
+            if not rate.is_finite() or rate<=0 or rate>Decimal("999999999999.999999999999"):
+                raise ValueError("FX rate is outside the supported precision.")
+            rates[value["currency"]]["rate"]=rate
+            base_amounts[component_type]=_bounded_money(value["amount"]*rate,component_type)
+        customs_value=None
+        if all(k in base_amounts for k in ("goods_value","freight","insurance")):
+            customs_value=_bounded_money(sum((base_amounts[k] for k in ("goods_value","freight","insurance")),Decimal("0")),"customs_value")
+        duty=None
+        if customs_value is not None and duty_rate is not None:
+            duty=_bounded_money(customs_value*duty_rate/Decimal("100"),"import_duty")
+        tax=None
+        if customs_value is not None and duty is not None and tax_rate is not None:
+            tax=_bounded_money((customs_value+duty)*tax_rate/Decimal("100"),"import_tax")
+    except ValueError as exc:
+        return JsonResponse({"detail":str(exc)},status=400)
     missing=[]
     for key in ("freight","insurance"):
         if key not in normalized:
@@ -206,7 +224,10 @@ def landed_cost_collection(request, business_id):
     if tax is None:
         missing.append("import_tax")
     known_total=sum(base_amounts.values(),Decimal("0"))+(duty or Decimal("0"))+(tax or Decimal("0"))
-    known_total=known_total.quantize(MONEY_QUANTUM)
+    try:
+        known_total=_bounded_money(known_total,"known_subtotal")
+    except ValueError as exc:
+        return JsonResponse({"detail":str(exc)},status=400)
     complete=not missing
     result={
         "currency":base_currency,"calculation_version":CALCULATION_VERSION,
