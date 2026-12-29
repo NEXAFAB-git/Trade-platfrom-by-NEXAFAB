@@ -31,6 +31,7 @@ Supplier business:
 - `GET /api/businesses/{business_id}/rfq-invitations/{rfq_id}` (invited suppliers only; includes product specifications)
 - `POST /api/businesses/{business_id}/rfq-invitations/{rfq_id}/response` with `{"action":"decline"}`
 - `POST /api/businesses/{business_id}/rfqs/{rfq_id}/quotes`
+- `GET /api/businesses/{business_id}/rfqs/{rfq_id}/quotes` (supplier sees only its own quote; buyer sees all quotes for its RFQ)
 
 A supplier quote contains one line per RFQ item: RFQ item ID, supplier listing ID, offer price ID, currency, unit price, unit, quantity, validity date and delivery terms, with optional notes.
 
