@@ -100,12 +100,19 @@ def test_saleor_order_mapping_retains_supplier_and_warehouse(db):
       (accepted["trade_order_group_id"],)).fetchone()[0] == "saleor_draft_created"
 
 
-def test_supplier_offer_rejects_price_beyond_currency_precision(db):
-    import pytest
-    with pytest.raises(ValueError, match="exceeds"):
-        create_supplier_offer(db,supplier_business_id="supplier-x",product_id="cotton-towel",
-          saleor_variant_id="variant-x",saleor_warehouse_id="warehouse-x",sku="TOWEL-BAD",
-          currency="USD",unit_price=Decimal("2.031"),unit="piece",min_quantity=10)
+def test_supplier_unit_price_can_use_precision_beyond_currency_minor_units(db):
+    offer = create_supplier_offer(db,supplier_business_id="supplier-x",product_id="cotton-towel",
+      saleor_variant_id="variant-x",saleor_warehouse_id="warehouse-x",sku="TOWEL-PRECISE",
+      currency="USD",unit_price=Decimal("2.031"),unit="piece",min_quantity=10)
+    rfq = create_rfq(db,buyer_business_id="buyer-a",product_id="cotton-towel",quantity=20,
+      unit="piece",target_supplier_ids=["supplier-x"],destination_country="CH")
+    quote = submit_quote(db,supplier_business_id="supplier-x",rfq_id=rfq,offer_id=offer,
+      unit_price=Decimal("2.031"),currency="USD",unit="piece",quantity=20,
+      validity_date=(date.today() + timedelta(days=30)).isoformat(),delivery_terms="FOB")
+    accepted = accept_quote(db,buyer_business_id="buyer-a",quote_id=quote,
+      buyer_email="buyer@example.test",saleor_channel_id="channel-id")
+    assert accepted["snapshot"]["unit_price"] == "2.031"
+    assert accepted["saleor_input"]["lines"][0]["price"] == "2.031"
 
 
 
