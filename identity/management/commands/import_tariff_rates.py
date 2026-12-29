@@ -189,13 +189,13 @@ class Command(BaseCommand):
                         """INSERT INTO impex_tariff_schedule
                            (id,source_registry_id,source_version,source_record_id,jurisdiction_country,
                             origin_country,hs_code,tariff_line_code,description,effective_from,effective_until,
-                            source_url,legal_reference,data_status,raw_record)
-                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb)
+                            source_url,legal_reference,data_status,coverage_status,raw_record)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb)
                            ON CONFLICT DO NOTHING RETURNING id""",
                         [schedule_id,source[0],item["version"],item["source_record_id"],item["jurisdiction"],
                          item["origin"],item["hs_code"],item["tariff_line"],item["description"],
                          item["effective_from"],item["effective_until"],item["source_url"],
-                         item["legal_reference"],item["data_status"],json.dumps(item["raw"],sort_keys=True)])
+                         item["legal_reference"],item["data_status"],item["coverage_status"],json.dumps(item["raw"],sort_keys=True)])
                     inserted=cursor.fetchone()
                     if inserted:
                         schedules_created+=1
