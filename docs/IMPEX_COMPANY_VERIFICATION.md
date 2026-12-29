@@ -4,7 +4,7 @@ Status: implementation on branch `feat/company-verification-workflow`; merge and
 
 ## Purpose and authority separation
 
-A business account is created by an authenticated, email-verified user. The creator becomes its initial `owner` membership in the same database transaction. A new business remains operationally `pending` until platform verification is approved.
+A business account is created by an authenticated, email-verified user. The creator becomes its initial `owner` membership in the same database transaction. The business account retains the existing IMPEX `active` account status; verification is tracked independently by `verification_status`. This preserves the existing business-creation and membership contract.
 
 Business membership roles (owner, procurement manager, buyer, finance, viewer) do not grant platform verification authority. Reviewer access is a separate platform-level grant in `impex_platform_reviewer`. There is deliberately no public API to grant or revoke reviewer access; an authorized database operator provisions or revokes those rows under the platform's privileged-access procedure. Applicants cannot approve themselves. Reviewers cannot review a business where they hold a membership.
 
@@ -15,7 +15,7 @@ Business membership roles (owner, procurement manager, buyer, finance, viewer) d
 3. Submit the company for review. Submission requires at least one registration certificate.
 4. View the current status and document review notes.
 5. If more information is requested or the application is rejected, upload corrected/new evidence and resubmit.
-6. On approval, the business operational status becomes `active`; membership authorization then works through the existing membership resolver.
+6. On approval, the verification status becomes `approved`. The business account remains `active`; the approval state is the platform's verified-company signal.
 
 Company verification states:
 - `not_submitted`: draft; documents/profile can be updated.
@@ -25,7 +25,7 @@ Company verification states:
 - `approved`: verified; business becomes active.
 - `rejected`: not approved; applicant may correct and resubmit.
 
-A rejection or request for information must include a reviewer explanation. All decisions and applicant actions create audit events.
+A rejection or request for information must include a reviewer explanation. All decisions and applicant actions create audit events. This workflow does not automatically block every existing business API while verification is incomplete; any marketplace action that requires a verified company must explicitly check `verification_status='approved'` at its server-side authorization boundary.
 
 ## API
 
