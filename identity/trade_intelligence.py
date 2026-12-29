@@ -301,16 +301,20 @@ def trade_intelligence_search_analysis(request,business_id,search_id):
                FROM impex_trade_statistic_record WHERE search_id=%s
                GROUP BY period ORDER BY period""",[search_id])
         annual_rows=cursor.fetchall()
+        latest_period=annual_rows[-1][0] if annual_rows else None
+        previous_period=annual_rows[-2][0] if len(annual_rows)>1 and int(annual_rows[-1][0])==int(annual_rows[-2][0])+1 else None
         cursor.execute(
             """SELECT r.partner_code,r.partner_iso,
                       COALESCE(c.name,'UN Comtrade area '||r.partner_code::text),
-                      COALESCE(sum(r.trade_value),0),COALESCE(sum(r.net_weight_kg),0),count(*)
+                      COALESCE(sum(r.trade_value),0),COALESCE(sum(r.net_weight_kg),0),count(*),
+                      COALESCE(sum(r.trade_value) FILTER (WHERE r.period=%s),0),
+                      COALESCE(sum(r.trade_value) FILTER (WHERE r.period=%s),0)
                FROM impex_trade_statistic_record r
                LEFT JOIN impex_trade_country_reference c ON c.reporter_code=r.partner_code
                WHERE r.search_id=%s
                GROUP BY r.partner_code,r.partner_iso,c.name
                ORDER BY sum(r.trade_value) DESC NULLS LAST,r.partner_code
-               LIMIT %s""",[search_id,top_n])
+               LIMIT %s""",[latest_period,previous_period,search_id,top_n])
         partner_rows=cursor.fetchall()
         cursor.execute(
             """SELECT hs_code,COALESCE(max(commodity_description),''),COALESCE(sum(trade_value),0),
@@ -354,7 +358,12 @@ def trade_intelligence_search_analysis(request,business_id,search_id):
             "share_pct":_decimal_text(_percentage(value,total_value)),
             "net_weight_kg":_decimal_text(weight),
             "value_per_kg_usd":_decimal_text((value/weight).quantize(Decimal("0.0001")) if weight else None),
-            "record_count":row[5]
+            "record_count":row[5],
+            "latest_period_trade_value_usd":_decimal_text(row[6]),
+            "previous_period_trade_value_usd":_decimal_text(row[7]) if previous_period else None,
+            "period_growth_pct":_decimal_text(
+                ((Decimal(row[6])-Decimal(row[7]))/Decimal(row[7])*Decimal("100")).quantize(Decimal("0.01"))
+                if previous_period and Decimal(row[7]) else None)
         })
     hs_codes=[{"hs_code":r[0],"description":r[1],"trade_value_usd":_decimal_text(r[2]),
                "net_weight_kg":_decimal_text(r[3]),"record_count":r[4]} for r in hs_rows]
