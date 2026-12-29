@@ -218,6 +218,37 @@ class RFQWorkflowTests(unittest.TestCase):
         self.assertEqual(shipment_response.status_code,201,shipment_response.content)
         shipment_id=shipment_response.json()["shipment"]["id"]
         self.assertEqual(shipment_response.json()["tracking_mode"],"manual")
+        callback_token="vizion-callback-"+uuid.uuid4().hex
+        subscription_id=str(uuid.uuid4())
+        external_reference="vizion-ref-"+uuid.uuid4().hex
+        with connection.cursor() as c:
+            c.execute(
+                """INSERT INTO impex_shipment_provider_subscription
+                   (id,shipment_id,container_id,provider,external_reference_id,organization_id,
+                    callback_token_hash,status)
+                   VALUES (%s,%s,'MSCU1234567','vizion',%s,'vizion-org','"""+hash_secret(callback_token)+"""','subscribed')""",
+                [subscription_id,shipment_id,external_reference])
+        webhook_payload={
+            "id":"vizion-update-"+uuid.uuid4().hex,"reference_id":external_reference,
+            "organization_id":"vizion-org",
+            "payload":{"milestones":[{
+                "timestamp":"2026-12-29T11:00:00Z","description":"Loaded on vessel at origin port",
+                "raw_description":"Loaded","planned":False,"vessel":"IMPEX TEST VESSEL",
+                "vessel_imo":"1234567","source":"carrier","location":{"name":"Karachi"}
+            }],"origin_port":{"unlocode":"PKKHI"},"destination_port":{"unlocode":"CHGVA"}}
+        }
+        webhook=Client().post(
+            f"/api/webhooks/vizion/{callback_token}",data=json.dumps(webhook_payload),
+            content_type="application/json")
+        self.assertEqual(webhook.status_code,200,webhook.content)
+        duplicate=Client().post(
+            f"/api/webhooks/vizion/{callback_token}",data=json.dumps(webhook_payload),
+            content_type="application/json")
+        self.assertEqual(duplicate.status_code,200,duplicate.content)
+        self.assertTrue(duplicate.json()["duplicate"])
+        with connection.cursor() as c:
+            c.execute("SELECT count(*) FROM impex_shipment_event WHERE shipment_id=%s AND provider='vizion'",[shipment_id])
+            self.assertEqual(c.fetchone()[0],1)
         departed=self.post_json(self.supplier,
             f"/api/businesses/{self.supplier_id}/shipments/{shipment_id}/events",{
                 "event_type":"vessel_departed","description":"Vessel departed origin port",
