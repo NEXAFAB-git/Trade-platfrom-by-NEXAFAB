@@ -314,15 +314,30 @@ def rfq_quotes(request, business_id, rfq_id):
             return error
         with connection.cursor() as cursor:
             cursor.execute("SELECT id FROM impex_rfq WHERE id=%s AND buyer_business_id=%s", [rfq_id,business_id])
-            if not cursor.fetchone():
-                return JsonResponse({"detail":"RFQ not found."},status=404)
-            cursor.execute(
-                """SELECT q.id,q.supplier_business_id,b.name,q.status,q.created_at,
-                          qi.currency,qi.unit_price,qi.unit,qi.quantity,qi.validity_date,qi.delivery_terms,
-                          qi.rfq_item_id,qi.notes
-                   FROM impex_supplier_quote q JOIN impex_buyer_business b ON b.id=q.supplier_business_id
-                   JOIN impex_supplier_quote_item qi ON qi.quote_id=q.id
-                   WHERE q.rfq_id=%s ORDER BY q.created_at,q.id,qi.id""", [rfq_id])
+            buyer_owns = cursor.fetchone() is not None
+            if buyer_owns:
+                query = """SELECT q.id,q.supplier_business_id,b.name,q.status,q.created_at,
+                                  qi.currency,qi.unit_price,qi.unit,qi.quantity,qi.validity_date,qi.delivery_terms,
+                                  qi.rfq_item_id,qi.notes
+                           FROM impex_supplier_quote q JOIN impex_buyer_business b ON b.id=q.supplier_business_id
+                           JOIN impex_supplier_quote_item qi ON qi.quote_id=q.id
+                           WHERE q.rfq_id=%s ORDER BY q.created_at,q.id,qi.id"""
+                params = [rfq_id]
+            else:
+                cursor.execute(
+                    """SELECT 1 FROM impex_rfq_invitation
+                       WHERE rfq_id=%s AND supplier_business_id=%s
+                         AND response_status IN ('invited','responded')""", [rfq_id,business_id])
+                if not cursor.fetchone():
+                    return JsonResponse({"detail":"RFQ not found."},status=404)
+                query = """SELECT q.id,q.supplier_business_id,b.name,q.status,q.created_at,
+                                  qi.currency,qi.unit_price,qi.unit,qi.quantity,qi.validity_date,qi.delivery_terms,
+                                  qi.rfq_item_id,qi.notes
+                           FROM impex_supplier_quote q JOIN impex_buyer_business b ON b.id=q.supplier_business_id
+                           JOIN impex_supplier_quote_item qi ON qi.quote_id=q.id
+                           WHERE q.rfq_id=%s AND q.supplier_business_id=%s ORDER BY q.created_at,q.id,qi.id"""
+                params = [rfq_id,business_id]
+            cursor.execute(query, params)
             rows=cursor.fetchall()
         quotes={}
         for r in rows:
