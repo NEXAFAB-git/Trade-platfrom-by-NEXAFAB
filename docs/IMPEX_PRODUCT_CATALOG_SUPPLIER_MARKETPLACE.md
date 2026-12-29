@@ -32,6 +32,7 @@ This milestone provides the normalized IMPEX trade catalog and supplier discover
 ## Authorization and visibility
 
 - Product creation and private supplier profile/listing management require an authenticated active business membership with `supplier.manage` (owner or procurement manager).
+- Only an approved business may add products to the shared public catalog.
 - Buyers, finance users, viewers, non-members and anonymous users cannot manage supplier-owned records.
 - Public supplier search, supplier profiles and listings return only active businesses with approved company verification and published supplier profiles/listings.
 - Public discovery is filtered server-side. Frontend filtering is not a security boundary.
@@ -51,6 +52,9 @@ This milestone provides the normalized IMPEX trade catalog and supplier discover
 - `PUT /api/businesses/{business_id}/supplier-profile`
 - `GET /api/businesses/{business_id}/supplier-listings`
 - `POST /api/businesses/{business_id}/supplier-listings`
+- `PATCH /api/businesses/{business_id}/supplier-listings/{listing_id}`
+- `GET /api/businesses/{business_id}/supplier-listings/{listing_id}/offers`
+- `POST /api/businesses/{business_id}/supplier-listings/{listing_id}/offers` — append a new dated offer statement; existing price statements remain historical records.
 
 Supplier listing creation requires an active product and an `offer_price` object containing `currency`, `unit_price`, `unit` and `min_quantity`. New listings default to draft publication.
 
