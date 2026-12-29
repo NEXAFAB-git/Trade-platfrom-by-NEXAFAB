@@ -1,0 +1,57 @@
+name: Saleor POC Tests
+
+on:
+  push:
+    branches: [spike/saleor-commerce-poc]
+    paths: ["poc/saleor/**", "database/schema/**", ".github/workflows/saleor-poc.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["poc/saleor/**", "database/schema/**", ".github/workflows/saleor-poc.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: saleor-poc-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  postgres-poc-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/impex_poc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-18
+      - name: Install POC dependencies
+        run: python -m pip install -r poc/saleor/requirements.txt
+      - name: Create disposable POC database
+        env:
+          PGPASSWORD: postgres
+        run: createdb -h 127.0.0.1 -U postgres impex_poc
+      - name: Apply canonical and POC migrations
+        run: python database/schema/apply.py
+      - name: Run PostgreSQL and GraphQL adapter tests
+        run: pytest -q poc/saleor/tests
