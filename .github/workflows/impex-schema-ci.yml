@@ -20,11 +20,10 @@ on:
       - "docs/IMPEX_RFQ_QUOTATIONS.md"
       - "docs/IMPEX_LANDED_COST.md"
       - "docs/IMPEX_SUPPLIER_DISCOVERY.md"
-      - "docs/IMPEX_SUPPLIER_DISCOVERY.md"
       - "database/schema/README.md"
       - ".github/workflows/impex-schema-ci.yml"
   pull_request:
-    branches: [main, feature/importer-entity, feat/rfq-quote-api, feat/quote-acceptance-orders, feat/landed-cost-base, feat/landed-cost-engine, feat/supplier-discovery]
+    branches: [main, feature/importer-entity, feat/rfq-quote-api, feat/quote-acceptance-orders, feat/landed-cost-base, feat/supplier-discovery-base, feat/supplier-discovery]
     paths:
       - "database/schema/**"
       - "identity/**"
