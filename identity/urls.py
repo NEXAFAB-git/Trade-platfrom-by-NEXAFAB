@@ -14,6 +14,7 @@ urlpatterns = [
     path("businesses/<str:business_id>/invitations", invitations.list_invitations, name="business-invitations-list"),
     path("businesses/<str:business_id>/invitations/create", invitations.create_invitation, name="business-invitations-create"),
     path("businesses/<str:business_id>/invitations/<str:invitation_id>/revoke", invitations.revoke_invitation, name="business-invitations-revoke"),
+    path("businesses/<str:business_id>/invitations/<str:invitation_id>/resend", invitations.resend_invitation, name="business-invitations-resend"),
     path("invitations/status", invitations.invitation_status, name="invitation-status"),
     path("invitations/accept", invitations.accept_invitation, name="invitation-accept"),
 ]
