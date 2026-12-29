@@ -16,7 +16,7 @@ from .catalog import _json_body, _page, _json_value
 from .security import enforce_rate_limit, RateLimitExceeded
 from .comtrade import (
     fetch_trade_records, ComtradeUnavailable, ComtradeRateLimited,
-    ComtradeAuthenticationError, ComtradeQueryError,
+    ComtradeAuthenticationError, ComtradeQueryError, fetch_reporter_reference,
 )
 
 FLOW_CODES={"M","X","RX","RM","MIP","XIP","MOP","XOP","MIF","XIF","DX","FM"}
@@ -238,3 +238,100 @@ def trade_intelligence_search_detail(request,business_id,search_id):
     } for r in records]
     return JsonResponse({"search":_search_row(row),"records":items,
                          "pagination":{"page":page,"page_size":size,"total":total}})
+
+
+
+def _reference_date(value):
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return None
+
+
+@require_http_methods(["GET"])
+def trade_intelligence_country_reference(request,business_id):
+    context,error=authorize_request(request,business_id,"procurement.read")
+    if error:
+        return error
+    page,size=_page(request)
+    if page is None:
+        return JsonResponse({"detail":"page and page_size must be integers."},status=400)
+    query=request.GET.get("q","").strip()
+    if len(query)>100:
+        return JsonResponse({"detail":"q must be at most 100 characters."},status=400)
+    include_groups=request.GET.get("include_groups","false").lower()
+    if include_groups not in {"true","false"}:
+        return JsonResponse({"detail":"include_groups must be true or false."},status=400)
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT max(retrieved_at),count(*) FROM impex_trade_country_reference")
+        last_retrieved,total_cached=cursor.fetchone()
+    stale=not last_retrieved or (datetime.now(timezone.utc)-last_retrieved).total_seconds()>7*86400
+    refreshed=False
+    if stale:
+        try:
+            reference=fetch_reporter_reference()
+            retrieved_at=datetime.now(timezone.utc)
+            with transaction.atomic():
+                with connection.cursor() as cursor:
+                    for item in reference["records"]:
+                        code=item.get("reporterCode")
+                        name=item.get("reporterDesc") or item.get("text")
+                        if code is None or not isinstance(name,str) or not name.strip():
+                            continue
+                        iso2=(item.get("reporterCodeIsoAlpha2") or "").strip().upper()
+                        iso3=(item.get("reporterCodeIsoAlpha3") or "").strip().upper()
+                        cursor.execute(
+                            """INSERT INTO impex_trade_country_reference
+                               (reporter_code,name,iso2,iso3,is_group,effective_from,effective_until,
+                                source_url,retrieved_at)
+                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                               ON CONFLICT (reporter_code) DO UPDATE SET
+                                 name=EXCLUDED.name,iso2=EXCLUDED.iso2,iso3=EXCLUDED.iso3,
+                                 is_group=EXCLUDED.is_group,effective_from=EXCLUDED.effective_from,
+                                 effective_until=EXCLUDED.effective_until,source_url=EXCLUDED.source_url,
+                                 retrieved_at=EXCLUDED.retrieved_at""",
+                            [int(code),name.strip(),iso2 if len(iso2)==2 else None,
+                             iso3 if len(iso3)==3 else None,bool(item.get("isGroup")),
+                             _reference_date(item.get("entryEffectiveDate")),
+                             _reference_date(item.get("entryExpiredDate")),
+                             reference["metadata"]["source_url"],retrieved_at])
+            refreshed=True
+            stale=False
+        except (ComtradeUnavailable,ComtradeRateLimited,ComtradeAuthenticationError,ComtradeQueryError):
+            if total_cached==0:
+                return JsonResponse({"detail":"UN Comtrade country reference data is temporarily unavailable."},status=503)
+            stale=True
+    clauses=[]
+    params=[]
+    if include_groups!="true":
+        clauses.append("is_group=false")
+    if query:
+        clauses.append("(name ILIKE %s OR iso2 ILIKE %s OR iso3 ILIKE %s OR reporter_code::text=%s)")
+        params.extend([f"%{query}%"]*3+[query])
+    where=(" WHERE "+" AND ".join(clauses)) if clauses else ""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT count(*) FROM impex_trade_country_reference"+where,params)
+        total=cursor.fetchone()[0]
+        cursor.execute(
+            """SELECT reporter_code,name,iso2,iso3,is_group,effective_from,effective_until,
+                      source_url,retrieved_at
+               FROM impex_trade_country_reference"""+where+
+            " ORDER BY is_group,name,reporter_code LIMIT %s OFFSET %s",
+            [*params,size,(page-1)*size])
+        rows=cursor.fetchall()
+    countries=[{
+        "code":r[0],"name":r[1],"iso2":r[2].strip() if r[2] else None,
+        "iso3":r[3].strip() if r[3] else None,"is_group":r[4],
+        "effective_from":r[5].isoformat() if r[5] else None,
+        "effective_until":r[6].isoformat() if r[6] else None,
+        "source_url":r[7],"retrieved_at":r[8].isoformat()
+    } for r in rows]
+    return JsonResponse({
+        "countries":countries,"pagination":{"page":page,"page_size":size,"total":total},
+        "source":"UN Comtrade official reporter reference table",
+        "refreshed":refreshed,"stale":stale,
+        "last_retrieved_at":last_retrieved.isoformat() if last_retrieved and not refreshed else
+                            datetime.now(timezone.utc).isoformat() if refreshed else None
+    })
