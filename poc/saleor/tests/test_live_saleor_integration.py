@@ -163,7 +163,7 @@ def test_saleor_preserves_negotiated_price_on_draft_order(live_saleor_order: dic
     assert len(order["lines"]) == 1
     line = order["lines"][0]
     assert line["quantity"] == 1
-    assert Decimal(line["undiscountedUnitPrice"]["gross"]["amount"]) == Decimal(
+    assert Decimal(str(line["undiscountedUnitPrice"]["gross"]["amount"])) == Decimal(
         live_saleor_order["negotiated_price"]
     )
     assert line["isPriceOverridden"] is True
