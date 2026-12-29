@@ -38,6 +38,7 @@ Acceptance: unverified accounts cannot use protected workflows; credentials/toke
 - [x] Implement supplier profiles, verification and approval.
 - [x] Implement IMPEX product and offer ownership; Saleor IDs remain optional.
 - [x] Implement authenticated RFQ creation, listing, closure, supplier invitations and supplier quote submission/review in IMPEX.
+- [x] Implement single-award quote acceptance and immutable accepted-commercial snapshots.
 - [ ] Implement quote revisions and negotiation.
 - [ ] Implement supplier-specific order records and Saleor order synchronization (accepted quote groups and immutable snapshots are now created in IMPEX).
 - [x] Add buyer/supplier workflow and authorization tests.
@@ -64,7 +65,7 @@ Acceptance: unverified accounts cannot use protected workflows; credentials/toke
 - [ ] Map Saleor order/fulfillment IDs to IMPEX shipment records.
 
 ## Phase 7 — Release readiness
-- [ ] Add Python formatting, static checks, unit tests and PostgreSQL integration tests.
+- [ ] Add Python formatting and static checks; unit and PostgreSQL integration suites are implemented for completed workflows.
 - [ ] Add structured logs, health/readiness checks and alerting.
 - [ ] Validate webhook idempotency and outbox/retry behavior.
 - [ ] Review secrets, permissions, dependencies and retention.
