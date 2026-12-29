@@ -177,6 +177,8 @@ class RFQWorkflowTests(unittest.TestCase):
             f"/api/businesses/{self.buyer_id}/rfqs/{rfq_id}/quotes/{quote_id}/accept",{})
         self.assertEqual(accepted.status_code,201,accepted.content)
         group_id=accepted.json()["trade_order_group_id"]
+        order_id=accepted.json()["trade_order_id"]
+        self.assertTrue(accepted.json()["external_reference"].startswith("IMX-"))
         with connection.cursor() as c:
             c.execute("SELECT status,accepted_quote_snapshot FROM impex_trade_order_group WHERE id=%s",[group_id])
             status,snapshot=c.fetchone()
