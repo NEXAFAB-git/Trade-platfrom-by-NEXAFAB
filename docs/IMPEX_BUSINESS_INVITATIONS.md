@@ -37,7 +37,7 @@ only owners can grant that role. An inviter or owner can revoke an invitation. A
 - A consumed, revoked, expired, or otherwise non-pending invitation cannot be
   accepted again. Concurrent acceptance serializes on the invitation row.
 - The invitation TTL defaults to seven days and can be overridden with
-  `IMPEX_INVITATION_TTL_SECONDS`.
+  `BUSINESS_INVITATION_TTL_SECONDS`.
 
 The email worker already processes the encrypted outbox. Run
 `python manage.py process_email_outbox` from the existing worker/scheduler
