@@ -181,7 +181,7 @@ def supplier_candidate_collection(request,business_id):
                       s.code,s.name,s.data_use_status,c.created_at,c.updated_at
                FROM impex_supplier_candidate c
                JOIN impex_supplier_source_registry s ON s.id=c.source_registry_id
-               WHERE """+where+" ORDER BY c.created_at DESC,c.id LIMIT %s OFFSET %s",
+               WHERE """+where+" ORDER BY CASE WHEN c.country_code='PK' AND lower(COALESCE(c.province,''))='punjab' THEN 0 ELSE 1 END,c.created_at DESC,c.id LIMIT %s OFFSET %s",
             [*params,page_size,(page-1)*page_size])
         rows=cursor.fetchall()
     return JsonResponse({
