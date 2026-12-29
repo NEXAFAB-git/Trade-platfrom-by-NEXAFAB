@@ -26,7 +26,8 @@ class AuthenticationFlowTests(unittest.TestCase):
     def setUp(self):
         self.client = Client()
         self.email = f"auth-{uuid.uuid4().hex}@example.test"
-        self.ip = f"198.51.100.{(uuid.uuid4().int % 200) + 1}"
+        ip_bits = uuid.uuid4().int
+        self.ip = f"10.{(ip_bits >> 16) & 255}.{(ip_bits >> 8) & 255}.{ip_bits & 255}"
         self.password = "Correct-Horse-Battery-Staple-934!"
 
     def tearDown(self):
@@ -216,7 +217,7 @@ class AuthenticationFlowTests(unittest.TestCase):
         token = self.latest_email_token("email_verification")
         with connection.cursor() as cursor:
             cursor.execute(
-                "UPDATE impex_auth_token SET expires_at = now() - interval '1 second' WHERE token_hash = %s",
+                "UPDATE impex_auth_token SET created_at = now() - interval '2 seconds', expires_at = now() - interval '1 second' WHERE token_hash = %s",
                 [hash_secret(token)],
             )
         rejected = self.post("/api/auth/verify-email", {"token": token})
@@ -228,12 +229,31 @@ class AuthenticationFlowTests(unittest.TestCase):
         self.assertEqual(login.status_code, 200)
         with connection.cursor() as cursor:
             cursor.execute(
-                """UPDATE impex_auth_session SET expires_at = now() - interval '1 second'
+                """UPDATE impex_auth_session SET created_at = now() - interval '2 seconds', expires_at = now() - interval '1 second'
                    WHERE user_id = (SELECT id FROM impex_user WHERE email = %s)""",
                 [self.email],
             )
         me = self.client.get("/api/auth/me", REMOTE_ADDR=self.ip)
         self.assertEqual(me.status_code, 401)
+
+    def test_expired_password_reset_token_is_rejected(self):
+        self.register_and_verify()
+        self.assertEqual(
+            self.post("/api/auth/password-reset/request", {"email": self.email}).status_code, 202,
+        )
+        token = self.latest_email_token("password_reset")
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """UPDATE impex_auth_token
+                   SET created_at = now() - interval '2 seconds',
+                       expires_at = now() - interval '1 second'
+                   WHERE token_hash = %s""",
+                [hash_secret(token)],
+            )
+        response = self.post("/api/auth/password-reset/confirm", {
+            "token": token, "password": "Replacement-Password-943!",
+        })
+        self.assertEqual(response.status_code, 400)
 
     def test_registration_rate_limit_returns_retry_after(self):
         statuses = []
