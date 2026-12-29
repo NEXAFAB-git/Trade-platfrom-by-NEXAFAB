@@ -72,3 +72,49 @@ class SaleorClient:
         if not result.get("order"):
             raise SaleorError("Saleor returned no draft order")
         return result["order"]
+
+
+    def fulfill_order(
+        self,
+        *,
+        order_id: str,
+        lines: list[dict[str, Any]],
+        notify_customer: bool = False,
+        allow_stock_to_be_exceeded: bool = False,
+        tracking_number: str | None = None,
+    ) -> dict[str, Any]:
+        """Fulfill order lines from explicitly selected Saleor warehouses."""
+        mutation = """
+        mutation FulfillImpexOrder($order: ID!, $input: OrderFulfillInput!) {
+          orderFulfill(order: $order, input: $input) {
+            order {
+              id
+              status
+              fulfillments {
+                id
+                status
+                warehouse { id name }
+                lines { quantity orderLine { id } }
+              }
+            }
+            errors { field message code }
+          }
+        }
+        """
+        fulfillment_input: dict[str, Any] = {
+            "lines": lines,
+            "notifyCustomer": notify_customer,
+            "allowStockToBeExceeded": allow_stock_to_be_exceeded,
+        }
+        if tracking_number:
+            fulfillment_input["trackingNumber"] = tracking_number
+        data = self.execute(mutation, {
+            "order": order_id,
+            "input": fulfillment_input,
+        })
+        result = data["orderFulfill"]
+        if result.get("errors"):
+            raise SaleorError(str(result["errors"]))
+        if not result.get("order"):
+            raise SaleorError("Saleor returned no fulfilled order")
+        return result["order"]
