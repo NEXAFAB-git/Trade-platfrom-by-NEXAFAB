@@ -76,11 +76,14 @@ def supplier_discovery(request,business_id):
         clauses.append("""EXISTS (SELECT 1 FROM jsonb_array_elements_text(s.certifications) c(value)
                                    WHERE c.value ILIKE %s)""")
         params.append(f"%{certification}%")
+    manufacturer_clause="""(s.supplier_type='manufacturer' OR EXISTS (
+        SELECT 1 FROM impex_supplier_listing ml
+        WHERE ml.supplier_business_id=b.id AND ml.publication_status='published'
+          AND ml.status NOT IN ('suspended','removed','inactive') AND ml.is_manufacturer=true))"""
     if manufacturer_only=="true":
-        clauses.append("""(s.supplier_type='manufacturer' OR EXISTS (
-            SELECT 1 FROM impex_supplier_listing ml
-            WHERE ml.supplier_business_id=b.id AND ml.publication_status='published'
-              AND ml.status NOT IN ('suspended','removed','inactive') AND ml.is_manufacturer=true))""")
+        clauses.append(manufacturer_clause)
+    elif manufacturer_only=="false":
+        clauses.append("NOT "+manufacturer_clause)
     if product_id or category_id or hs_code_id or origin:
         clauses.append(f"""EXISTS (
             SELECT 1 FROM impex_supplier_listing l JOIN impex_product p ON p.id=l.product_id
@@ -168,6 +171,7 @@ def supplier_discovery(request,business_id):
             "supplier_type":r[4],"description":r[5],"city":r[6],"region":r[7],"website":r[8],
             "capabilities":_json_value(r[9]),"certifications":_json_value(r[10]),
             "published_listing_count":r[11],"manufacturer_declared":bool(r[12]),
+            "discovery_source":"IMPEX verified supplier marketplace",
             "match_reasons":reasons,"matching_listings":listing_map[r[0]]
         })
     return JsonResponse({"suppliers":suppliers,"pagination":{"page":page,"page_size":size,"total":total}})
