@@ -4,6 +4,9 @@ import json
 import os
 import re
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from io import StringIO
 import uuid
 from urllib.parse import urlparse, parse_qs
 
@@ -16,6 +19,7 @@ from cryptography.fernet import Fernet
 from django.conf import settings
 from django.db import connection
 from django.test import Client
+from django.core.management import call_command
 
 from .security import create_session, hash_secret
 
@@ -225,11 +229,43 @@ class BusinessInvitationFlowTests(unittest.TestCase):
         replacement = self._create()
         self.assertEqual(replacement.status_code, 201, replacement.content)
 
-    def test_email_outbox_worker_can_deliver_invitation(self):
+    def test_concurrent_acceptance_creates_exactly_one_membership(self):
         self.assertEqual(self._create().status_code, 201)
+        token = self._raw_token()
+        clients = [self.invitee_client, self._client_for(self.invitee_id)]
+        barrier = Barrier(2)
+
+        def accept(client, remote_ip):
+            barrier.wait(timeout=10)
+            response = client.post(
+                "/api/auth/invitations/accept", data=json.dumps({"token": token}),
+                content_type="application/json", REMOTE_ADDR=remote_ip,
+            )
+            return response.status_code
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            statuses = list(pool.map(
+                lambda pair: accept(pair[0], pair[1]),
+                [(clients[0], "198.51.100.41"), (clients[1], "198.51.100.42")],
+            ))
+        self.assertEqual(sorted(statuses), [200, 400])
         with connection.cursor() as cursor:
-            cursor.execute("SELECT status FROM impex_email_outbox WHERE recipient=%s", [self.invitee_email])
-            self.assertEqual(cursor.fetchone()[0], "pending")
+            cursor.execute(
+                """SELECT count(*) FROM impex_buyer_membership
+                   WHERE business_id=%s AND actor_id=%s AND status='active'""",
+                [self.business_id, self.invitee_id],
+            )
+            self.assertEqual(cursor.fetchone()[0], 1)
+
+    def test_email_outbox_worker_delivers_invitation(self):
+        self.assertEqual(self._create().status_code, 201)
+        output = StringIO()
+        call_command("process_email_outbox", limit=1, stdout=output)
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT status, sent_at FROM impex_email_outbox WHERE recipient=%s", [self.invitee_email])
+            status, sent_at = cursor.fetchone()
+        self.assertEqual(status, "sent")
+        self.assertIsNotNone(sent_at)
 
 
 if __name__ == "__main__":
