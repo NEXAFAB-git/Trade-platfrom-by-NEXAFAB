@@ -51,6 +51,7 @@ class SaleorClient:
         impex_group_id: str,
         impex_quote_id: str,
         external_reference: str | None = None,
+        billing_address: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Create one supplier-scoped draft order with negotiated line prices.
 
@@ -69,6 +70,7 @@ class SaleorClient:
             "channelId": channel_id,
             "externalReference": external_reference or f"impex:{impex_group_id}",
             "userEmail": buyer_email,
+            **({"billingAddress": billing_address} if billing_address else {}),
             "lines": lines,
             "metadata": [
                 {"key": "impex_trade_order_group_id", "value": impex_group_id},
