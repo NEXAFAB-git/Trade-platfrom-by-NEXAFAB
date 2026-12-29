@@ -140,6 +140,9 @@ class RFQWorkflowTests(unittest.TestCase):
         self.assertEqual(quotes.status_code,200,quotes.content)
         self.assertEqual(len(quotes.json()["quotes"]),1)
         self.assertEqual(quotes.json()["quotes"][0]["items"][0]["unit_price"],"2.35")
+        supplier_quotes=self.supplier.get(f"/api/businesses/{self.supplier_id}/rfqs/{rfq_id}/quotes")
+        self.assertEqual(supplier_quotes.status_code,200,supplier_quotes.content)
+        self.assertEqual(len(supplier_quotes.json()["quotes"]),1)
         duplicate=self.post_json(self.supplier,f"/api/businesses/{self.supplier_id}/rfqs/{rfq_id}/quotes",{
             "items":[{"rfq_item_id":item_id,"supplier_listing_id":self.listing_id,
                       "offer_price_id":self.offer_id,"currency":"USD","unit_price":"2.35",
