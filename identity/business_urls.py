@@ -1,7 +1,8 @@
 from django.urls import path
-from . import businesses, catalog, company_verification, importers, rfqs, landed_cost
+from . import businesses, catalog, company_verification, importers, rfqs, landed_cost, discovery
 
 urlpatterns = [
+    path("<str:business_id>/supplier-discovery", discovery.supplier_discovery, name="supplier-discovery"),
     path("<str:business_id>/landed-cost-scenarios", landed_cost.landed_cost_collection, name="landed-cost-scenarios"),
     path("<str:business_id>/landed-cost-scenarios/<str:scenario_id>", landed_cost.landed_cost_detail, name="landed-cost-detail"),
     path("<str:business_id>/rfqs", rfqs.rfq_collection, name="rfq-collection"),
