@@ -333,7 +333,8 @@ def accept_rfq_quote(request, business_id, rfq_id, quote_id):
                 """SELECT q.id,q.supplier_business_id,q.status,qi.rfq_item_id,ri.product_id,
                           p.name,qi.supplier_listing_id,l.sku,qi.offer_price_id,qi.currency,
                           qi.unit_price,qi.unit,qi.quantity,qi.validity_date,qi.delivery_terms,
-                          qi.notes,l.saleor_variant_id,l.saleor_warehouse_id
+                          qi.notes,l.saleor_variant_id,l.saleor_warehouse_id,
+                          q.revision_number,q.supersedes_quote_id,q.revision_note
                    FROM impex_supplier_quote q
                    JOIN impex_supplier_quote_item qi ON qi.quote_id=q.id
                    JOIN impex_rfq_item ri ON ri.id=qi.rfq_item_id AND ri.rfq_id=q.rfq_id
@@ -558,7 +559,6 @@ def rfq_quotes(request, business_id, rfq_id):
                     if not previous:
                         return JsonResponse({"detail":"The quote to revise is not the active submitted revision."},status=409)
                     revision_number=previous[0]+1
-                    cursor.execute("UPDATE impex_supplier_quote SET status='superseded',updated_at=now() WHERE id=%s",[supersedes_quote_id])
                 elif invitation[1]!="invited":
                     return JsonResponse({"detail":"A submitted quote already exists; use the revision endpoint."},status=409)
                 cursor.execute("SELECT verification_status FROM impex_buyer_business WHERE id=%s AND status='active'",[business_id])
@@ -595,6 +595,10 @@ def rfq_quotes(request, business_id, rfq_id):
                         return JsonResponse({"detail":"The selected supplier offer is outside its validity period."},status=409)
                     if offer[8] and validity>offer[8]:
                         return JsonResponse({"detail":"Quote validity cannot extend beyond the selected offer's validity."},status=400)
+                if supersedes_quote_id:
+                    cursor.execute(
+                        "UPDATE impex_supplier_quote SET status='superseded',updated_at=now() WHERE id=%s AND status='submitted'",
+                        [supersedes_quote_id])
                 cursor.execute(
                     """INSERT INTO impex_supplier_quote
                        (id,rfq_id,supplier_business_id,status,revision_number,supersedes_quote_id,revision_note)
