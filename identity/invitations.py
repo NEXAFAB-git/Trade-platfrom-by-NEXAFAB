@@ -7,6 +7,7 @@ from django.db import connection, transaction, IntegrityError
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 from .security import current_session, enforce_rate_limit, hash_secret, normalize_email, RateLimitExceeded
+from .authorization import resolve_business_access
 
 ROLES={"procurement_manager","buyer","finance","viewer"}
 def body(request):
@@ -49,18 +50,15 @@ def create_invitation(request):
         if not settings.IMPEX_EMAIL_ENCRYPTION_KEY: return err("Email delivery is not configured.",503)
         token=secrets.token_urlsafe(32); iid=str(uuid.uuid4()); ttl=settings.BUSINESS_INVITATION_TTL_SECONDS
         with transaction.atomic():
+            access, access_status = resolve_business_access(actor, business, "invitations.create", lock=True)
+            if access_status == 404: return err("Business not found or access denied.",404)
+            if access_status == 403: return err("You do not have permission to invite members.",403)
             with connection.cursor() as c:
-                # Interim Step 2 boundary: only the business creator can invite.
-                # Step 3 will replace this with membership-based permission checks.
-                c.execute("""SELECT name FROM impex_buyer_business WHERE id=%s AND created_by_actor_id=%s
-                             AND deleted_at IS NULL AND status<>'suspended' FOR UPDATE""",[business,actor["id"]])
-                row=c.fetchone()
-                if not row: return err("Business not found or invitation access denied.",404)
                 c.execute("""INSERT INTO impex_buyer_invitation
                     (id,business_id,email,role,token_hash,expires_at,created_by_actor_id)
                     VALUES (%s,%s,%s,%s,%s,now()+(%s*interval '1 second'),%s)""",
                     [iid,business,email,role,hash_secret(token),ttl,actor["id"]])
-            queue_email(email,row[0],token,ttl); audit(actor["id"],business,"business.invitation_created",iid,request)
+            queue_email(email,access["business_name"],token,ttl); audit(actor["id"],business,"business.invitation_created",iid,request)
         return JsonResponse({"invitation":{"id":iid,"business_id":business,"email":email,"role":role,"status":"pending"},"expires_in":ttl},status=201)
     except RateLimitExceeded as exc: return limited(exc)
     except (ValueError,ValidationError) as exc: return err(str(exc),400)
@@ -117,9 +115,12 @@ def revoke_invitation(request):
         with transaction.atomic():
             with connection.cursor() as c:
                 c.execute("""SELECT id,business_id FROM impex_buyer_invitation WHERE id=%s
-                    AND created_by_actor_id=%s AND status='pending' AND deleted_at IS NULL FOR UPDATE""",[iid,actor["id"]])
+                    AND status='pending' AND deleted_at IS NULL FOR UPDATE""",[iid])
                 row=c.fetchone()
                 if not row: return err("Invitation not found or cannot be revoked.",404)
+                access, access_status = resolve_business_access(actor, row[1], "invitations.revoke", lock=True)
+                if access_status == 404: return err("Invitation not found or cannot be revoked.",404)
+                if access_status == 403: return err("You do not have permission to revoke invitations.",403)
                 c.execute("""UPDATE impex_buyer_invitation SET status='revoked',revoked_at=now(),updated_at=now()
                     WHERE id=%s AND status='pending'""",[iid])
             audit(actor["id"],row[1],"business.invitation_revoked",iid,request)

@@ -82,14 +82,14 @@ def list_members(request, business_id):
 
 @require_POST
 def revoke_member(request, business_id, membership_id):
-    context, error = authorize_request(request, business_id, "members.manage", lock=True)
-    if error:
-        return error
     try:
         enforce_rate_limit("business-membership-revoke", request, limit=20, window_seconds=3600)
     except RateLimitExceeded as exc:
         return _rate_error(exc)
     with transaction.atomic():
+        context, error = authorize_request(request, business_id, "members.manage", lock=True)
+        if error:
+            return error
         with connection.cursor() as cursor:
             cursor.execute(
                 """SELECT id, role, actor_id FROM impex_buyer_membership
