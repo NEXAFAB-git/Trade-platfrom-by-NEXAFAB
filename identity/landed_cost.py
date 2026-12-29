@@ -264,8 +264,14 @@ def landed_cost_collection(request, business_id):
 
     # Obtain and persist one reference rate per distinct input currency.
     rates={}
+    fx_currencies={v["currency"] for v in normalized.values()}
+    if tariff_schedule:
+        fx_currencies.update(
+            r[5].strip() for r in tariff_components
+            if r[5] and r[2] in {"specific","compound"}
+        )
     try:
-        for currency in sorted({v["currency"] for v in normalized.values()}):
+        for currency in sorted(fx_currencies):
             rates[currency]=fetch_fx_rate(currency,base_currency)
     except InvalidCurrency as exc:
         return JsonResponse({"detail":str(exc)},status=400)
