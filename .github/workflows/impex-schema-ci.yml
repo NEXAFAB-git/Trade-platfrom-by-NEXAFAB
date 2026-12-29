@@ -1,3 +1,4 @@
+# Company verification is included in the PostgreSQL-backed integration suite.
 name: IMPEX Database Schema CI
 
 on:
