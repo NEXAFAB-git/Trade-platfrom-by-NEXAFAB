@@ -119,6 +119,9 @@ class RFQWorkflowTests(unittest.TestCase):
         self.assertEqual(invitations.status_code,200)
         self.assertEqual(invitations.json()["pagination"]["total"],1)
         self.assertEqual(invitations.json()["invitations"][0]["rfq_id"],rfq_id)
+        detail=self.supplier.get(f"/api/businesses/{self.supplier_id}/rfq-invitations/{rfq_id}")
+        self.assertEqual(detail.status_code,200,detail.content)
+        self.assertEqual(detail.json()["rfq"]["items"][0]["specifications"]["gsm"],500)
         self.assertEqual(self.outsider.get(f"/api/businesses/{self.buyer_id}/rfqs").status_code,404)
 
     def test_invited_supplier_submits_quote_and_buyer_can_review_it(self):
