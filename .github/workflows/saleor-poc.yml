@@ -51,7 +51,7 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: createdb -h 127.0.0.1 -U postgres impex_poc
-      - name: Apply canonical and POC migrations
+      - name: Apply canonical IMPEX migrations
         run: python database/schema/apply.py
       - name: Apply isolated Saleor POC tables (not canonical IMPEX migrations)
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f poc/saleor/schema/0001_saleor_commerce_poc.sql

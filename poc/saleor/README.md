@@ -14,7 +14,7 @@ This is an isolated experiment on `spike/saleor-commerce-poc`. It is not product
 - PostgreSQL 18 (disposable database only)
 - A disposable Saleor 3.23.56 local instance for live GraphQL smoke tests (optional for unit/integration tests).
 
-Install and test:
+Install and test on Bash:
 
 ```bash
 python -m venv .venv
@@ -22,12 +22,23 @@ python -m venv .venv
 pip install -r poc/saleor/requirements.txt
 export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/impex_poc
 python database/schema/apply.py
-psql $env:DATABASE_URL -v ON_ERROR_STOP=1 -f poc/saleor/schema/0001_saleor_commerce_poc.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f poc/saleor/schema/0001_saleor_commerce_poc.sql
 pytest -q poc/saleor/tests
 ```
 
-On PowerShell, set `$env:DATABASE_URL` instead of export.
+On PowerShell:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r poc/saleor/requirements.txt
+$env:DATABASE_URL = "postgresql://postgres:postgres@localhost:5432/impex_poc"
+python database/schema/apply.py
+psql $env:DATABASE_URL -v ON_ERROR_STOP=1 -f poc/saleor/schema/0001_saleor_commerce_poc.sql
+pytest -q poc/saleor/tests
+```
+
+The Saleor POC SQL is deliberately separate from the canonical IMPEX migration chain. Apply it only to a disposable POC database, never staging or production.
 
 ## Saleor local runtime
 Use Saleor's official local-development platform, not a production deployment:
@@ -38,7 +49,23 @@ The official platform is local-development-only. Use Saleor Core image `ghcr.io/
 
 Set `SALEOR_GRAPHQL_URL` and `SALEOR_APP_TOKEN` only in the local environment. Never commit tokens. Create a dedicated Saleor App with the minimum permissions required by the operations under test (`MANAGE_ORDERS`; additional permissions only if a live test proves they are required).
 
-## Start and stop Saleor on Windows\n\nFrom the repository root, run the following once to initialize the disposable local sample dataset:\n\n```powershell\n.\\poc\\saleor\\start-saleor.ps1 -InitializeSampleData\n```\n\nFor later starts, omit `-InitializeSampleData`. Stop the stack with:\n\n```powershell\n.\\poc\\saleor\\stop-saleor.ps1\n```\n\nThe helper clones the official Saleor Platform repository into an ignored local folder and overrides the Core API/worker image to 3.23.56. It does not copy Saleor source into IMPEX.\n\n## Live smoke test
+## Start and stop Saleor on Windows
+
+From the repository root, run the following once to initialize the disposable local sample dataset:
+
+```powershell
+.\poc\saleor\start-saleor.ps1 -InitializeSampleData
+```
+
+For later starts, omit `-InitializeSampleData`. Stop the stack with:
+
+```powershell
+.\poc\saleor\stop-saleor.ps1
+```
+
+The helper clones the official Saleor Platform repository into an ignored local folder and overrides the Core API/worker image to 3.23.56. It does not copy Saleor source into IMPEX.
+
+## Live smoke test
 After Saleor is running and a channel plus product variants exist:
 
 ```bash
