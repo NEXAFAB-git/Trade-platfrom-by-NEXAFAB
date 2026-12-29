@@ -24,8 +24,12 @@ def seed_two_quotes(db):
 
 def test_two_suppliers_quote_same_rfq_and_buyer_accepts_one(db):
     rfq,qx,qy = seed_two_quotes(db)
-    assert [q["id"] for q in list_supplier_quotes(db,supplier_business_id="supplier-x",rfq_id=rfq)] == [qx]
-    assert [q["id"] for q in list_supplier_quotes(db,supplier_business_id="supplier-y",rfq_id=rfq)] == [qy]
+    supplier_x_quotes = list_supplier_quotes(db,supplier_business_id="supplier-x",rfq_id=rfq)
+    supplier_y_quotes = list_supplier_quotes(db,supplier_business_id="supplier-y",rfq_id=rfq)
+    assert [q["id"] for q in supplier_x_quotes] == [qx]
+    assert [q["id"] for q in supplier_y_quotes] == [qy]
+    assert supplier_x_quotes[0]["unit_price"] == "2.08"
+    assert supplier_y_quotes[0]["unit_price"] == "2.03"
     accepted = accept_quote(db,buyer_business_id="buyer-a",quote_id=qy,
       buyer_email="buyer@example.test",saleor_channel_id="channel-id")
     assert accepted["snapshot"]["supplier_business_id"] == "supplier-y"
@@ -93,3 +97,11 @@ def test_saleor_order_mapping_retains_supplier_and_warehouse(db):
     assert row == ("supplier-y","warehouse-y","draft")
     assert db.execute("SELECT status FROM impex_trade_order_group WHERE id=%s",
       (accepted["trade_order_group_id"],)).fetchone()[0] == "saleor_draft_created"
+
+
+def test_supplier_offer_rejects_price_beyond_currency_precision(db):
+    import pytest
+    with pytest.raises(ValueError, match="exceeds"):
+        create_supplier_offer(db,supplier_business_id="supplier-x",product_id="cotton-towel",
+          saleor_variant_id="variant-x",saleor_warehouse_id="warehouse-x",sku="TOWEL-BAD",
+          currency="USD",unit_price=Decimal("2.031"),unit="piece",min_quantity=10)
