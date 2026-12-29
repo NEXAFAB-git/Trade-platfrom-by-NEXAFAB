@@ -1,0 +1,45 @@
+# IMPEX RFQ and Supplier Quotation Workflows
+
+## Purpose
+This milestone exposes authenticated RFQ and supplier-quotation workflows on the canonical IMPEX PostgreSQL schema. RFQs and quotations remain IMPEX-owned business records. Saleor is not used to authorize, store or negotiate them.
+
+## Business rules
+- An RFQ can be created only by an active business member with `procurement.write` and an active importer trade role.
+- RFQs contain 1–50 active catalog products and invite 1–100 unique, active supplier businesses.
+- Every invited supplier must have an active supplier trade role, approved company verification and a published supplier profile.
+- RFQ details and quotations are private to their buyer business and invited supplier business.
+- A supplier must be an active member with procurement write permission, have an approved/published supplier profile, and hold an invitation to quote.
+- A supplier quote must price every RFQ item exactly once. Product, requested quantity, unit and offer ownership are checked server-side; the selected offer must be currently valid and satisfy MOQ.
+- One active quote per supplier per RFQ is enforced by the existing database partial unique index. Declining an invitation prevents a subsequent quote.
+- RFQ status can be changed from open to closed or cancelled. Award/acceptance and immutable order snapshots remain a separate next workflow.
+- RFQ creation, invitation decline, quote submission and RFQ status changes produce audit events.
+
+## APIs
+All routes require an authenticated active business membership.
+
+Buyer business:
+- `GET /api/businesses/{business_id}/rfqs?page=1&page_size=20&status=open`
+- `POST /api/businesses/{business_id}/rfqs`
+- `GET /api/businesses/{business_id}/rfqs/{rfq_id}`
+- `PATCH /api/businesses/{business_id}/rfqs/{rfq_id}` with `{"status":"closed"}` or `{"status":"cancelled"}`
+- `GET /api/businesses/{business_id}/rfqs/{rfq_id}/quotes`
+
+RFQ creation accepts destination country, optional requested delivery date and buyer details, supplier business IDs, and 1–50 items containing product ID, quantity, unit and specifications.
+
+Supplier business:
+- `GET /api/businesses/{business_id}/rfq-invitations?page=1&page_size=20`
+- `POST /api/businesses/{business_id}/rfq-invitations/{rfq_id}/response` with `{"action":"decline"}`
+- `POST /api/businesses/{business_id}/rfqs/{rfq_id}/quotes`
+
+A supplier quote contains one line per RFQ item: RFQ item ID, supplier listing ID, offer price ID, currency, unit price, unit, quantity, validity date and delivery terms, with optional notes.
+
+## Security and data handling
+- Authorization is resolved from the existing active business membership and role-permission matrix.
+- Buyer RFQs are queried by buyer business ID; supplier invitations and quotes are queried by supplier business ID and invitation relation.
+- Supplier listing/offer ownership, publication and company verification are checked on quote submission.
+- Request bodies and collection sizes are bounded; database constraints remain the final integrity boundary.
+- No public RFQ endpoint is exposed.
+- No production database or Saleor environment is modified by this feature.
+
+## Not included
+Quote negotiation/revisions, quote acceptance/award, order creation, payments, documents, notifications, supplier discovery, trade-data intelligence, landed-cost calculation or shipment tracking. Those require their own transactional designs and tests.
