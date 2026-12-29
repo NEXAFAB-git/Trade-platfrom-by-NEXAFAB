@@ -337,6 +337,9 @@ def landed_cost_collection(request, business_id):
             } for r in tariff_components]
         }
 
+    if tariff_schedule:
+        duty_source=f"{tariff_schedule[13]} source version {tariff_schedule[12]}"
+
     # Obtain and persist one reference rate per distinct input currency.
     rates={}
     fx_currencies={v["currency"] for v in normalized.values()}
