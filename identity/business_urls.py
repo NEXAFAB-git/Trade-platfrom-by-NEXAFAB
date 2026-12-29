@@ -1,7 +1,9 @@
 from django.urls import path
-from . import businesses, company_verification
+from . import businesses, catalog, company_verification
 
 urlpatterns = [
+    path("<str:business_id>/supplier-profile", catalog.supplier_profile, name="supplier-profile"),
+    path("<str:business_id>/supplier-listings", catalog.supplier_listing_collection, name="supplier-listings"),
     path("<str:business_id>/profile/update", company_verification.update_company_profile, name="business-profile-update"),
     path("<str:business_id>/verification", company_verification.company_verification_status, name="business-verification-status"),
     path("<str:business_id>/verification/documents", company_verification.upload_company_document, name="business-verification-document-upload"),
