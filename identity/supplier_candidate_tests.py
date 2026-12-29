@@ -84,7 +84,6 @@ class SupplierCandidateImportTests(unittest.TestCase):
         outsider=self.outsider.get(f"/api/businesses/{self.buyer_id}/supplier-candidates")
         self.assertEqual(outsider.status_code,404)
 
-        blocked=self.client.post_json if False else None
         blocked_response=self.client.post(
             f"/api/businesses/{self.buyer_id}/supplier-candidates/{candidate['id']}/review",
             data='{"status":"contact_approved"}',content_type="application/json")
