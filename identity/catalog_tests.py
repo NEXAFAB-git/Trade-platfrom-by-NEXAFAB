@@ -87,6 +87,8 @@ class CatalogMarketplaceTests(unittest.TestCase):
         self.assertEqual(codes.json()["hs_codes"][0]["code"], "630260")
 
     def test_product_create_and_public_search_use_normalized_references(self):
+        with connection.cursor() as cursor:
+            cursor.execute("UPDATE impex_buyer_business SET verification_status='approved' WHERE id=%s", [self.business_id])
         created = self.post_json("/api/catalog/products", {
             "business_id": self.business_id, "name": "Cotton Kitchen Towel",
             "description": "Woven cotton kitchen towel", "category_id": self.category_id,
@@ -135,6 +137,21 @@ class CatalogMarketplaceTests(unittest.TestCase):
                             "unit": "piece", "min_quantity": "500"},
         })
         self.assertEqual(listing.status_code, 201, listing.content)
+        listing_id = listing.json()["listing_id"]
+        added_offer = self.post_json(
+            f"/api/businesses/{self.business_id}/supplier-listings/{listing_id}/offers",
+            {"currency": "USD", "unit_price": "2.50", "unit": "piece", "min_quantity": "1000"},
+        )
+        self.assertEqual(added_offer.status_code, 201, added_offer.content)
+        offers = self.client.get(f"/api/businesses/{self.business_id}/supplier-listings/{listing_id}/offers")
+        self.assertEqual(offers.status_code, 200, offers.content)
+        self.assertEqual(len(offers.json()["offers"]), 2)
+        updated = self.client.patch(
+            f"/api/businesses/{self.business_id}/supplier-listings/{listing_id}",
+            data=json.dumps({"title": "500 GSM export towel"}),
+            content_type="application/json", REMOTE_ADDR=self.ip,
+        )
+        self.assertEqual(updated.status_code, 200, updated.content)
         suppliers = self.client.get("/api/catalog/suppliers?country=PK")
         self.assertEqual(suppliers.status_code, 200)
         self.assertEqual(suppliers.json()["suppliers"][0]["name"], "Gujranwala Textiles")
