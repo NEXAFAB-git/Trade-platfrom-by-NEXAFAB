@@ -191,6 +191,12 @@ class RFQWorkflowTests(unittest.TestCase):
             self.assertEqual(c.fetchone()[0],"accepted")
             c.execute("SELECT status FROM impex_rfq WHERE id=%s",[rfq_id])
             self.assertEqual(c.fetchone()[0],"awarded")
+            c.execute("SELECT status,saleor_order_id,saleor_warehouse_id FROM impex_trade_order WHERE id=%s",[order_id])
+            self.assertEqual(c.fetchone(),("accepted",None,None))
+            c.execute("SELECT currency,unit_price,quantity FROM impex_trade_order_item WHERE trade_order_id=%s",[order_id])
+            self.assertEqual(c.fetchone(),("USD",Decimal("2.350000"),Decimal("500.000000")))
+            c.execute("SELECT event_type,to_status FROM impex_trade_order_event WHERE trade_order_id=%s",[order_id])
+            self.assertEqual(c.fetchone(),("order_created","accepted"))
         with self.assertRaises(DatabaseError):
             with transaction.atomic():
                 with connection.cursor() as c:
