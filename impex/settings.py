@@ -77,9 +77,8 @@ if not DEBUG:
         raise RuntimeError("IMPEX_EMAIL_ENCRYPTION_KEY is required outside development.")
     if not IMPEX_PUBLIC_BASE_URL.startswith("https://"):
         raise RuntimeError("IMPEX_PUBLIC_BASE_URL must use HTTPS outside development.")
+BUSINESS_INVITATION_TTL_SECONDS = int(os.getenv("BUSINESS_INVITATION_TTL_SECONDS", str(7 * 24 * 60 * 60)))
 AUTH_SESSION_TTL_SECONDS = int(os.getenv("AUTH_SESSION_TTL_SECONDS", str(14 * 24 * 60 * 60)))
 AUTH_TOKEN_TTL_SECONDS = int(os.getenv("AUTH_TOKEN_TTL_SECONDS", str(30 * 60)))
 EMAIL_VERIFICATION_TTL_SECONDS = int(os.getenv("EMAIL_VERIFICATION_TTL_SECONDS", str(24 * 60 * 60)))
 PASSWORD_RESET_TTL_SECONDS = int(os.getenv("PASSWORD_RESET_TTL_SECONDS", str(30 * 60)))
-
-IMPEX_INVITATION_TTL_SECONDS = int(os.getenv("IMPEX_INVITATION_TTL_SECONDS", str(7 * 24 * 60 * 60)))

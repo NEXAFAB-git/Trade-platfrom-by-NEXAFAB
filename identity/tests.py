@@ -75,7 +75,7 @@ class AuthenticationFlowTests(unittest.TestCase):
             "email": self.email, "password": self.password,
             "first_name": "Test", "last_name": "User",
         })
-        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.status_code, 202, response.content)
         token = self.latest_email_token("email_verification")
         with connection.cursor() as cursor:
             cursor.execute(
@@ -93,7 +93,7 @@ class AuthenticationFlowTests(unittest.TestCase):
         response = self.post("/api/auth/register", {
             "email": self.email.upper(), "password": self.password,
         })
-        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.status_code, 202, response.content)
         with connection.cursor() as cursor:
             cursor.execute("SELECT status, email_verified_at FROM impex_user WHERE email=%s", [self.email])
             status, verified_at = cursor.fetchone()
@@ -141,15 +141,16 @@ class AuthenticationFlowTests(unittest.TestCase):
     def test_duplicate_registration_does_not_disclose_account(self):
         first = self.post("/api/auth/register", {"email": self.email, "password": self.password})
         second = self.post("/api/auth/register", {"email": self.email, "password": self.password})
-        self.assertEqual(first.status_code, 201)
+        self.assertEqual(first.status_code, 202)
         self.assertEqual(second.status_code, 202)
-        self.assertEqual(second.json()["detail"], "If the account is eligible, an email will be sent shortly.")
+        self.assertEqual(first.json()["detail"], second.json()["detail"])
+        self.assertEqual(first.json()["detail"], "If the account is eligible, an email will be sent shortly.")
 
     def test_email_outbox_worker_delivers_and_marks_message(self):
         response = self.post("/api/auth/register", {
             "email": self.email, "password": self.password,
         })
-        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.status_code, 202, response.content)
         output = StringIO()
         call_command("process_email_outbox", limit=1, stdout=output)
         with connection.cursor() as cursor:
@@ -175,6 +176,14 @@ class AuthenticationFlowTests(unittest.TestCase):
         self.assertEqual(pending.status_code, unknown.status_code)
         self.assertEqual(pending.json()["detail"], unknown.json()["detail"])
 
+    def test_login_rejects_overlong_password_without_hashing_it(self):
+        self.register_and_verify()
+        response = self.post("/api/auth/login", {
+            "email": self.email, "password": "x" * 257,
+        })
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()["detail"], "Email or password is incorrect.")
+
     def test_login_rejects_wrong_password(self):
         self.register_and_verify()
         response = self.post("/api/auth/login", {"email": self.email, "password": "wrong-password"})
@@ -198,13 +207,13 @@ class AuthenticationFlowTests(unittest.TestCase):
             "/api/auth/register", data=payload, content_type="application/json",
             REMOTE_ADDR=self.ip, HTTP_X_CSRFTOKEN=csrf_token,
         )
-        self.assertEqual(accepted.status_code, 201, accepted.content)
+        self.assertEqual(accepted.status_code, 202, accepted.content)
 
     def test_resending_verification_invalidates_the_previous_token(self):
         response = self.post("/api/auth/register", {
             "email": self.email, "password": self.password,
         })
-        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.status_code, 202)
         first_token = self.latest_email_token("email_verification")
 
         resent = self.post("/api/auth/resend-verification", {"email": self.email})
@@ -223,7 +232,7 @@ class AuthenticationFlowTests(unittest.TestCase):
         response = self.post("/api/auth/register", {
             "email": self.email, "password": self.password,
         })
-        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.status_code, 202)
         token = self.latest_email_token("email_verification")
         with connection.cursor() as cursor:
             cursor.execute(
@@ -272,13 +281,243 @@ class AuthenticationFlowTests(unittest.TestCase):
                 "email": self.email, "password": self.password,
             })
             statuses.append(response.status_code)
-        self.assertEqual(statuses[:1], [201])
+        self.assertEqual(statuses[:1], [202])
         self.assertEqual(statuses[-1], 429)
         blocked = self.post("/api/auth/register", {
             "email": self.email, "password": self.password,
         })
         self.assertEqual(blocked.status_code, 429)
         self.assertTrue(blocked["Retry-After"].isdigit())
+
+
+class BusinessInvitationTests(unittest.TestCase):
+    def setUp(self):
+        self.creator_email=f"creator-{uuid.uuid4().hex}@example.test"
+        self.invitee_email=f"invitee-{uuid.uuid4().hex}@example.test"
+        self.ip="10.20.30.40"
+        self.creator=Client()
+        self.invitee=Client()
+        self.password="Correct-Horse-Battery-Staple-934!"
+        self.business_id=str(uuid.uuid4())
+        self.invitation_ids=[]
+
+    def post(self,client,path,payload,ip):
+        return client.post(path,data=json.dumps(payload),content_type="application/json",REMOTE_ADDR=ip)
+
+    def register_login(self,client,email,ip):
+        response=self.post(client,"/api/auth/register",{"email":email,"password":self.password},ip)
+        self.assertEqual(response.status_code,202,response.content)
+        with connection.cursor() as c:
+            c.execute("SELECT payload_ciphertext FROM impex_email_outbox WHERE recipient=%s ORDER BY created_at DESC LIMIT 1",[email])
+            encrypted=c.fetchone()[0]
+        cipher=Fernet(settings.IMPEX_EMAIL_ENCRYPTION_KEY.encode("ascii"))
+        payload=json.loads(cipher.decrypt(bytes(encrypted)).decode())
+        token=re.search(r"token=([^\s]+)",payload["body"]).group(1)
+        verified=self.post(client,"/api/auth/verify-email",{"token":token},ip)
+        self.assertEqual(verified.status_code,200,verified.content)
+        login=self.post(client,"/api/auth/login",{"email":email,"password":self.password},ip)
+        self.assertEqual(login.status_code,200,login.content)
+
+    def setUp_business(self):
+        with connection.cursor() as c:
+            c.execute("SELECT id FROM impex_user WHERE email=%s",[self.creator_email])
+            creator_id=c.fetchone()[0]
+            c.execute("""INSERT INTO impex_buyer_business
+                (id,name,country_code,status,created_by_actor_id)
+                VALUES (%s,'Invitation Test Business','PK','active',%s)""",
+                [self.business_id,creator_id])
+            c.execute("""INSERT INTO impex_buyer_membership
+                (id,business_id,actor_id,role,status,member_number)
+                VALUES (%s,%s,%s,'owner','active','MEM-000001')""",
+                [str(uuid.uuid4()),self.business_id,creator_id])
+            c.execute("""INSERT INTO impex_buyer_member_counter (business_id,last_number)
+                         VALUES (%s,1)""",[self.business_id])
+        return creator_id
+
+    def create_invite(self, email=None):
+        response=self.post(self.creator,"/api/business/invitations/create",{
+            "business_id":self.business_id,"email":email or self.invitee_email,"role":"buyer"
+        },self.ip)
+        self.assertEqual(response.status_code,201,response.content)
+        self.invitation_ids.append(response.json()["invitation"]["id"])
+        with connection.cursor() as c:
+            c.execute("SELECT payload_ciphertext FROM impex_email_outbox WHERE recipient=%s ORDER BY created_at DESC LIMIT 1",
+                      [email or self.invitee_email])
+            encrypted=c.fetchone()[0]
+        payload=json.loads(Fernet(settings.IMPEX_EMAIL_ENCRYPTION_KEY.encode("ascii")).decrypt(bytes(encrypted)).decode())
+        token=re.search(r"token=([^\s]+)",payload["body"]).group(1)
+        return response.json()["invitation"]["id"],token
+
+    def tearDown(self):
+        with connection.cursor() as c:
+            c.execute("DELETE FROM impex_buyer_invitation WHERE business_id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_buyer_membership WHERE business_id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_buyer_member_counter WHERE business_id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_audit_event WHERE business_id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_buyer_business WHERE id=%s",[self.business_id])
+            for email in (self.creator_email,self.invitee_email):
+                c.execute("SELECT id FROM impex_user WHERE email=%s",[email])
+                row=c.fetchone()
+                if row:
+                    uid=row[0]
+                    c.execute("DELETE FROM impex_audit_event WHERE actor_user_id=%s",[uid])
+                    c.execute("DELETE FROM impex_auth_session WHERE user_id=%s",[uid])
+                    c.execute("DELETE FROM impex_auth_token WHERE user_id=%s",[uid])
+                    c.execute("DELETE FROM impex_user_credentials WHERE user_id=%s",[uid])
+                    c.execute("DELETE FROM impex_user WHERE id=%s",[uid])
+                c.execute("DELETE FROM impex_email_outbox WHERE recipient=%s",[email])
+            for action in ("register","login","verify-email","business-invitation-create","business-invitation-accept","business-invitation-revoke"):
+                for ip in (self.ip,"10.20.30.41"):
+                    c.execute("DELETE FROM impex_auth_rate_limit WHERE key_hash=%s",[hash_secret(f"{action}:{ip}")])
+
+    def test_invitation_acceptance_is_email_bound_single_use_and_creates_membership(self):
+        self.register_login(self.creator,self.creator_email,self.ip)
+        creator_id=self.setUp_business()
+        invitation_id,token=self.create_invite()
+        self.register_login(self.invitee,self.invitee_email,"10.20.30.41")
+        accepted=self.post(self.invitee,"/api/business/invitations/accept",{"token":token},"10.20.30.41")
+        self.assertEqual(accepted.status_code,200,accepted.content)
+        replay=self.post(self.invitee,"/api/business/invitations/accept",{"token":token},"10.20.30.41")
+        self.assertEqual(replay.status_code,400)
+        with connection.cursor() as c:
+            c.execute("SELECT status,accepted_by_actor_id FROM impex_buyer_invitation WHERE id=%s",[invitation_id])
+            status,accepted_by=c.fetchone()
+            c.execute("""SELECT role,member_number FROM impex_buyer_membership
+                         WHERE business_id=%s AND actor_id=%s""",[self.business_id,accepted_by])
+            role,member_number=c.fetchone()
+        self.assertEqual(status,"accepted")
+        self.assertEqual(role,"buyer")
+        self.assertEqual(member_number,"MEM-000002")
+
+    def test_revoked_and_expired_invitations_cannot_be_accepted(self):
+        self.register_login(self.creator,self.creator_email,self.ip)
+        self.setUp_business()
+        invitation_id,token=self.create_invite()
+        revoked=self.post(self.creator,"/api/business/invitations/revoke",{"invitation_id":invitation_id},self.ip)
+        self.assertEqual(revoked.status_code,200,revoked.content)
+        self.register_login(self.invitee,self.invitee_email,"10.20.30.41")
+        rejected=self.post(self.invitee,"/api/business/invitations/accept",{"token":token},"10.20.30.41")
+        self.assertEqual(rejected.status_code,400)
+
+        second_id,second_token=self.create_invite()
+        with connection.cursor() as c:
+            c.execute("UPDATE impex_buyer_invitation SET expires_at=now()-interval '1 second' WHERE id=%s",[second_id])
+        expired=self.post(self.invitee,"/api/business/invitations/accept",{"token":second_token},"10.20.30.41")
+        self.assertEqual(expired.status_code,400)
+
+
+class BusinessAuthorizationTests(unittest.TestCase):
+    def setUp(self):
+        self.client_owner=Client()
+        self.client_buyer=Client()
+        self.business_id=str(uuid.uuid4())
+        self.owner_id=str(uuid.uuid4())
+        self.buyer_id=str(uuid.uuid4())
+        self.owner_membership_id=str(uuid.uuid4())
+        self.buyer_membership_id=str(uuid.uuid4())
+        self.owner_email=f"owner-{uuid.uuid4().hex}@example.test"
+        self.buyer_email=f"buyer-{uuid.uuid4().hex}@example.test"
+        self.owner_session="owner-session-"+uuid.uuid4().hex
+        self.buyer_session="buyer-session-"+uuid.uuid4().hex
+        self.ip="10.30.40.50"
+        with connection.cursor() as c:
+            c.execute("""INSERT INTO impex_user (id,email,status,email_verified_at)
+                         VALUES (%s,%s,'active',now()),(%s,%s,'active',now())""",
+                      [self.owner_id,self.owner_email,self.buyer_id,self.buyer_email])
+            c.execute("""INSERT INTO impex_auth_session (id,user_id,token_hash,expires_at,ip_address)
+                         VALUES (%s,%s,%s,now()+interval '1 day',%s),
+                                (%s,%s,%s,now()+interval '1 day',%s)""",
+                      [str(uuid.uuid4()),self.owner_id,hash_secret(self.owner_session),self.ip,
+                       str(uuid.uuid4()),self.buyer_id,hash_secret(self.buyer_session),self.ip])
+            c.execute("""INSERT INTO impex_buyer_business (id,name,country_code,status,created_by_actor_id)
+                         VALUES (%s,'Authorization Test Business','PK','active',%s)""",
+                      [self.business_id,self.owner_id])
+            c.execute("""INSERT INTO impex_buyer_membership
+                         (id,business_id,actor_id,role,status,member_number)
+                         VALUES (%s,%s,%s,'owner','active','MEM-000001'),
+                                (%s,%s,%s,'buyer','active','MEM-000002')""",
+                      [self.owner_membership_id,self.business_id,self.owner_id,
+                       self.buyer_membership_id,self.business_id,self.buyer_id])
+            c.execute("""INSERT INTO impex_buyer_member_counter (business_id,last_number)
+                         VALUES (%s,2)""",[self.business_id])
+        self.client_owner.cookies[settings.SESSION_COOKIE_NAME]=self.owner_session
+        self.client_buyer.cookies[settings.SESSION_COOKIE_NAME]=self.buyer_session
+
+    def tearDown(self):
+        with connection.cursor() as c:
+            c.execute("DELETE FROM impex_audit_event WHERE business_id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_buyer_membership WHERE business_id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_buyer_member_counter WHERE business_id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_buyer_business WHERE id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_auth_session WHERE user_id IN (%s,%s)",[self.owner_id,self.buyer_id])
+            c.execute("DELETE FROM impex_user WHERE id IN (%s,%s)",[self.owner_id,self.buyer_id])
+            for action in ("business-membership-revoke","business-membership-role-change","business-invitation-create","business-invitation-revoke"):
+                c.execute("DELETE FROM impex_auth_rate_limit WHERE key_hash=%s",[hash_secret(f"{action}:{self.ip}")])
+
+    def test_membership_role_controls_context_member_listing_and_revocation(self):
+        context=self.client_buyer.get(f"/api/businesses/{self.business_id}/context",REMOTE_ADDR=self.ip)
+        self.assertEqual(context.status_code,200,context.content)
+        self.assertEqual(context.json()["membership"]["role"],"buyer")
+        self.assertIn("procurement.write",context.json()["permissions"])
+        self.assertNotIn("members.manage",context.json()["permissions"])
+
+        members=self.client_buyer.get(f"/api/businesses/{self.business_id}/members",REMOTE_ADDR=self.ip)
+        self.assertEqual(members.status_code,200,members.content)
+        denied=self.client_buyer.post(
+            f"/api/businesses/{self.business_id}/members/{self.owner_membership_id}/revoke",
+            data="{}",content_type="application/json",REMOTE_ADDR=self.ip)
+        self.assertEqual(denied.status_code,403)
+
+        revoked=self.client_owner.post(
+            f"/api/businesses/{self.business_id}/members/{self.buyer_membership_id}/revoke",
+            data="{}",content_type="application/json",REMOTE_ADDR=self.ip)
+        self.assertEqual(revoked.status_code,200,revoked.content)
+        after=self.client_buyer.get(f"/api/businesses/{self.business_id}/context",REMOTE_ADDR=self.ip)
+        self.assertEqual(after.status_code,404)
+
+    def test_business_scope_is_not_granted_by_guessing_another_business_id(self):
+        unknown=self.client_buyer.get(f"/api/businesses/{uuid.uuid4()}/context",REMOTE_ADDR=self.ip)
+        self.assertEqual(unknown.status_code,404)
+        listing=self.client_buyer.get("/api/businesses/",REMOTE_ADDR=self.ip)
+        self.assertEqual(listing.status_code,200,listing.content)
+        self.assertEqual([b["id"] for b in listing.json()["businesses"]],[self.business_id])
+
+
+
+    def test_owner_can_change_non_owner_role_and_permissions_resolve_immediately(self):
+        response=self.client_owner.post(
+            f"/api/businesses/{self.business_id}/members/{self.buyer_membership_id}/role",
+            data=json.dumps({"role":"finance"}),content_type="application/json",REMOTE_ADDR=self.ip)
+        self.assertEqual(response.status_code,200,response.content)
+        context=self.client_buyer.get(f"/api/businesses/{self.business_id}/context",REMOTE_ADDR=self.ip)
+        self.assertEqual(context.status_code,200)
+        self.assertEqual(context.json()["membership"]["role"],"finance")
+        self.assertIn("finance.write",context.json()["permissions"])
+        self.assertNotIn("procurement.write",context.json()["permissions"])
+
+    def test_invitation_creation_uses_business_role_permissions(self):
+        denied=self.client_buyer.post(
+            "/api/business/invitations/create",
+            data=json.dumps({"business_id":self.business_id,"email":"new-member@example.test","role":"buyer"}),
+            content_type="application/json",REMOTE_ADDR=self.ip)
+        self.assertEqual(denied.status_code,403)
+        with connection.cursor() as c:
+            c.execute("UPDATE impex_buyer_membership SET role='procurement_manager' WHERE id=%s",
+                      [self.buyer_membership_id])
+        allowed=self.client_buyer.post(
+            "/api/business/invitations/create",
+            data=json.dumps({"business_id":self.business_id,"email":"new-member@example.test","role":"buyer"}),
+            content_type="application/json",REMOTE_ADDR=self.ip)
+        self.assertEqual(allowed.status_code,201,allowed.content)
+        with connection.cursor() as c:
+            c.execute("DELETE FROM impex_buyer_invitation WHERE business_id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_email_outbox WHERE recipient='new-member@example.test'")
+
+    def test_owner_membership_cannot_be_revoked_by_member_endpoint(self):
+        response=self.client_owner.post(
+            f"/api/businesses/{self.business_id}/members/{self.owner_membership_id}/revoke",
+            data="{}",content_type="application/json",REMOTE_ADDR=self.ip)
+        self.assertEqual(response.status_code,409)
 
 
 if __name__ == "__main__":
