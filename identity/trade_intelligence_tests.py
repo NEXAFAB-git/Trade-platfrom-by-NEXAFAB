@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE","impex.settings")
 os.environ.setdefault("IMPEX_COOKIE_SECURE","false")
+os.environ.setdefault("UN_COMTRADE_DATA_USE_AUTHORIZED","true")
 import django
 django.setup()
 
@@ -163,6 +164,16 @@ class TradeIntelligenceApiTests(unittest.TestCase):
         self.assertEqual(second.json()["countries"][0]["iso3"],"PAK")
         fetch.assert_called_once()
         partner_fetch.assert_called_once()
+
+    def test_comtrade_data_access_is_disabled_without_redistribution_authorization(self):
+        payload={"reporter_code":586,"partner_code":756,"flow_code":"X","hs_code":"6302","periods":["2024"]}
+        with patch.dict(os.environ,{"UN_COMTRADE_DATA_USE_AUTHORIZED":"false"}), \
+             patch("identity.trade_intelligence.fetch_trade_records") as provider:
+            response=self.client.post(
+                f"/api/businesses/{self.business_id}/trade-intelligence/searches",
+                data=json.dumps(payload),content_type="application/json")
+        self.assertEqual(response.status_code,503)
+        provider.assert_not_called()
 
     def test_invalid_search_is_rejected_before_provider_call(self):
         payload={"reporter_code":"PK","partner_code":756,"flow_code":"X","hs_code":"6302","periods":["2024"]}
