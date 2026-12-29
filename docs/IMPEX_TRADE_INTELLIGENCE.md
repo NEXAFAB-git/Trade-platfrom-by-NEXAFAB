@@ -13,6 +13,7 @@ This milestone provides source-backed annual merchandise trade statistics throug
 
 ## API
 Authenticated members with `procurement.read`:
+- `GET /api/businesses/{business_id}/trade-intelligence/reference-countries?q=pak` — source-backed country/area codes, cached for seven days.
 - `POST /api/businesses/{business_id}/trade-intelligence/searches`
 - `GET /api/businesses/{business_id}/trade-intelligence/searches?page=1&page_size=20`
 - `GET /api/businesses/{business_id}/trade-intelligence/searches/{search_id}?page=1&page_size=50`
@@ -20,22 +21,23 @@ Authenticated members with `procurement.read`:
 Example search body:
 ```json
 {
-  "reporter_code": 586,
-  "partner_code": 756,
-  "flow_code": "X",
+  "origin_country_code": 586,
+  "destination_country_code": 756,
+  "trade_direction": "export",
   "hs_code": "6302",
   "periods": ["2024", "2023"]
 }
 ```
 
-- `reporter_code` and `partner_code` are UN Comtrade numeric geographic codes; partner code `0` represents World.
-- `flow_code` accepts the UN Comtrade flow codes.
+- `origin_country_code` and `destination_country_code` are UN Comtrade numeric country/area codes returned by the reference-countries endpoint. The reference includes names, ISO-2/ISO-3 codes, effective/expiry dates and group flags.
+- `trade_direction` is `import` or `export`. IMPEX maps origin/destination to the correct Comtrade reporter/partner orientation and flow code (imports: reporter=destination, partner=origin, flow=M; exports: reporter=origin, partner=destination, flow=X).
+- An advanced provider-level mode also accepts explicit `reporter_code`, `partner_code` and any supported `flow_code` for re-export/re-import analysis.
 - `hs_code` accepts `TOTAL` or an HS 2-, 4- or 6-digit code.
 - One to five annual periods are accepted.
 - Search requests are rate limited to five per client IP per 15 minutes.
 
 ## Data and provenance
-Each search stores the exact filters, provider mode, retrieval time, result count and truncation metadata. Each returned record stores the original provider payload, provider source, period, numeric reporter/partner codes, optional ISO-3 codes, flow, HS code, trade value, USD currency, net weight, quantity, unit and estimation flag.
+Country reference codes are refreshed from the official UN Comtrade reporter reference JSON and cached for seven days; stale cached data is served with a stale indicator if the provider is unavailable. Each search stores the exact filters, provider mode, retrieval time, result count and truncation metadata. Each returned record stores the original provider payload, exact provider request URL, period, numeric reporter/partner codes, optional ISO-3 codes, flow, HS code, trade value, USD currency, net weight, quantity, unit and estimation flag.
 
 UN Comtrade preview records may omit ISO-3 codes; the numeric reporter and partner codes are retained and the ISO fields remain null rather than being guessed. Trade value uses the provider's `primaryValue` field and is labelled USD. Quantity and weight are kept as reported, including their estimation flag.
 
