@@ -106,7 +106,7 @@ class AuthenticationFlowTests(unittest.TestCase):
 
         token = self.latest_email_token("email_verification")
         login_before_verify = self.post("/api/auth/login", {"email": self.email, "password": self.password})
-        self.assertEqual(login_before_verify.status_code, 403)
+        self.assertEqual(login_before_verify.status_code, 401)
         verified = self.post("/api/auth/verify-email", {"token": token})
         self.assertEqual(verified.status_code, 200)
         self.assertEqual(self.post("/api/auth/verify-email", {"token": token}).status_code, 400)
