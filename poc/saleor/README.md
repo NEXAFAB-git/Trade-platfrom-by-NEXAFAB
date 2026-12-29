@@ -42,9 +42,13 @@ The Saleor POC SQL is deliberately separate from the canonical IMPEX migration c
 
 ## Monetary precision contract
 
-All POC monetary values use the centralized `poc.saleor.money` module. It validates currency codes against ISO 4217 currency data (PyCountry) and obtains each currency's minor-unit precision from Babel's CLDR currency data. Supplier offers, submitted quotes, quote listings, accepted snapshots and Saleor line-price payloads use the same formatter.
+All POC monetary values use the centralized `poc.saleor.money` module. It validates currency codes against ISO 4217 currency data (PyCountry) and obtains minor-unit precision from Babel's CLDR currency data. Settlement amounts use `format_money` and must match the currency's minor-unit precision. Negotiated commodity unit rates use `format_unit_price`: the currency precision is the minimum display scale, while additional agreed precision is retained up to the POC's six-decimal storage limit. No formatter silently rounds a non-zero excess digit. Monetary inputs must be `Decimal`, never binary floats.
 
-The formatter preserves fixed currency scale (USD/EUR/PKR: 2 places; JPY: 0; BHD/KWD: 3), accepts insignificant database padding such as `Decimal("2.100000")` for USD, and rejects non-zero excess precision rather than silently rounding an agreed price. Monetary inputs must be `Decimal`, never binary floats.
+## RFQ lifecycle and order creation safety
+
+RFQ quote submission requires an open RFQ, an active POC supplier fixture, a targeted supplier, matching product/unit/quantity/currency and a non-expired validity date. Awarding a quote locks the parent RFQ, marks it awarded, and is protected by a partial unique database index so concurrent requests cannot award two quotes for one RFQ.
+
+Saleor order creation first commits a durable operation row with a stable `externalReference`. If the remote request has an ambiguous outcome (for example, a timeout after Saleor may have created the order), the operation is marked `reconciliation_required` and automatic retries are blocked. An operator must reconcile the stable external reference in Saleor before any retry. This is an at-most-once safety barrier, not automatic remote reconciliation or a production outbox.
 
 ## Saleor local runtime
 Use Saleor's official local-development platform, not a production deployment:
