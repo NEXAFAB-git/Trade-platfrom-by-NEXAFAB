@@ -122,7 +122,7 @@ def supplier_discovery(request,business_id):
                 WHERE {where}
                 GROUP BY b.id,s.business_id,s.public_name,b.name,b.country_code,s.supplier_type,
                          s.description,s.city,s.region,s.website,s.capabilities,s.certifications
-                ORDER BY COALESCE(s.public_name,b.name),b.id
+                ORDER BY CASE WHEN s.country_code='PK' AND lower(COALESCE(s.region,''))='punjab' THEN 0 ELSE 1 END,COALESCE(s.public_name,b.name),b.id
                 LIMIT %s OFFSET %s""",[ *params,size,(page-1)*size])
         rows=cursor.fetchall()
         supplier_ids=[r[0] for r in rows]
