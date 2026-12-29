@@ -76,12 +76,15 @@ def _scenario_row(row):
         "calculation_version":row[12],"completeness_status":row[13],
         "missing_inputs":_json_value(row[14]),"result":_json_value(row[15]),
         "created_at":row[16].isoformat(),
+        "tariff_schedule_id":row[17],
+        "gross_weight_kg":str(row[18]) if row[18] is not None else None,
+        "net_weight_kg":str(row[19]) if row[19] is not None else None,
     }
 
 
 SCENARIO_SELECT = """SELECT id,name,product_id,hs_code_id,origin_country,destination_country,
  quantity,unit,base_currency,incoterm,duty_rate_pct,tax_rate_pct,calculation_version,
- completeness_status,missing_inputs,result_snapshot,created_at
+ completeness_status,missing_inputs,result_snapshot,created_at,tariff_schedule_id,gross_weight_kg,net_weight_kg
  FROM impex_landed_cost_scenario"""
 
 
