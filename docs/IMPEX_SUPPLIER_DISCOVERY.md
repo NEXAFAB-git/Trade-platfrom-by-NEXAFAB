@@ -37,7 +37,7 @@ IMPEX also maintains a source registry and a buyer-private supplier-candidate wo
 
 ### Seeded public source registry
 - TDAP HEMS Exhibitors Directory — official exhibitor directory; TDAP describes 175 exhibitors and company-submitted profile information. Exhibitor participation is not independent factory verification.
-- Gujranwala Chamber General Body Members — official member-list snapshot dated 30 November 2025; treat as a dated membership lead list, not current factory verification.
+- Gujranwala Chamber General Body Members — the official page provides downloadable Excel/PDF member lists; record the snapshot date from the downloaded file and treat it as a membership lead list, not factory verification.
 - Gujranwala Chamber Member Verification — official individual membership-number lookup.
 - Sialkot Chamber Members Directory and General Body Members — official member-firm directory and member list.
 - Buyer-entered manual submission — source/evidence supplied by the buyer.
