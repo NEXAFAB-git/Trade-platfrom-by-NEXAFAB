@@ -81,13 +81,17 @@ def _expire_invitation(invitation_id):
 
 
 @require_POST
-def create_invitation(request, business_id):
+def create_invitation(request, business_id=None):
     session = _authenticated(request)
     if not session:
         return _error("Authentication required.", 401)
     try:
         enforce_rate_limit("business-invitation-create", request, limit=20, window_seconds=900)
         payload = _body(request)
+        business_id = business_id or payload.get("business_id")
+        if not isinstance(business_id, str) or not business_id.strip() or len(business_id) > 128:
+            return _error("A valid business_id is required.", 400)
+        business_id = business_id.strip()
         email = normalize_email(payload.get("email", ""))
         role = payload.get("role", "buyer")
         if not isinstance(role, str) or role not in ALLOWED_INVITATION_ROLES:
@@ -188,6 +192,20 @@ def list_invitations(request, business_id):
     session = _authenticated(request)
     if not session:
         return _error("Authentication required.", 401)
+    if invitation_id is None:
+        try:
+            payload = _body(request)
+        except ValueError as exc:
+            return _error(str(exc), 400)
+        invitation_id = payload.get("invitation_id")
+        if not isinstance(invitation_id, str) or not invitation_id.strip() or len(invitation_id) > 128:
+            return _error("A valid invitation_id is required.", 400)
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT business_id FROM impex_buyer_invitation WHERE id = %s AND deleted_at IS NULL", [invitation_id])
+            located = cursor.fetchone()
+        if not located:
+            return _error("Invitation not found.", 404)
+        business_id = located[0]
     with transaction.atomic():
         business, actor_role = _business_actor(business_id, session["id"], lock_business=True)
         if not business or actor_role not in {"owner", "procurement_manager"}:
@@ -321,7 +339,7 @@ def accept_invitation(request):
 
 
 @require_POST
-def revoke_invitation(request, business_id, invitation_id):
+def revoke_invitation(request, business_id=None, invitation_id=None):
     session = _authenticated(request)
     if not session:
         return _error("Authentication required.", 401)
