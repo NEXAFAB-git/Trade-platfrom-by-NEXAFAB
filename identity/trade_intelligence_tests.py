@@ -86,7 +86,7 @@ class TradeIntelligenceApiTests(unittest.TestCase):
             c.execute("DELETE FROM impex_user WHERE id=%s",[self.user_id])
 
     def test_search_persists_source_records_and_detail_is_business_scoped(self):
-        payload={"origin_country_code":586,"destination_country_code":756,"trade_direction":"export","hs_code":"6302","periods":["2024"]}
+        payload={"origin_country_code":586,"destination_country_code":756,"trade_direction":"export","hs_code":"6302","periods":["2024","2023"]}
         provider_result={
             "records":[{
                 "period":"2024","reporterCode":586,"reporterISO":None,"partnerCode":756,
