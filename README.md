@@ -19,9 +19,10 @@ This repository contains the Django-based IMPEX backend application, canonical P
 - RFQ creation, supplier invitations, quote submission/review, quote acceptance, immutable commercial snapshots and supplier-specific IMPEX order records with status history.
 - Versioned landed-cost estimates with per-component FX provenance and explicit partial-result handling.
 - Annual merchandise trade-statistics search through UN Comtrade, source-backed country references and business-scoped search history.
+- Shipment and container records, manual/provider events, optional Vizion webhook tracking and active/history search APIs.
 - Annual merchandise trade-statistics search through UN Comtrade, with persisted source records and business-scoped history.
 
-UN Comtrade annual trade statistics and supplier-specific IMPEX order workflows are implemented on development branches. External manufacturer discovery, shipment intelligence (container/vessel/status), official tariff integrations, supplier-specific order synchronization and shipment tracking remain under development. The API is not yet deployed as a production service. The API is not yet deployed as a production service.
+UN Comtrade annual trade statistics and supplier-specific IMPEX order workflows are implemented on development branches. External manufacturer discovery, shipment intelligence (container/vessel/status), official tariff integrations, supplier-specific order synchronization and live AIS position feeds and advanced provider reconciliation remain under development. The API is not yet deployed as a production service. The API is not yet deployed as a production service.
 
 ## Core pillars
 - Marketplace: discover products and suppliers, compare offers, submit RFQs and manage orders.
@@ -64,6 +65,7 @@ The canonical IMPEX PostgreSQL schema is maintained under database/schema as ord
 - Landed cost: docs/IMPEX_LANDED_COST.md
 - Trade intelligence: docs/IMPEX_TRADE_INTELLIGENCE.md
 - Orders: docs/IMPEX_ORDERS.md
+- Shipment management: docs/IMPEX_SHIPMENT_MANAGEMENT.md
 - Supplier discovery: docs/IMPEX_SUPPLIER_DISCOVERY.md
 - Reuse audit: docs/REUSE_AUDIT.md
 
