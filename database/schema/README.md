@@ -37,5 +37,6 @@ The runner applies ordered SQL files, records SHA-256 checksums in `impex_schema
 - `0009_company_verification_workflow.sql` — company profile fields, separate platform reviewer grants, and private document metadata.
 - `0010_product_catalog_supplier_marketplace.sql` — normalized product categories and versioned HS codes, supplier profiles, listing publication controls and optional Saleor external references.
 - `0011_importer_entity.sql` — business-level importer/supplier role capability records, importer profiles and importer sourcing requirements.
+- `0012_landed_cost_engine.sql` — business-scoped, versioned landed-cost estimates and immutable input/result snapshots with FX and component provenance.
 
 Importer profile and sourcing API contracts are documented in `docs/IMPEX_IMPORTER_ENTITY.md`.
