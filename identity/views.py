@@ -116,21 +116,42 @@ def verify_email(request):
             return _error("Verification link is invalid or expired.", 400)
         with transaction.atomic():
             with connection.cursor() as cursor:
+                token_hash = hash_secret(raw_token)
                 cursor.execute(
-                    """SELECT t.id, t.user_id, t.token_hash, u.status
+                    """SELECT t.user_id
                        FROM impex_auth_token t
                        JOIN impex_user u ON u.id = t.user_id
                        WHERE t.purpose = 'email_verification'
                          AND t.token_hash = %s AND t.consumed_at IS NULL
                          AND t.invalidated_at IS NULL AND t.expires_at > now()
-                         AND u.deleted_at IS NULL
-                       FOR UPDATE OF t, u""",
-                    [hash_secret(raw_token)],
+                         AND u.deleted_at IS NULL""",
+                    [token_hash],
                 )
-                row = cursor.fetchone()
-                if not row or row[3] != "pending":
+                candidate = cursor.fetchone()
+                if not candidate:
                     return _error("Verification link is invalid or expired.", 400)
-                token_id, user_id = row[0], row[1]
+                user_id = candidate[0]
+                # All token-issuing and token-consuming paths lock user first,
+                # then token, avoiding lock-order deadlocks under concurrency.
+                cursor.execute(
+                    "SELECT status FROM impex_user WHERE id = %s AND deleted_at IS NULL FOR UPDATE",
+                    [user_id],
+                )
+                user_row = cursor.fetchone()
+                if not user_row or user_row[0] != "pending":
+                    return _error("Verification link is invalid or expired.", 400)
+                cursor.execute(
+                    """SELECT id FROM impex_auth_token
+                       WHERE user_id = %s AND purpose = 'email_verification'
+                         AND token_hash = %s AND consumed_at IS NULL
+                         AND invalidated_at IS NULL AND expires_at > now()
+                       FOR UPDATE""",
+                    [user_id, token_hash],
+                )
+                token_row = cursor.fetchone()
+                if not token_row:
+                    return _error("Verification link is invalid or expired.", 400)
+                token_id = token_row[0]
                 cursor.execute(
                     """UPDATE impex_user
                        SET status = 'active', email_verified_at = now(), updated_at = now()
@@ -198,7 +219,7 @@ def login(request):
         except ValidationError:
             return _error("Email or password is incorrect.", 401)
         password = data.get("password", "")
-        if not isinstance(password, str):
+        if not isinstance(password, str) or len(password) > 256:
             return _error("Email or password is incorrect.", 401)
         with connection.cursor() as cursor:
             cursor.execute(
@@ -309,22 +330,44 @@ def password_reset_confirm(request):
         validate_new_password(password)
         with transaction.atomic():
             with connection.cursor() as cursor:
+                token_hash = hash_secret(raw_token)
                 cursor.execute(
-                    """SELECT t.id, t.user_id, t.token_hash
+                    """SELECT t.user_id
                        FROM impex_auth_token t
                        JOIN impex_user u ON u.id = t.user_id
                        WHERE t.purpose = 'password_reset'
                          AND t.token_hash = %s AND t.consumed_at IS NULL
                          AND t.invalidated_at IS NULL AND t.expires_at > now()
                          AND u.status = 'active' AND u.email_verified_at IS NOT NULL
-                         AND u.deleted_at IS NULL
-                       FOR UPDATE OF t, u""",
-                    [hash_secret(raw_token)],
+                         AND u.deleted_at IS NULL""",
+                    [token_hash],
                 )
-                row = cursor.fetchone()
-                if not row:
+                candidate = cursor.fetchone()
+                if not candidate:
                     return _error("Reset link is invalid or expired.", 400)
-                token_id, user_id = row[0], row[1]
+                user_id = candidate[0]
+                # Match the user-then-token lock order used by token issuance.
+                cursor.execute(
+                    """SELECT id FROM impex_user
+                       WHERE id = %s AND status = 'active'
+                         AND email_verified_at IS NOT NULL AND deleted_at IS NULL
+                       FOR UPDATE""",
+                    [user_id],
+                )
+                if not cursor.fetchone():
+                    return _error("Reset link is invalid or expired.", 400)
+                cursor.execute(
+                    """SELECT id FROM impex_auth_token
+                       WHERE user_id = %s AND purpose = 'password_reset'
+                         AND token_hash = %s AND consumed_at IS NULL
+                         AND invalidated_at IS NULL AND expires_at > now()
+                       FOR UPDATE""",
+                    [user_id, token_hash],
+                )
+                token_row = cursor.fetchone()
+                if not token_row:
+                    return _error("Reset link is invalid or expired.", 400)
+                token_id = token_row[0]
                 cursor.execute(
                     """UPDATE impex_user_credentials
                        SET password_hash = %s, password_changed_at = now(), updated_at = now()

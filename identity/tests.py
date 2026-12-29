@@ -175,6 +175,14 @@ class AuthenticationFlowTests(unittest.TestCase):
         self.assertEqual(pending.status_code, unknown.status_code)
         self.assertEqual(pending.json()["detail"], unknown.json()["detail"])
 
+    def test_login_rejects_overlong_password_without_hashing_it(self):
+        self.register_and_verify()
+        response = self.post("/api/auth/login", {
+            "email": self.email, "password": "x" * 257,
+        })
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()["detail"], "Email or password is incorrect.")
+
     def test_login_rejects_wrong_password(self):
         self.register_and_verify()
         response = self.post("/api/auth/login", {"email": self.email, "password": "wrong-password"})
