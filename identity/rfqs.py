@@ -396,7 +396,9 @@ def accept_rfq_quote(request, business_id, rfq_id, quote_id):
                 "schema_version":1,"rfq_id":rfq_id,"buyer_business_id":business_id,
                 "supplier_business_id":supplier_id,"destination_country":rfq[2].strip(),
                 "requested_delivery_date":rfq[3].isoformat() if rfq[3] else None,
-                "quote_id":quote_id,"accepted_at":datetime.now(timezone.utc).isoformat(),"items":items_snapshot,
+                "quote_id":quote_id,"quote_revision_number":lines[0][18],
+                "quote_supersedes_quote_id":lines[0][19],"quote_revision_note":lines[0][20],
+                "accepted_at":datetime.now(timezone.utc).isoformat(),"items":items_snapshot,
             }
             cursor.execute(
                 """INSERT INTO impex_trade_order_group
@@ -620,3 +622,18 @@ def rfq_quotes(request, business_id, rfq_id):
         return JsonResponse({"detail":"A submitted quote already exists for this supplier and RFQ."},status=409)
     return JsonResponse({"quote":{"id":quote_id,"rfq_id":rfq_id,"status":"submitted",
                          "revision_number":revision_number,"supersedes_quote_id":supersedes_quote_id}},status=201)
+
+
+
+@require_http_methods(["POST"])
+def revise_supplier_quote(request,business_id,rfq_id,quote_id):
+    data,error=_json_body(request,32768)
+    if error:
+        return error
+    if not isinstance(data,dict):
+        return JsonResponse({"detail":"Quote revision body must be an object."},status=400)
+    if "supersedes_quote_id" in data:
+        return JsonResponse({"detail":"supersedes_quote_id is assigned by the server."},status=400)
+    data["supersedes_quote_id"]=quote_id
+    request._body=json.dumps(data).encode("utf-8")
+    return rfq_quotes(request,business_id,rfq_id)
