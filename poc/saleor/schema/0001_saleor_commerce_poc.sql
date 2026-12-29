@@ -86,10 +86,12 @@ CREATE TABLE IF NOT EXISTS impex_trade_order (
   id text PRIMARY KEY,
   trade_order_group_id text NOT NULL REFERENCES impex_trade_order_group(id) ON DELETE RESTRICT,
   supplier_business_id text NOT NULL REFERENCES impex_poc_supplier_business(id) ON DELETE RESTRICT,
-  saleor_order_id text NOT NULL UNIQUE,
+  saleor_order_id text NULL UNIQUE,
+  external_reference text NOT NULL UNIQUE,
   saleor_warehouse_id text NOT NULL,
-  status text NOT NULL,
+  status text NOT NULL CHECK (status IN ('creating','draft','reconciliation_required')),
   created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (trade_order_group_id,supplier_business_id)
 );
 CREATE TABLE IF NOT EXISTS impex_saleor_webhook_event (
