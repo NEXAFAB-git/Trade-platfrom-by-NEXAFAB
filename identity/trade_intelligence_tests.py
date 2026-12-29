@@ -136,6 +136,7 @@ class TradeIntelligenceApiTests(unittest.TestCase):
         self.assertEqual(analysis.json()["annual_trend"][0]["period"],"2024")
         self.assertEqual(analysis.json()["top_partner_markets"][0]["partner_name"],"Switzerland")
         self.assertEqual(analysis.json()["top_partner_markets"][0]["share_pct"],"100.00")
+        self.assertEqual(analysis.json()["top_partner_markets"][0]["period_growth_pct"],"23.46")
         self.assertEqual(analysis.json()["market_signal"]["signal"],"growing_trade_flow")
         self.assertEqual(analysis.json()["market_signal"]["latest_growth_pct"],"23.46")
 
