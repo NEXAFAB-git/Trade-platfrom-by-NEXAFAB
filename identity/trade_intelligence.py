@@ -30,12 +30,31 @@ def _country_code(value,field):
 
 
 def _normalize_search(data):
-    reporter=_country_code(data.get("reporter_code"),"reporter_code")
-    partner=_country_code(data.get("partner_code"),"partner_code")
-    flow=data.get("flow_code")
-    if not isinstance(flow,str) or flow.strip().upper() not in FLOW_CODES:
-        raise ValueError("flow_code must be a supported UN Comtrade trade-flow code.")
-    flow=flow.strip().upper()
+    direction=data.get("trade_direction")
+    if direction is not None:
+        if not isinstance(direction,str) or direction.strip().lower() not in {"import","export"}:
+            raise ValueError("trade_direction must be import or export.")
+        origin=_country_code(data.get("origin_country_code"),"origin_country_code")
+        destination=_country_code(data.get("destination_country_code"),"destination_country_code")
+        if origin==0 or destination==0:
+            raise ValueError("Origin and destination must be specific country codes, not World.")
+        direction=direction.strip().lower()
+        # Comtrade's reporter is the exporting country for exports and importing
+        # country for imports; partner is the other side of the trade flow.
+        reporter,partner,flow=(origin,destination,"X") if direction=="export" else (destination,origin,"M")
+        normalized_countries={
+            "trade_direction":direction,"origin_country_code":origin,
+            "destination_country_code":destination,
+        }
+    else:
+        # Advanced provider-level mode is retained for explicit Comtrade flow analysis.
+        reporter=_country_code(data.get("reporter_code"),"reporter_code")
+        partner=_country_code(data.get("partner_code"),"partner_code")
+        flow=data.get("flow_code")
+        if not isinstance(flow,str) or flow.strip().upper() not in FLOW_CODES:
+            raise ValueError("flow_code must be a supported UN Comtrade trade-flow code.")
+        flow=flow.strip().upper()
+        normalized_countries={}
     hs=data.get("hs_code")
     if not isinstance(hs,str) or not re.fullmatch(r"(?:TOTAL|[0-9]{2}|[0-9]{4}|[0-9]{6})",hs.strip().upper()):
         raise ValueError("hs_code must be TOTAL or a 2, 4 or 6 digit HS code.")
@@ -54,10 +73,10 @@ def _normalize_search(data):
             raise ValueError("periods must not contain duplicate years.")
         normalized.append(str(year))
     return {
+        **normalized_countries,
         "reporter_code":reporter,"partner_code":partner,"flow_code":flow,
         "hs_code":hs,"periods":normalized,
     }
-
 
 def _record_value(value):
     if value is None:
