@@ -176,6 +176,13 @@ def accept_quote(
 def create_saleor_order_for_accepted_quote(
     conn: Connection, *, accepted: dict[str, Any], saleor_client: Any,
 ) -> str:
+    existing = conn.execute(
+        """SELECT saleor_order_id FROM impex_trade_order
+        WHERE trade_order_group_id=%s AND supplier_business_id=%s""",
+        (accepted["trade_order_group_id"], accepted["supplier_business_id"]),
+    ).fetchone()
+    if existing:
+        return existing[0]
     payload = accepted["saleor_input"]
     order = saleor_client.create_draft_order(
         channel_id=payload["channel_id"], buyer_email=payload["buyer_email"],

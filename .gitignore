@@ -44,3 +44,6 @@ temp/
 Thumbs.db
 *.swp
 *.swo
+
+# Disposable local Saleor Platform checkout and compose state
+poc/saleor/.local/

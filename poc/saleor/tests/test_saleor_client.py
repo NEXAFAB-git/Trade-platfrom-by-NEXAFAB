@@ -20,4 +20,5 @@ def test_negotiated_price_passed_as_saleor_order_line_price():
     assert result["id"] == "saleor-draft-1"
     variables = client.calls[0][1]
     assert variables["input"]["lines"][0]["price"] == "2.35"
+    assert variables["input"]["externalReference"] == "impex:group-1"
     assert {"key":"impex_supplier_quote_id","value":"quote-1"} in variables["input"]["metadata"]

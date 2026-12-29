@@ -57,6 +57,7 @@ class SaleorClient:
         """
         data = self.execute(mutation, {"input": {
             "channelId": channel_id,
+            "externalReference": f"impex:{impex_group_id}",
             "userEmail": buyer_email,
             "lines": lines,
             "metadata": [

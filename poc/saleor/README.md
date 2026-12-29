@@ -36,7 +36,7 @@ The official platform is local-development-only. Use Saleor Core image `ghcr.io/
 
 Set `SALEOR_GRAPHQL_URL` and `SALEOR_APP_TOKEN` only in the local environment. Never commit tokens. Create a dedicated Saleor App with the minimum permissions required by the operations under test (`MANAGE_ORDERS`; additional permissions only if a live test proves they are required).
 
-## Live smoke test
+## Start and stop Saleor on Windows\n\nFrom the repository root, run the following once to initialize the disposable local sample dataset:\n\n```powershell\n.\\poc\\saleor\\start-saleor.ps1 -InitializeSampleData\n```\n\nFor later starts, omit `-InitializeSampleData`. Stop the stack with:\n\n```powershell\n.\\poc\\saleor\\stop-saleor.ps1\n```\n\nThe helper clones the official Saleor Platform repository into an ignored local folder and overrides the Core API/worker image to 3.23.56. It does not copy Saleor source into IMPEX.\n\n## Live smoke test
 After Saleor is running and a channel plus product variants exist:
 
 ```bash
