@@ -13,6 +13,7 @@ from django.db import connection, transaction
 from django.views.decorators.http import require_GET, require_POST
 
 from .security import current_session, audit_event, enforce_rate_limit, RateLimitExceeded
+from .authorization import ROLE_PERMISSIONS
 
 MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
 ALLOWED_DOCUMENT_TYPES = {
@@ -68,6 +69,12 @@ def create_business(request):
     actor = current_session(request)
     if not actor:
         return _error("Authentication required.", 401)
+    try:
+        enforce_rate_limit("business-create", request, limit=10, window_seconds=3600)
+    except RateLimitExceeded as exc:
+        response = _error("Too many business creation attempts. Please try again later.", 429)
+        response["Retry-After"] = str(exc.retry_after)
+        return response
     if request.content_type != "application/json" or len(request.body) > 16384:
         return _error("A JSON request body is required.", 400)
     try:
@@ -102,7 +109,7 @@ def create_business(request):
                    (id,name,legal_name,country_code,status,created_by_actor_id,
                     registration_number,tax_identifier,business_type,address_line1,
                     address_line2,city,postal_code,website,contact_phone,verification_status)
-                   VALUES (%s,%s,%s,%s,'pending',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'not_submitted')""",
+                   VALUES (%s,%s,%s,%s,'active',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'not_submitted')""",
                 [business_id, name.strip(), values["legal_name"], country.strip().upper(),
                  actor["id"], values["registration_number"], values["tax_identifier"],
                  values["business_type"], values["address_line1"], values["address_line2"],
@@ -118,11 +125,20 @@ def create_business(request):
                    VALUES (%s,%s,%s,'owner','active','MEM-000001')""",
                 [membership_id, business_id, actor["id"]],
             )
-    audit_event(actor["id"], "business.created", "business", business_id, request)
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """INSERT INTO impex_audit_event
+               (id,actor_user_id,business_id,action,target_type,target_id,ip_address,metadata)
+               VALUES (%s,%s,%s,'business.created','business',%s,%s,%s::jsonb)""",
+            [str(uuid.uuid4()),actor["id"],business_id,business_id,
+             request.META.get("REMOTE_ADDR"),json.dumps({"verification_status":"not_submitted"})],
+        )
     return JsonResponse({
-        "business": {"id": business_id, "name": name.strip(), "country_code": country.strip().upper(),
-                     "status": "pending", "verification_status": "not_submitted"},
+        "business": {"id": business_id, "name": name.strip(),
+                     "legal_name": values["legal_name"], "country_code": country.strip().upper(),
+                     "status": "active", "verification_status": "not_submitted"},
         "membership": {"id": membership_id, "role": "owner", "member_number": "MEM-000001"},
+        "permissions": sorted(ROLE_PERMISSIONS["owner"]),
     }, status=201)
 
 
