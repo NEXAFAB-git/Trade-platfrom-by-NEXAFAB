@@ -222,33 +222,77 @@ def accept_quote(
         },
     }
 
+class SaleorOrderReconciliationRequired(RuntimeError):
+    """A prior Saleor create attempt may have succeeded; never blindly retry it."""
+
+
 def create_saleor_order_for_accepted_quote(
     conn: Connection, *, accepted: dict[str, Any], saleor_client: Any,
 ) -> str:
+    """Create one Saleor draft order with durable at-most-once attempt tracking.
+
+    The operation row is committed before the network call. If the call or its
+    response is ambiguous, the row is retained as reconciliation_required and
+    automatic retries are blocked. An operator must reconcile the stable
+    externalReference in Saleor before deciding whether to attach or retry.
+    """
+    group_id = accepted["trade_order_group_id"]
+    supplier_id = accepted["supplier_business_id"]
     existing = conn.execute(
-        """SELECT saleor_order_id FROM impex_trade_order
+        """SELECT id,saleor_order_id,status FROM impex_trade_order
         WHERE trade_order_group_id=%s AND supplier_business_id=%s""",
-        (accepted["trade_order_group_id"], accepted["supplier_business_id"]),
+        (group_id, supplier_id),
     ).fetchone()
     if existing:
-        return existing[0]
-    payload = accepted["saleor_input"]
-    order = saleor_client.create_draft_order(
-        channel_id=payload["channel_id"], buyer_email=payload["buyer_email"],
-        lines=payload["lines"], impex_group_id=accepted["trade_order_group_id"],
-        impex_quote_id=accepted["snapshot"]["quote_id"],
-    )
-    saleor_order_id = order["id"]
+        operation_id, order_id, status = existing
+        if status == "draft" and order_id:
+            return order_id
+        raise SaleorOrderReconciliationRequired(
+            f"Saleor order operation {operation_id} is {status}; reconcile its external reference before retrying"
+        )
+
+    operation_id = new_id()
+    external_reference = f"impex:{group_id}:{supplier_id}"
     conn.execute(
         """INSERT INTO impex_trade_order
         (id,trade_order_group_id,supplier_business_id,saleor_order_id,
-         saleor_warehouse_id,status)
-        VALUES (%s,%s,%s,%s,%s,'draft')""",
-        (new_id(),accepted["trade_order_group_id"],accepted["supplier_business_id"],
-         saleor_order_id,accepted["saleor_warehouse_id"]),
+         external_reference,saleor_warehouse_id,status)
+        VALUES (%s,%s,%s,NULL,%s,%s,'creating')""",
+        (operation_id,group_id,supplier_id,external_reference,accepted["saleor_warehouse_id"]),
     )
-    conn.execute(
-        "UPDATE impex_trade_order_group SET status='saleor_draft_created' WHERE id=%s",
-        (accepted["trade_order_group_id"],),
-    )
-    return saleor_order_id
+    # Commit the idempotency barrier before calling a remote system. This is
+    # intentional: a process crash must not erase evidence of an attempted create.
+    conn.commit()
+
+    payload = accepted["saleor_input"]
+    try:
+        order = saleor_client.create_draft_order(
+            channel_id=payload["channel_id"], buyer_email=payload["buyer_email"],
+            lines=payload["lines"], impex_group_id=group_id,
+            impex_quote_id=accepted["snapshot"]["quote_id"],
+            external_reference=external_reference,
+        )
+        saleor_order_id = order["id"]
+        conn.execute(
+            """UPDATE impex_trade_order
+            SET saleor_order_id=%s,status='draft',updated_at=now()
+            WHERE id=%s AND status='creating'""",
+            (saleor_order_id,operation_id),
+        )
+        conn.execute(
+            "UPDATE impex_trade_order_group SET status='saleor_draft_created' WHERE id=%s",
+            (group_id,),
+        )
+        conn.commit()
+        return saleor_order_id
+    except Exception as exc:
+        conn.execute(
+            """UPDATE impex_trade_order
+            SET status='reconciliation_required',updated_at=now()
+            WHERE id=%s AND status='creating'""",
+            (operation_id,),
+        )
+        conn.commit()
+        raise SaleorOrderReconciliationRequired(
+            f"Saleor create attempt {operation_id} has an ambiguous outcome; reconcile {external_reference} before retrying"
+        ) from exc
