@@ -295,9 +295,11 @@ def import_supplier_candidates(request,business_id):
                 with connection.cursor() as cursor:
                     cursor.execute(
                         """SELECT id FROM impex_supplier_candidate
-                           WHERE buyer_business_id=%s AND
-                             ((%s IS NOT NULL AND website_domain=%s) OR normalized_company_name=%s)
-                           LIMIT 1""",[business_id,domain,domain,normalized])
+                           WHERE buyer_business_id=%s AND (
+                             (source_record_id IS NOT NULL AND source_registry_id=%s AND source_record_id=%s)
+                             OR (%s IS NOT NULL AND website_domain=%s)
+                             OR (%s IS NULL AND normalized_company_name=%s))
+                           LIMIT 1""",[business_id,source[0],source_record_id,domain,domain,domain,normalized])
                     if cursor.fetchone():
                         duplicates+=1
                         continue
