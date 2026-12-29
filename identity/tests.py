@@ -75,7 +75,7 @@ class AuthenticationFlowTests(unittest.TestCase):
             "email": self.email, "password": self.password,
             "first_name": "Test", "last_name": "User",
         })
-        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.status_code, 202, response.content)
         token = self.latest_email_token("email_verification")
         with connection.cursor() as cursor:
             cursor.execute(
@@ -93,7 +93,7 @@ class AuthenticationFlowTests(unittest.TestCase):
         response = self.post("/api/auth/register", {
             "email": self.email.upper(), "password": self.password,
         })
-        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.status_code, 202, response.content)
         with connection.cursor() as cursor:
             cursor.execute("SELECT status, email_verified_at FROM impex_user WHERE email=%s", [self.email])
             status, verified_at = cursor.fetchone()
@@ -141,15 +141,16 @@ class AuthenticationFlowTests(unittest.TestCase):
     def test_duplicate_registration_does_not_disclose_account(self):
         first = self.post("/api/auth/register", {"email": self.email, "password": self.password})
         second = self.post("/api/auth/register", {"email": self.email, "password": self.password})
-        self.assertEqual(first.status_code, 201)
+        self.assertEqual(first.status_code, 202)
         self.assertEqual(second.status_code, 202)
-        self.assertEqual(second.json()["detail"], "If the account is eligible, an email will be sent shortly.")
+        self.assertEqual(first.json()["detail"], second.json()["detail"])
+        self.assertEqual(first.json()["detail"], "If the account is eligible, an email will be sent shortly.")
 
     def test_email_outbox_worker_delivers_and_marks_message(self):
         response = self.post("/api/auth/register", {
             "email": self.email, "password": self.password,
         })
-        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.status_code, 202, response.content)
         output = StringIO()
         call_command("process_email_outbox", limit=1, stdout=output)
         with connection.cursor() as cursor:
@@ -206,13 +207,13 @@ class AuthenticationFlowTests(unittest.TestCase):
             "/api/auth/register", data=payload, content_type="application/json",
             REMOTE_ADDR=self.ip, HTTP_X_CSRFTOKEN=csrf_token,
         )
-        self.assertEqual(accepted.status_code, 201, accepted.content)
+        self.assertEqual(accepted.status_code, 202, accepted.content)
 
     def test_resending_verification_invalidates_the_previous_token(self):
         response = self.post("/api/auth/register", {
             "email": self.email, "password": self.password,
         })
-        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.status_code, 202)
         first_token = self.latest_email_token("email_verification")
 
         resent = self.post("/api/auth/resend-verification", {"email": self.email})
@@ -231,7 +232,7 @@ class AuthenticationFlowTests(unittest.TestCase):
         response = self.post("/api/auth/register", {
             "email": self.email, "password": self.password,
         })
-        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.status_code, 202)
         token = self.latest_email_token("email_verification")
         with connection.cursor() as cursor:
             cursor.execute(
@@ -280,7 +281,7 @@ class AuthenticationFlowTests(unittest.TestCase):
                 "email": self.email, "password": self.password,
             })
             statuses.append(response.status_code)
-        self.assertEqual(statuses[:1], [201])
+        self.assertEqual(statuses[:1], [202])
         self.assertEqual(statuses[-1], 429)
         blocked = self.post("/api/auth/register", {
             "email": self.email, "password": self.password,

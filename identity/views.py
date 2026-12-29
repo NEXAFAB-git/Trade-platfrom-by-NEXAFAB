@@ -88,10 +88,7 @@ def register(request):
             raw_token = create_token(user_id, "email_verification", settings.EMAIL_VERIFICATION_TTL_SECONDS)
             queue_auth_email(email, "email_verification", raw_token)
             audit_event(user_id, "auth.registration_created", "user", user_id, request)
-        return JsonResponse(
-            {"detail": "Registration received. Verify your email before signing in."},
-            status=201,
-        )
+        return _generic_email_response()
     except RateLimitExceeded as exc:
         return _handle_rate_limit(exc)
     except (ValueError, ValidationError) as exc:
