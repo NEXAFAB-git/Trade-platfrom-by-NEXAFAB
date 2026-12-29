@@ -358,7 +358,7 @@ def accept_rfq_quote(request, business_id, rfq_id, quote_id):
                    FROM impex_buyer_business b
                    JOIN impex_supplier_profile s ON s.business_id=b.id
                    JOIN impex_business_trade_role tr ON tr.business_id=b.id AND tr.role='supplier'
-                   WHERE b.id=%s""",[supplier_id])
+                   WHERE b.id=%s FOR SHARE OF b,s,tr""",[supplier_id])
             supplier=cursor.fetchone()
             if not supplier or supplier[0]!="active" or supplier[1]!="approved" or supplier[2]!="published" or supplier[3]!="active":
                 return JsonResponse({"detail":"Supplier must remain active, verified and published to be awarded."},status=409)
@@ -373,7 +373,8 @@ def accept_rfq_quote(request, business_id, rfq_id, quote_id):
                     """SELECT op.currency,op.unit,op.min_quantity,op.source_status,op.valid_from,op.valid_until,
                               l.status,l.publication_status
                        FROM impex_offer_price op JOIN impex_supplier_listing l ON l.id=op.supplier_listing_id
-                       WHERE op.id=%s AND l.id=%s AND l.supplier_business_id=%s""",
+                       WHERE op.id=%s AND l.id=%s AND l.supplier_business_id=%s
+                       FOR SHARE OF op,l""",
                     [offer_id,listing_id,supplier_id])
                 offer=cursor.fetchone()
                 if (not offer or offer[3] not in {"declared","verified"}
