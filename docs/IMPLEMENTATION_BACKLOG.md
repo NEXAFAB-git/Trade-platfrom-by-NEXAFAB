@@ -38,8 +38,8 @@ Acceptance: unverified accounts cannot use protected workflows; credentials/toke
 - [x] Implement supplier profiles, verification and approval.
 - [x] Implement IMPEX product and offer ownership; Saleor IDs remain optional.
 - [x] Implement authenticated RFQ creation, listing, closure, supplier invitations and supplier quote submission/review in IMPEX.
-- [ ] Implement quote revisions/negotiation and quote acceptance with immutable commercial snapshots.
-- [ ] Implement supplier-specific order records and buyer-facing order grouping.
+- [ ] Implement quote revisions and negotiation.
+- [ ] Implement supplier-specific order records and buyer-facing order grouping (accepted quote groups are now created in IMPEX).
 - [x] Add buyer/supplier workflow and authorization tests.
 
 ## Phase 4 — Trade Intelligence
