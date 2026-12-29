@@ -53,5 +53,7 @@ jobs:
         run: createdb -h 127.0.0.1 -U postgres impex_poc
       - name: Apply canonical and POC migrations
         run: python database/schema/apply.py
+      - name: Apply isolated Saleor POC tables (not canonical IMPEX migrations)
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f poc/saleor/schema/0001_saleor_commerce_poc.sql
       - name: Run PostgreSQL and GraphQL adapter tests
         run: pytest -q poc/saleor/tests

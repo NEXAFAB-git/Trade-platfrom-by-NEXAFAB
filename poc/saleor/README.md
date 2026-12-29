@@ -22,6 +22,8 @@ python -m venv .venv
 pip install -r poc/saleor/requirements.txt
 export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/impex_poc
 python database/schema/apply.py
+psql $env:DATABASE_URL -v ON_ERROR_STOP=1 -f poc/saleor/schema/0001_saleor_commerce_poc.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f poc/saleor/schema/0001_saleor_commerce_poc.sql
 pytest -q poc/saleor/tests
 ```
 

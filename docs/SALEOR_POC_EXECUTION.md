@@ -12,7 +12,7 @@ Authentication and invitations: explicitly deferred to a later PR
 Use one IMPEX TradeOrderGroup for the buyer-facing transaction and one Saleor draft order per accepted supplier quote. Each supplier order maps to exactly one supplier business and one supplier warehouse. This is an initial hypothesis, not a final architecture decision. It avoids relying on an unproven automatic multi-vendor split in Saleor.
 
 ## Implemented in this branch
-- SQL schema for product references, supplier offers, RFQs, targeted suppliers, supplier quotes, immutable accepted quote snapshots, supplier-specific Saleor order mappings and webhook idempotency.
+- POC-only SQL schema at `poc/saleor/schema/0001_saleor_commerce_poc.sql` for product references, supplier offers, RFQs, targeted suppliers, supplier quotes, immutable accepted quote snapshots, supplier-specific Saleor order mappings and webhook idempotency. It is deliberately separate from the canonical IMPEX migration chain.
 - Python domain workflow functions.
 - Server-side Saleor GraphQL client for draft order creation, passing the negotiated unit price using Saleor's `OrderLineCreateInput.price`.
 - Legacy HMAC verification helper clearly marked deprecated-mode only.
@@ -29,6 +29,8 @@ Use one IMPEX TradeOrderGroup for the buyer-facing transaction and one Saleor dr
 - Test order cancellation, partial fulfillment, inventory reservation/release, tax/shipping, multi-currency and returns.
 
 ## Important limitations
+The experimental POC schema is applied only to its disposable database after the canonical three migrations; it must not be promoted into the canonical schema without a separate review.
+
 The POC does not yet implement a production HTTP webhook endpoint, durable queue/outbox, retry worker, OIDC, account authorization, business membership resolution, invitation processing, supplier portal, or payment operations. The explicit supplier ID parameters are test fixtures only and must not be exposed as authenticated API inputs.
 
 ## Decision criteria
