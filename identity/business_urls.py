@@ -1,7 +1,14 @@
 from django.urls import path
-from . import businesses
+from . import businesses, company_verification
 
 urlpatterns = [
+    path("<str:business_id>/profile/update", company_verification.update_company_profile, name="business-profile-update"),
+    path("<str:business_id>/verification", company_verification.company_verification_status, name="business-verification-status"),
+    path("<str:business_id>/verification/documents", company_verification.upload_company_document, name="business-verification-document-upload"),
+    path("<str:business_id>/verification/documents/<str:document_id>", company_verification.download_company_document, name="business-verification-document-download"),
+    path("<str:business_id>/verification/submit", company_verification.submit_company_verification, name="business-verification-submit"),
+    path("platform/verification/queue", company_verification.reviewer_queue, name="platform-verification-queue"),
+    path("platform/verification/<str:business_id>/decision", company_verification.review_company, name="platform-verification-decision"),
     path("", businesses.business_collection, name="business-collection"),
     path("<str:business_id>/context", businesses.business_context, name="business-context"),
     path("<str:business_id>/members", businesses.list_members, name="business-members"),
