@@ -44,7 +44,7 @@ def create_invitation(request):
         data=body(request); business=data.get("business_id")
         if not isinstance(business,str) or not business.strip() or len(business)>128: raise ValueError("A valid business_id is required.")
         email=normalize_email(data.get("email","")); role=data.get("role")
-        if role not in ROLES: raise ValueError("Invitation role is not allowed.")
+        if not isinstance(role, str) or role not in ROLES: raise ValueError("Invitation role is not allowed.")
         if email==actor["email"]: raise ValueError("You cannot invite your own account.")
         if not settings.IMPEX_EMAIL_ENCRYPTION_KEY: return err("Email delivery is not configured.",503)
         token=secrets.token_urlsafe(32); iid=str(uuid.uuid4()); ttl=settings.BUSINESS_INVITATION_TTL_SECONDS

@@ -347,6 +347,7 @@ class BusinessInvitationTests(unittest.TestCase):
             c.execute("DELETE FROM impex_buyer_invitation WHERE business_id=%s",[self.business_id])
             c.execute("DELETE FROM impex_buyer_membership WHERE business_id=%s",[self.business_id])
             c.execute("DELETE FROM impex_buyer_member_counter WHERE business_id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_audit_event WHERE business_id=%s",[self.business_id])
             c.execute("DELETE FROM impex_buyer_business WHERE id=%s",[self.business_id])
             for email in (self.creator_email,self.invitee_email):
                 c.execute("SELECT id FROM impex_user WHERE email=%s",[email])
