@@ -94,7 +94,8 @@ def supplier_candidate_sources(request,business_id):
     with connection.cursor() as cursor:
         cursor.execute(
             """SELECT id,code,name,source_type,source_url,country_code,province,city,
-                      data_use_status,source_notes,source_snapshot_date,is_active,last_checked_at
+                      data_use_status,source_notes,source_snapshot_date,is_active,last_checked_at,
+                      terms_evidence_url,terms_reviewed_at,terms_reviewed_by
                FROM impex_supplier_source_registry WHERE is_active=true
                ORDER BY country_code,province,city,name""")
         rows=cursor.fetchall()
@@ -103,7 +104,9 @@ def supplier_candidate_sources(request,business_id):
         "country_code":r[5].strip() if r[5] else None,"province":r[6],"city":r[7],
         "data_use_status":r[8],"source_notes":r[9],
         "source_snapshot_date":r[10].isoformat() if r[10] else None,
-        "is_active":r[11],"last_checked_at":r[12].isoformat() if r[12] else None
+        "is_active":r[11],"last_checked_at":r[12].isoformat() if r[12] else None,
+        "terms_evidence_url":r[13],"terms_reviewed_at":r[14].isoformat() if r[14] else None,
+        "terms_reviewed_by":r[15]
     } for r in rows]})
 
 
@@ -248,6 +251,8 @@ def import_supplier_candidates(request,business_id):
                 if website and not domain:
                     raise ValueError("website must be a valid HTTP or HTTPS URL.")
                 source_url=(row.get("source_record_url") or "").strip()
+                if len(source_url)>2048:
+                    raise ValueError("source_record_url is too long.")
                 manual_source=source[1]=="manual_user_submission"
                 if manual_source:
                     if source_url and not _domain(source_url):
@@ -256,6 +261,8 @@ def import_supplier_candidates(request,business_id):
                 elif not _source_url_allowed(source_url,source[2]):
                     raise ValueError("source_record_url must belong to the selected source's approved domain.")
                 evidence=(row.get("evidence_url") or "").strip() or source_url
+                if len(evidence)>2048:
+                    raise ValueError("evidence_url is too long.")
                 if manual_source:
                     if not _domain(evidence):
                         raise ValueError("A valid evidence_url is required for manual submissions.")
@@ -294,6 +301,8 @@ def import_supplier_candidates(request,business_id):
                 if province and len(province)>80 or city and len(city)>100 or summary and len(summary)>2000:
                     raise ValueError("province, city or profile_summary exceeds its allowed length.")
                 source_record_id=(row.get("source_record_id") or "").strip() or None
+                if source_record_id and len(source_record_id)>200:
+                    raise ValueError("source_record_id must be at most 200 characters.")
                 normalized=_normalize_name(name)
                 with connection.cursor() as cursor:
                     cursor.execute(
@@ -393,9 +402,12 @@ def link_supplier_candidate(request,business_id,candidate_id):
     data,error=_json_body(request,8192)
     if error:
         return error
-    supplier_business_id=data.get("supplier_business_id") if isinstance(data,dict) else None
+    if not isinstance(data,dict) or set(data)!={"supplier_business_id"}:
+        return JsonResponse({"detail":"Only supplier_business_id is accepted."},status=400)
+    supplier_business_id=data.get("supplier_business_id")
     if not isinstance(supplier_business_id,str) or not supplier_business_id.strip():
         return JsonResponse({"detail":"supplier_business_id is required."},status=400)
+    supplier_business_id=supplier_business_id.strip()
     with transaction.atomic():
         with connection.cursor() as cursor:
             cursor.execute(
