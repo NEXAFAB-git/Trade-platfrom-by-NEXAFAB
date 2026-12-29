@@ -1,12 +1,12 @@
 # Saleor POC execution record
 
 ## Scope
-Branch: `spike/saleor-commerce-poc`
-Saleor Core target: `3.23.56`
-Python: `3.12`
-Data: synthetic test data only
-Production access: prohibited
-Authentication, authorization, OIDC and invitation acceptance: deferred to a separate PR
+- Branch: `spike/saleor-commerce-poc`
+- Target: Saleor Core `3.23.56`, pinned by image digest in GitHub Actions
+- Python: `3.12`
+- Test data: synthetic only
+- Production access and credentials: prohibited
+- Authentication, authorization, OIDC and invitation acceptance: deferred to a separate PR
 
 ## Canonical database alignment
 The IMPEX database uses only `database/schema/apply.py` and the ordered migrations in `database/schema/migrations/`. This PR adds `0004_saleor_trade_workflows.sql` to that canonical migration chain because the existing migrations did not yet define Product, SupplierListing, OfferPrice, RFQ, RFQItem, RFQInvitation, SupplierQuote, SupplierQuoteItem, TradeOrderGroup, TradeOrder or Saleor webhook event intake.
@@ -24,13 +24,27 @@ Main and spike IMPEX environments must apply the exact same ordered canonical mi
 - Saleor draft-order operation mapping and at-most-once retry barrier; ambiguous remote outcomes require manual reconciliation.
 - Webhook payload parsing and durable byte-identical raw-body deduplication.
 
-## Not implemented or verified
-- Authentication, OIDC, membership/role resolution, authorization or invitation acceptance.
-- Production webhook HTTP endpoint, JWS/RS256 + JWKS verification, asynchronous processing, retries or outbox.
-- Live Saleor order creation, negotiated price preservation and supplier-specific fulfillment.
-- Automatic remote order reconciliation.
-- Full multi-item RFQ/quote service behavior (current workflow test slice is one RFQ item).
-- Production deployment or payment operations.
+## Validated in isolated CI
+- Canonical migration runner applies the full ordered schema to two disposable PostgreSQL databases; checksums, idempotency and resulting schema parity pass.
+- PostgreSQL-backed workflow and adapter tests pass.
+- Live Saleor Core `3.23.56` integration passes against the exact pinned image and disposable Saleor PostgreSQL/Valkey services.
+- Live test verifies negotiated draft-order line price and `isPriceOverridden`.
+- Live test creates a fully charged dummy transaction record only in the disposable Saleor CI database, because Saleor requires a paid order before completion. It then completes the draft order and verifies fulfillment from the selected warehouse. This is not a real payment, payment gateway integration or money movement.
 
-## CI
-CI creates a disposable PostgreSQL database, applies every canonical migration using `database/schema/apply.py`, then runs the PostgreSQL-backed POC tests. There is no POC-specific IMPEX SQL script or second migration runner.
+## Not implemented — explicit follow-up scope
+- Authentication, OIDC, membership/role resolution, authorization or invitation acceptance.
+- Production webhook HTTP endpoint, JWS/RS256 + JWKS verification, durable asynchronous processing, retry policy or outbox.
+- Full multi-item RFQ/quote service behavior (the current service test slice is one RFQ item while schema supports multiple).
+- Automated reconciliation of ambiguous remote order-create outcomes.
+- Production deployment, production credentials or payment operations.
+
+## CI evidence
+At commit `691e5e427698c0168b0ff239a1a182896a8df88e`, the push and pull-request runs both completed successfully:
+- IMPEX Database Schema CI: run `52480743443` — success.
+- Saleor POC Tests, pull_request: run `52480743503` — both live Saleor and PostgreSQL jobs succeeded.
+- Saleor POC Tests, push: run `52480734285` — both live Saleor and PostgreSQL jobs succeeded.
+
+Documentation updates after that commit will trigger the relevant PR CI again.
+
+## Merge boundary
+This POC merge contributes canonical marketplace workflow persistence and a tested, isolated Saleor adapter. It does not authorize production buyer/supplier traffic or imply that identity, production webhook delivery, automated reconciliation, payments or deployment are complete.
