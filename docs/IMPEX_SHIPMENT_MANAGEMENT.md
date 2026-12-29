@@ -45,4 +45,4 @@ HS code/product, import/export and annual origin/destination trade-statistics fi
 Container IDs are structurally checked for four letters plus seven digits; this is not a full ISO 6346 check-digit verification. Vessel IMO is validated as seven digits. Vessel name/IMO values are retained when supplied by provider milestones or manual evidence. No independent AIS position is claimed by this milestone.
 
 ## Boundaries
-No payment, customs release, terminal gate confirmation beyond provider-sourced events, or delivery proof is fabricated. Live tracking requires the user's own provider credentials and a reachable HTTPS webhook. VesselFinder/M arineTraffic AIS position integration and provider-specific reconciliation remain future work.
+No payment, customs release, terminal gate confirmation beyond provider-sourced events, or delivery proof is fabricated. Live tracking requires the user's own provider credentials and a reachable HTTPS webhook. VesselFinder/MarineTraffic AIS position integration and provider-specific reconciliation remain future work.
