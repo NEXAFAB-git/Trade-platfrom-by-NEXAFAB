@@ -40,7 +40,8 @@ Acceptance: unverified accounts cannot use protected workflows; credentials/toke
 - [x] Implement authenticated RFQ creation, listing, closure, supplier invitations and supplier quote submission/review in IMPEX.
 - [x] Implement single-award quote acceptance and immutable accepted-commercial snapshots.
 - [ ] Implement quote revisions and negotiation.
-- [ ] Implement supplier-specific order records and Saleor order synchronization (accepted quote groups and immutable snapshots are now created in IMPEX).
+- [x] Implement supplier-specific IMPEX order records, immutable line snapshots, buyer/supplier views and append-only status events on quote acceptance.
+- [ ] Implement idempotent Saleor order synchronization and reconciliation (no production commerce calls are made).
 - [x] Add buyer/supplier workflow and authorization tests.
 
 ## Phase 4 — Trade Intelligence
