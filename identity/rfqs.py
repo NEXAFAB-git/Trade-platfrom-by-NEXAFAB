@@ -383,8 +383,10 @@ def rfq_quotes(request, business_id, rfq_id):
                     if offer[4].strip()!=currency or offer[5]!=unit or quantity!=requested_qty or unit!=requested_unit or quantity<offer[6]:
                         return JsonResponse({"detail":"Quote currency, unit and quantity must match the RFQ and satisfy offer MOQ."},status=400)
                     today=date.today()
-                    if offer[7] and offer[7]>today or offer[8] and offer[8]<today:
+                    if (offer[7] and offer[7]>today) or (offer[8] and offer[8]<today):
                         return JsonResponse({"detail":"The selected supplier offer is outside its validity period."},status=409)
+                    if offer[8] and validity>offer[8]:
+                        return JsonResponse({"detail":"Quote validity cannot extend beyond the selected offer's validity."},status=400)
                 cursor.execute(
                     "INSERT INTO impex_supplier_quote (id,rfq_id,supplier_business_id,status) VALUES (%s,%s,%s,'submitted')",
                     [quote_id,rfq_id,business_id])
