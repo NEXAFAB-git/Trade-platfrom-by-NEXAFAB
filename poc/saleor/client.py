@@ -27,8 +27,17 @@ class SaleorClient:
             headers={"Authorization": f"Bearer {self.token}"},
             timeout=httpx.Timeout(15.0, connect=3.0),
         )
-        response.raise_for_status()
-        payload = response.json()
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = None
+        if response.is_error:
+            detail = payload if payload is not None else response.text[:4000]
+            raise SaleorError(
+                f"Saleor GraphQL HTTP {response.status_code}: {detail}"
+            )
+        if payload is None:
+            raise SaleorError("Saleor GraphQL returned a non-JSON response")
         if payload.get("errors"):
             raise SaleorError(str(payload["errors"]))
         return payload.get("data") or {}
