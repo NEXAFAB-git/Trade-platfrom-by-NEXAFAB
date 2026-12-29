@@ -36,7 +36,8 @@ def list_businesses(request):
     return JsonResponse({"businesses": [
         {"id": r[0], "name": r[1], "country_code": r[2], "status": r[3],
          "role": r[4], "member_number": r[5],
-         "permissions": sorted(ROLE_PERMISSIONS.get(r[4], set())),\n         "verification_status": r[6]}
+         "permissions": sorted(ROLE_PERMISSIONS.get(r[4], set())),
+         "verification_status": r[6]}
         for r in rows
     ]})
 
