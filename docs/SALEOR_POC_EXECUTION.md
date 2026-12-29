@@ -4,37 +4,72 @@
 Branch: `spike/saleor-commerce-poc`
 Saleor Core target: `3.23.56`
 Python: `3.12`
-Data: synthetic only
+Data: synthetic Saleor data only
+IMPEX database: not created or modified by this POC
 Production access: prohibited
-Authentication and invitations: explicitly deferred to a later PR
+Authentication, authorization, memberships and invitations: deferred to a separate PR
 
-## Chosen first order hypothesis
-Use one IMPEX TradeOrderGroup for the buyer-facing transaction and one Saleor draft order per accepted supplier quote. Each supplier order maps to exactly one supplier business and one supplier warehouse. This is an initial hypothesis, not a final architecture decision. It avoids relying on an unproven automatic multi-vendor split in Saleor.
+## Canonical architecture boundary
+The canonical IMPEX schema in `database/schema/migrations/` remains the only IMPEX schema and migration history. This POC does not add tables, migrations, a second IMPEX database, ORM models, or a parallel persistence layer. The disposable Saleor development stack uses Saleor's own database, owned and migrated by Saleor.
+
+The current canonical IMPEX migrations do not yet define the product, supplier-offer, RFQ, quote or trade-order entities required for an end-to-end marketplace workflow. This POC therefore does not implement or claim to persist those workflows. They must be designed against the approved IMPEX domain model and introduced through a separately reviewed canonical migration PR before application code depends on them.
 
 ## Implemented in this branch
-- POC-only SQL schema at `poc/saleor/schema/0001_saleor_commerce_poc.sql` for product references, supplier offers, RFQs, targeted suppliers, supplier quotes, immutable accepted quote snapshots, supplier-specific Saleor order mappings and webhook idempotency. It is deliberately separate from the canonical IMPEX migration chain.
-- Python domain workflow functions.
-- The POC uses a dedicated `impex_poc_supplier_business` fixture table rather than pretending supplier records are buyer businesses. It is test-only and is not the final canonical Business model.
-- RFQ award is serialized by locking the RFQ row and backed by a database uniqueness constraint for one accepted quote per RFQ. Closed RFQs and expired quotes are rejected.
-- Saleor draft-order creation persists an operation row and stable external reference before the remote call. Ambiguous outcomes block automatic retries and require manual reconciliation to avoid duplicate orders.
-- Server-side Saleor GraphQL client for draft order creation, passing the negotiated unit price using Saleor's `OrderLineCreateInput.price`.
-- Legacy HMAC verification helper clearly marked deprecated-mode only.
-- PostgreSQL integration tests and GraphQL client tests.
-- Live read-only Saleor connectivity smoke test.
+- Python server-side Saleor GraphQL client, outside Saleor Core.
+- Draft-order mutation adapter that passes a supplied negotiated unit price and stable external reference to Saleor. Automated tests use a mocked GraphQL response; live order creation and price preservation are not yet verified.
+- Read-only live Saleor connectivity smoke test.
+- Pure webhook payload parsing only. No database persistence, signature verification, deduplication guarantee, HTTP receiver or asynchronous processing is implemented.
+- POC-only currency formatting utilities and tests. These are not yet the canonical IMPEX pricing/domain contract.
 
-## Still requires a running Saleor instance
-- Validate draft order creation against actual 3.23.56 GraphQL schema and App permissions.
-- Complete draft order to an order and verify line prices.
-- Create two supplier-specific warehouses and stock records.
-- Verify fulfillment creation for each supplier-specific order/warehouse.
-- Configure async ORDER_CREATED and FULFILLMENT_CREATED webhooks and verify JWS signatures with Saleor JWKS.
-- Measure retries, duplicate delivery handling, and reconciliation after transient database/API failure.
-- Test order cancellation, partial fulfillment, inventory reservation/release, tax/shipping, multi-currency and returns.
+## Explicitly not implemented
+- IMPEX product, supplier, offer, RFQ, quotation, trade-order or webhook tables.
+- Buyer/supplier business persistence or membership resolution.
+- RFQ and quote lifecycle orchestration, award locking or immutable accepted-quote persistence.
+- Durable Saleor order-create operation tracking or automatic/manual reconciliation workflow.
+- Production webhook endpoint, JWS/JWKS verification, durable inbox/outbox, queue or retry worker.
+- Authentication, OIDC, authorization, roles, invitations or user-facing portals.
+- Production deployment or payment operations.
 
-## Important limitations
-The experimental POC schema is applied only to its disposable database after the canonical three migrations; it must not be promoted into the canonical schema without a separate review.
+## Required before an end-to-end commerce workflow
+1. Align the logical entities with `docs/DOMAIN_MODEL.md` and the canonical Business/BusinessMembership direction.
+2. Review and approve the required physical schema changes as forward-only migrations under `database/schema/migrations/`.
+3. Apply the exact same canonical migration files to main, spike and other environments using `database/schema/apply.py`; do not create a POC-only IMPEX schema or migration runner.
+4. Implement Python services against those canonical models and enforce business ownership in the service/API layer.
+5. Validate Saleor draft-order creation, negotiated pricing, supplier-specific fulfillment and webhook security against a disposable Saleor instance.
+6. Add integration tests using a disposable IMPEX database initialized only with the canonical migrations.
 
-The POC does not yet implement a production HTTP webhook endpoint, durable queue/outbox, retry worker, OIDC, account authorization, business membership resolution, invitation processing, supplier portal, or payment operations. The explicit supplier ID parameters are test fixtures only and must not be exposed as authenticated API inputs.
+## Local Saleor runtime
+Use Saleor's official local-development platform, not a production deployment:
+https://github.com/saleor/saleor-platform
+https://docs.saleor.io/setup/docker-compose
 
-## Decision criteria
-Pass only if live Saleor tests prove exact quote-price preservation, separate supplier fulfillment, event verification/idempotency, and cross-supplier isolation. This branch is an evaluation artifact; no production release is implied.
+The official platform is local-development-only. Use Saleor Core image `ghcr.io/saleor/saleor:3.23.56`; use the matching 3.23 Dashboard line and record its exact resolved image digest during the run. Its PostgreSQL database belongs exclusively to Saleor and is not an IMPEX database.
+
+Set `SALEOR_GRAPHQL_URL` and `SALEOR_APP_TOKEN` only in the local environment. Never commit tokens. Create a dedicated Saleor App with least-privilege permissions required by each operation under test.
+
+## Start and stop Saleor on Windows
+From the repository root, run the following once to initialize Saleor's disposable local sample dataset:
+
+```powershell
+.\poc\saleor\start-saleor.ps1 -InitializeSampleData
+```
+
+For later starts, omit `-InitializeSampleData`. Stop the stack with:
+
+```powershell
+.\poc\saleor\stop-saleor.ps1
+```
+
+The helper clones the official Saleor Platform repository into an ignored local folder and overrides the Core API/worker image to 3.23.56. It does not copy Saleor source into IMPEX.
+
+## Live read-only smoke test
+After Saleor is running and a channel plus product variants exist:
+
+```bash
+python -m poc.saleor.live_smoke
+```
+
+This checks GraphQL reachability and queries the channel/product variants. It does not create orders or mutate Saleor data.
+
+## Decision boundary
+This branch is a limited adapter/runtime evaluation, not an end-to-end marketplace POC and not a production release. It makes no claim that multi-supplier workflows, quote persistence, supplier isolation, order reconciliation or fulfillment have been proven.
