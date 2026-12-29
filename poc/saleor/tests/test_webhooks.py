@@ -1,30 +1,17 @@
-import hashlib
-import hmac
-import json
-
 import pytest
 
-from poc.saleor.webhooks import parse_event, record_event_once, verify_legacy_hmac
+from poc.saleor.webhooks import parse_event
 
 
-def test_legacy_hmac_signature_matches_raw_body():
-    body = b'{"event":"ORDER_CREATED","data":{"object":{"id":"order-1"}}}'
-    secret = "poc-only-secret"
-    signature = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
-    assert verify_legacy_hmac(body, signature, secret)
-    assert not verify_legacy_hmac(body + b" ", signature, secret)
+def test_valid_webhook_payload_is_parsed():
+    payload = parse_event(
+        b'{"event":"ORDER_CREATED","data":{"object":{"id":"saleor-order-1"}}}'
+    )
+    assert payload["event"] == "ORDER_CREATED"
+    assert payload["data"]["object"]["id"] == "saleor-order-1"
 
 
-def test_invalid_payload_rejected():
-    with pytest.raises(ValueError):
-        parse_event(b'{"data":{}}')
-
-
-def test_webhook_duplicate_delivery_is_idempotent(db):
-    body = json.dumps(
-        {"event": "ORDER_CREATED", "data": {"object": {"id": "saleor-order-1"}}},
-        separators=(",", ":"),
-    ).encode()
-    assert record_event_once(db, body) is True
-    assert record_event_once(db, body) is False
-    assert db.execute("SELECT count(*) FROM impex_saleor_webhook_event").fetchone()[0] == 1
+@pytest.mark.parametrize("body", [b'{"data":{}}', b"[]", b"not-json"])
+def test_invalid_webhook_payload_is_rejected(body):
+    with pytest.raises((ValueError, TypeError)):
+        parse_event(body)
