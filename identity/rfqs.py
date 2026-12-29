@@ -253,6 +253,34 @@ def supplier_rfq_invitations(request, business_id):
     } for r in rows],"pagination":{"page":page,"page_size":size,"total":total}})
 
 
+@require_http_methods(["GET"])
+def supplier_rfq_detail(request, business_id, rfq_id):
+    context, error = authorize_request(request, business_id, "procurement.read")
+    if error:
+        return error
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """SELECT r.id,r.buyer_business_id,b.name,b.country_code,r.destination_country,
+                      r.requested_delivery_date,r.buyer_details,r.status,r.created_at,r.updated_at,
+                      i.response_status
+               FROM impex_rfq_invitation i
+               JOIN impex_rfq r ON r.id=i.rfq_id
+               JOIN impex_buyer_business b ON b.id=r.buyer_business_id
+               WHERE i.rfq_id=%s AND i.supplier_business_id=%s
+                 AND i.response_status IN ('invited','responded')""",
+            [rfq_id,business_id])
+        row=cursor.fetchone()
+        if not row:
+            return JsonResponse({"detail":"RFQ invitation not found."},status=404)
+        items=_rfq_items(cursor,rfq_id)
+    return JsonResponse({"rfq":{
+        "id":row[0],"buyer_business_id":row[1],"buyer_name":row[2],"buyer_country":row[3],
+        "destination_country":row[4],"requested_delivery_date":row[5].isoformat() if row[5] else None,
+        "buyer_details":_json_value(row[6]),"status":row[7],"created_at":row[8].isoformat(),
+        "updated_at":row[9].isoformat(),"invitation_status":row[10],"items":items
+    }})
+
+
 @require_http_methods(["POST"])
 def respond_to_rfq_invitation(request, business_id, rfq_id):
     context, error = authorize_request(request, business_id, "procurement.write")
