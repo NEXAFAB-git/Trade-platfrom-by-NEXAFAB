@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import secrets
 import uuid
@@ -129,15 +130,24 @@ def _status_for_event(event_type):
 def _update_current_from_events(shipment_id):
     with connection.cursor() as cursor:
         cursor.execute(
+            """SELECT occurred_at FROM impex_shipment_event
+               WHERE shipment_id=%s AND planned=true AND event_type='vessel_arrived'
+               ORDER BY occurred_at DESC,id DESC LIMIT 1""",[shipment_id])
+        planned_eta=cursor.fetchone()
+        eta=planned_eta[0] if planned_eta else None
+        cursor.execute(
             """SELECT status_after,occurred_at,event_type FROM impex_shipment_event
                WHERE shipment_id=%s AND planned=false AND status_after IS NOT NULL
                ORDER BY occurred_at DESC,id DESC LIMIT 1""",[shipment_id])
         latest=cursor.fetchone()
         if not latest:
+            cursor.execute("UPDATE impex_shipment SET current_eta=%s WHERE id=%s",[eta,shipment_id])
             return
         status,occurred_at,event_type=latest
+        if status in {"arrived","delivered"}:
+            eta=None
         cursor.execute(
-            """UPDATE impex_shipment SET current_status=%s,last_event_at=%s,
+            """UPDATE impex_shipment SET current_status=%s,last_event_at=%s,current_eta=%s,
                  departed_at=CASE WHEN %s='vessel_departed' AND (departed_at IS NULL OR departed_at<%s)
                                    THEN %s ELSE departed_at END,
                  arrived_at=CASE WHEN %s='vessel_arrived' AND (arrived_at IS NULL OR arrived_at<%s)
@@ -324,7 +334,7 @@ def create_order_shipment(request,business_id,order_id):
     provider_errors=[]
     subscriptions=[]
     base_url=settings.IMPEX_PUBLIC_BASE_URL.rstrip("/")
-    provider_enabled=bool(__import__("os").getenv("VIZION_API_KEY","").strip()) and base_url.startswith("https://")
+    provider_enabled=bool(os.getenv("VIZION_API_KEY","").strip()) and base_url.startswith("https://")
     if provider_enabled:
         for container_id in normalized:
             token=secrets.token_urlsafe(32)
