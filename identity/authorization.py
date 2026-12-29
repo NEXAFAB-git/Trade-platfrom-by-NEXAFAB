@@ -27,7 +27,7 @@ def resolve_business_access(actor, business_id, permission=None, lock=False):
     suffix = " FOR UPDATE OF m, b" if lock else ""
     with connection.cursor() as cursor:
         cursor.execute(
-            """SELECT b.id, b.name, b.country_code, b.status, m.id, m.role, m.member_number
+            """SELECT b.id, b.name, b.legal_name, b.country_code, b.status, m.id, m.role, m.member_number
                FROM impex_buyer_business b
                JOIN impex_buyer_membership m ON m.business_id = b.id
                WHERE b.id = %s AND b.status = 'active' AND b.deleted_at IS NULL
@@ -40,9 +40,9 @@ def resolve_business_access(actor, business_id, permission=None, lock=False):
         return None, 404
     permissions = ROLE_PERMISSIONS.get(row[6], set())
     context = {
-        "business_id": row[0], "business_name": row[1], "country_code": row[2],
-        "business_status": row[3], "membership_id": row[4], "role": row[5],
-        "member_number": row[6], "permissions": sorted(permissions),
+        "business_id": row[0], "business_name": row[1], "legal_name": row[2],
+        "country_code": row[3], "business_status": row[4], "membership_id": row[5],
+        "role": row[6], "member_number": row[7], "permissions": sorted(permissions),
     }
     if permission and permission not in permissions:
         return context, 403
