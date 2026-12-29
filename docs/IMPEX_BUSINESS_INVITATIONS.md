@@ -13,7 +13,7 @@ cookie and the existing CSRF middleware.
   JSON: `{"email":"person@example.com","role":"buyer"}`
 - `GET /api/auth/businesses/{business_id}/invitations`
 - `POST /api/auth/businesses/{business_id}/invitations/{invitation_id}/revoke`
-- `GET /api/auth/invitations/status?token=...` (authenticated; returns metadata
+- `POST /api/auth/invitations/status (JSON: `{"token":"..."}`)` (authenticated; returns metadata
   only to the matching verified account)
 - `POST /api/auth/invitations/accept`
   JSON: `{"token":"..."}`
