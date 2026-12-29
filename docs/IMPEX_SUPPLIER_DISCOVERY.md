@@ -29,3 +29,42 @@ Results include supplier profile facts, declared capabilities/certifications, pu
 
 ## Data isolation
 The requesting buyer business must have an active membership with `procurement.read`. Results include only public, verified supplier profiles and public published listings. No supplier private contact data, private business records, RFQs or unpublished offers are exposed.
+
+
+## External source registry and private candidate workflow
+
+IMPEX also maintains a source registry and a buyer-private supplier-candidate workspace. It does not scrape directories automatically or claim that directory membership proves manufacturing capacity.
+
+### Seeded public source registry
+- TDAP HEMS Exhibitors Directory — official exhibitor directory; TDAP describes 175 exhibitors and company-submitted profile information. Exhibitor participation is not independent factory verification.
+- Gujranwala Chamber General Body Members — official member-list snapshot dated 30 November 2025; treat as a dated membership lead list, not current factory verification.
+- Gujranwala Chamber Member Verification — official individual membership-number lookup.
+- Sialkot Chamber Members Directory and General Body Members — official member-firm directory and member list.
+- Buyer-entered manual submission — source/evidence supplied by the buyer.
+
+All external sources are initially marked `not_reviewed` for data-use permissions. Their candidates can be retained for internal research, but cannot be approved for outreach until the source registry has been reviewed and changed to `contact_permitted` or `redistribution_authorized`. Membership, exhibitor status and supplier-declared manufacturer flags are not proof of manufacturing capacity.
+
+### Candidate import CSV
+`POST /api/businesses/{business_id}/supplier-candidates/import` as multipart form data:
+- `source_code` — a code returned by the source registry.
+- `file` — UTF-8 CSV, maximum 5 MB and 5,000 rows.
+
+Required headers: `company_name,country_code,source_record_url`.
+
+Optional supported headers: `province,city,supplier_type,website,public_business_email,manufacturer_claimed,employee_count,year_established,certifications,product_categories,hs_codes,profile_summary,source_record_id,evidence_url`.
+
+List-valued fields use semicolon separators. Personal contact names, personal phone numbers and unsupported columns are rejected. Source URLs must match the source registry's allowed domains; evidence may also point to the candidate's official website. Duplicate source records and websites are skipped.
+
+### Candidate APIs
+- `GET /api/businesses/{business_id}/supplier-discovery/sources`
+- `GET /api/businesses/{business_id}/supplier-candidates` with filters for country, province, city, supplier type, manufacturer claim, product category, HS code, source and review status.
+- `POST /api/businesses/{business_id}/supplier-candidates/{candidate_id}/review` with `internal_research`, `contact_approved` or `rejected`.
+- `POST /api/businesses/{business_id}/supplier-candidates/{candidate_id}/link` to link an existing supplier business.
+
+Candidate records are private to the buyer business. Review actions are append-only. Contact approval is blocked until the source's data-use permission is reviewed. Linking requires an existing active supplier business with approved company verification and a published supplier profile; the candidate and verified supplier website domains must match. IMPEX never auto-creates or publishes an unverified supplier from a directory record.
+
+### Qualification and evidence
+- `manufacturer_claimed` is a source-declared claim, not a verified fact.
+- A chamber member, TDAP exhibitor or company directory entry is a sourcing lead only.
+- Candidate linking does not replace the platform's company-verification process.
+- No emails are sent by candidate import or review; outreach is a separate, explicitly authorized workflow.
