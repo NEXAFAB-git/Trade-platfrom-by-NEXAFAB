@@ -1,0 +1,100 @@
+name: IMPEX Database Schema CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "database/schema/**"
+      - ".github/workflows/impex-schema-ci.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "database/schema/**"
+      - ".github/workflows/impex-schema-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: impex-schema-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-postgres-schema:
+    name: Apply canonical SQL + verify isolated database parity
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout IMPEX
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PostgreSQL 18 client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ca-certificates curl
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc > /dev/null
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-18
+
+      - name: Create isolated main and spike databases
+        env:
+          PGPASSWORD: postgres
+        run: |
+          createdb -h 127.0.0.1 -U postgres impex_main
+          createdb -h 127.0.0.1 -U postgres impex_spike
+
+      - name: Apply the same canonical migrations to both databases
+        env:
+          PGPASSWORD: postgres
+        run: |
+          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/impex_main python database/schema/apply.py
+          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/impex_spike python database/schema/apply.py
+
+      - name: Verify migration immutability and idempotency
+        env:
+          PGPASSWORD: postgres
+        run: |
+          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/impex_main python database/schema/apply.py
+          DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/impex_spike python database/schema/apply.py
+          main_ledger=$(psql -h 127.0.0.1 -U postgres -d impex_main -Atc "SELECT concat_ws(chr(124), version, checksum) FROM impex_schema_migrations ORDER BY version")
+          spike_ledger=$(psql -h 127.0.0.1 -U postgres -d impex_spike -Atc "SELECT concat_ws(chr(124), version, checksum) FROM impex_schema_migrations ORDER BY version")
+          test "$main_ledger" = "$spike_ledger"
+          test "$(psql -h 127.0.0.1 -U postgres -d impex_main -Atc "SELECT count(*) FROM impex_schema_migrations")" = "5"
+
+      - name: Verify canonical tables and indexes
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d impex_main -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.impex_user'), to_regclass('public.impex_buyer_business'), to_regclass('public.impex_buyer_membership'), to_regclass('public.impex_buyer_invitation'), to_regclass('public.impex_buyer_member_counter'), to_regclass('public.impex_user_credentials'), to_regclass('public.impex_auth_session'), to_regclass('public.impex_auth_token'), to_regclass('public.impex_audit_event');"
+          psql -h 127.0.0.1 -U postgres -d impex_main -v ON_ERROR_STOP=1 -c "SELECT table_name, column_name, data_type, is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name LIKE 'impex_%' ORDER BY table_name, ordinal_position;"
+          psql -h 127.0.0.1 -U postgres -d impex_main -v ON_ERROR_STOP=1 -c "SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname='public' AND tablename LIKE 'impex_%' ORDER BY tablename, indexname;"
+
+      - name: Compare actual PostgreSQL schema structures
+        env:
+          PGPASSWORD: postgres
+        run: |
+          pg_dump -h 127.0.0.1 -U postgres -d impex_main --schema-only --no-owner --no-privileges --schema=public | sed '/^\\restrict /d; /^\\unrestrict /d' > /tmp/impex-main-schema.sql
+          pg_dump -h 127.0.0.1 -U postgres -d impex_spike --schema-only --no-owner --no-privileges --schema=public | sed '/^\\restrict /d; /^\\unrestrict /d' > /tmp/impex-spike-schema.sql
+          diff -u /tmp/impex-main-schema.sql /tmp/impex-spike-schema.sql
