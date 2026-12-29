@@ -83,6 +83,14 @@ class RFQWorkflowTests(unittest.TestCase):
     def tearDown(self):
         with connection.cursor() as c:
             c.execute("DELETE FROM impex_audit_event WHERE business_id=ANY(%s)",[[self.buyer_id,self.supplier_id]])
+            c.execute("""DELETE FROM impex_trade_order_event WHERE trade_order_id IN
+                          (SELECT o.id FROM impex_trade_order o JOIN impex_trade_order_group g
+                           ON g.id=o.trade_order_group_id WHERE g.buyer_business_id=%s)""",[self.buyer_id])
+            c.execute("""DELETE FROM impex_trade_order_item WHERE trade_order_id IN
+                          (SELECT o.id FROM impex_trade_order o JOIN impex_trade_order_group g
+                           ON g.id=o.trade_order_group_id WHERE g.buyer_business_id=%s)""",[self.buyer_id])
+            c.execute("""DELETE FROM impex_trade_order WHERE trade_order_group_id IN
+                          (SELECT id FROM impex_trade_order_group WHERE buyer_business_id=%s)""",[self.buyer_id])
             c.execute("DELETE FROM impex_trade_order_group WHERE rfq_id IN (SELECT id FROM impex_rfq WHERE buyer_business_id=%s)",[self.buyer_id])
             c.execute("DELETE FROM impex_supplier_quote WHERE rfq_id IN (SELECT id FROM impex_rfq WHERE buyer_business_id=%s)",[self.buyer_id])
             c.execute("DELETE FROM impex_rfq WHERE buyer_business_id=%s",[self.buyer_id])
