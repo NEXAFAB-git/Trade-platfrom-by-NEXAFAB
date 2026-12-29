@@ -53,7 +53,7 @@ class CompanyVerificationTests(unittest.TestCase):
         return self.client.post(path, data=json.dumps(data), content_type="application/json", REMOTE_ADDR=self.ip)
 
     def create_company(self):
-        response = self.post_json("/api/businesses/create", {
+        response = self.post_json("/api/businesses/", {
             "name":"Verification Test Company","legal_name":"Verification Test Company Ltd",
             "country_code":"PK","registration_number":"TEST-REG-001",
             "business_type":"manufacturer","city":"Gujranwala",
@@ -65,7 +65,9 @@ class CompanyVerificationTests(unittest.TestCase):
     def test_company_creation_creates_pending_business_and_owner_membership(self):
         result = self.create_company()
         self.assertEqual(result["business"]["status"],"active")
-        self.assertEqual(result["business"]["verification_status"],"not_submitted")
+        status = self.client.get(f"/api/businesses/{self.business_id}/verification",REMOTE_ADDR=self.ip)
+        self.assertEqual(status.status_code,200,status.content)
+        self.assertEqual(status.json()["business"]["verification_status"],"not_submitted")
         self.assertEqual(result["membership"]["role"],"owner")
         self.assertEqual(result["membership"]["member_number"],"MEM-000001")
         with connection.cursor() as cursor:
