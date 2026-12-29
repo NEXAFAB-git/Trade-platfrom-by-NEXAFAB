@@ -1,5 +1,6 @@
 """"PostgreSQL-backed integration tests. Synthetic actors only."""
 from decimal import Decimal
+from datetime import date, timedelta
 from poc.saleor.workflows import (
  accept_quote, create_rfq, create_supplier_offer, list_supplier_quotes,
  submit_quote, create_saleor_order_for_accepted_quote,
@@ -16,7 +17,7 @@ def seed_two_quotes(db):
       unit="piece",target_supplier_ids=["supplier-x","supplier-y"],destination_country="CH")
     qx = submit_quote(db,supplier_business_id="supplier-x",rfq_id=rfq,offer_id=ox,
       unit_price=Decimal("2.08"),currency="USD",unit="piece",quantity=500,
-      validity_date="2027-01-31",delivery_terms="FOB Karachi")
+      validity_date=(date.today() + timedelta(days=30)).isoformat(),delivery_terms="FOB Karachi")
     qy = submit_quote(db,supplier_business_id="supplier-y",rfq_id=rfq,offer_id=oy,
       unit_price=Decimal("2.03"),currency="USD",unit="piece",quantity=500,
       validity_date="2027-01-31",delivery_terms="CIF Basel")
@@ -105,3 +106,54 @@ def test_supplier_offer_rejects_price_beyond_currency_precision(db):
         create_supplier_offer(db,supplier_business_id="supplier-x",product_id="cotton-towel",
           saleor_variant_id="variant-x",saleor_warehouse_id="warehouse-x",sku="TOWEL-BAD",
           currency="USD",unit_price=Decimal("2.031"),unit="piece",min_quantity=10)
+
+
+
+def test_only_one_quote_can_be_awarded_for_an_rfq(db):
+    import pytest
+    rfq, quote_x, quote_y = seed_two_quotes(db)
+    accept_quote(db, buyer_business_id="buyer-a", quote_id=quote_y,
+        buyer_email="buyer@example.test", saleor_channel_id="channel-id")
+    with pytest.raises(ValueError, match="not open"):
+        accept_quote(db, buyer_business_id="buyer-a", quote_id=quote_x,
+            buyer_email="buyer@example.test", saleor_channel_id="channel-id")
+    assert db.execute(
+        "SELECT count(*) FROM impex_supplier_quote WHERE rfq_id=%s AND status='accepted'",
+        (rfq,),
+    ).fetchone()[0] == 1
+    assert db.execute("SELECT status FROM impex_rfq WHERE id=%s", (rfq,)).fetchone()[0] == "awarded"
+
+
+def test_closed_rfq_rejects_new_supplier_quotes(db):
+    import pytest
+    offer = create_supplier_offer(db, supplier_business_id="supplier-x", product_id="cotton-towel",
+        saleor_variant_id="variant-x", saleor_warehouse_id="warehouse-x", sku="TOWEL-X",
+        currency="USD", unit_price=Decimal("2.10"), unit="piece", min_quantity=10)
+    rfq = create_rfq(db, buyer_business_id="buyer-a", product_id="cotton-towel", quantity=20,
+        unit="piece", target_supplier_ids=["supplier-x"], destination_country="CH")
+    db.execute("UPDATE impex_rfq SET status='closed' WHERE id=%s", (rfq,))
+    with pytest.raises(ValueError, match="not open"):
+        submit_quote(db, supplier_business_id="supplier-x", rfq_id=rfq, offer_id=offer,
+            unit_price=Decimal("2.10"), currency="USD", unit="piece", quantity=20,
+            validity_date=(date.today() + timedelta(days=30)).isoformat(), delivery_terms="FOB")
+
+
+def test_expired_quote_cannot_be_accepted(db):
+    import pytest
+    _, _, quote_id = seed_two_quotes(db)
+    db.execute("UPDATE impex_supplier_quote SET validity_date=%s WHERE id=%s",
+        (date.today() - timedelta(days=1), quote_id))
+    with pytest.raises(ValueError, match="expired"):
+        accept_quote(db, buyer_business_id="buyer-a", quote_id=quote_id,
+            buyer_email="buyer@example.test", saleor_channel_id="channel-id")
+
+
+def test_supplier_fixtures_are_not_misrepresented_as_buyer_businesses(db):
+    supplier = db.execute(
+        "SELECT id FROM impex_poc_supplier_business WHERE id='supplier-x'"
+    ).fetchone()
+    legacy_buyer = db.execute(
+        "SELECT id FROM impex_buyer_business WHERE id='supplier-x'"
+    ).fetchone()
+    assert supplier == ("supplier-x",)
+    assert legacy_buyer is None
