@@ -11,6 +11,7 @@ from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
+from .authorization import resolve_business_membership
 from .security import (
     RateLimitExceeded, audit_event, current_session, enforce_rate_limit,
     hash_secret, normalize_email,
@@ -44,29 +45,12 @@ def _authenticated(request):
 
 
 def _business_actor(business_id, actor_id, lock_business=False):
-    with connection.cursor() as cursor:
-        if lock_business:
-            cursor.execute(
-                "SELECT id, status FROM impex_buyer_business WHERE id = %s AND deleted_at IS NULL FOR UPDATE",
-                [business_id],
-            )
-        else:
-            cursor.execute(
-                "SELECT id, status FROM impex_buyer_business WHERE id = %s AND deleted_at IS NULL",
-                [business_id],
-            )
-        business = cursor.fetchone()
-        if not business or business[1] != "active":
-            return None, None
-        cursor.execute(
-            """SELECT role FROM impex_buyer_membership
-               WHERE business_id = %s AND actor_id = %s
-                 AND status = 'active' AND deleted_at IS NULL
-               ORDER BY created_at LIMIT 1""",
-            [business_id, actor_id],
-        )
-        membership = cursor.fetchone()
-    return business, membership[0] if membership else None
+    membership = resolve_business_membership(
+        actor_id, business_id, lock_business=lock_business
+    )
+    if not membership:
+        return None, None
+    return (membership["business_id"], membership["business_status"]), membership["role"]
 
 
 def _invitation_audit(actor_id, business_id, action, invitation_id, request):
