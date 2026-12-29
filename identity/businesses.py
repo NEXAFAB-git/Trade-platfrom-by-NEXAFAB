@@ -117,3 +117,54 @@ def revoke_member(request, business_id, membership_id):
                  json.dumps({"revoked_actor_id": target[2], "revoked_role": target[1]})],
             )
     return JsonResponse({"detail": "Business membership revoked."})
+
+
+@require_POST
+def change_member_role(request, business_id, membership_id):
+    try:
+        enforce_rate_limit("business-membership-role-change", request, limit=20, window_seconds=3600)
+    except RateLimitExceeded as exc:
+        return _rate_error(exc)
+    if request.content_type != "application/json" or len(request.body) > 8192:
+        return JsonResponse({"detail": "A JSON request body is required."}, status=400)
+    try:
+        data = json.loads(request.body or b"{}")
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({"detail": "Request body must be valid JSON."}, status=400)
+    if not isinstance(data, dict):
+        return JsonResponse({"detail": "JSON body must be an object."}, status=400)
+    role = data.get("role")
+    assignable = {"procurement_manager", "buyer", "finance", "viewer"}
+    if not isinstance(role, str) or role not in assignable:
+        return JsonResponse({"detail": "Membership role is not assignable."}, status=400)
+    with transaction.atomic():
+        context, error = authorize_request(request, business_id, "members.manage", lock=True)
+        if error:
+            return error
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """SELECT id, role, actor_id FROM impex_buyer_membership
+                   WHERE id = %s AND business_id = %s AND status = 'active'
+                     AND deleted_at IS NULL FOR UPDATE""",
+                [membership_id, business_id],
+            )
+            target = cursor.fetchone()
+            if not target:
+                return JsonResponse({"detail": "Membership not found."}, status=404)
+            if target[1] == "owner":
+                return JsonResponse({"detail": "Owner role cannot be changed through this endpoint."}, status=409)
+            cursor.execute(
+                """UPDATE impex_buyer_membership SET role = %s, updated_at = now()
+                   WHERE id = %s AND status = 'active'""",
+                [role, membership_id],
+            )
+            cursor.execute(
+                """INSERT INTO impex_audit_event
+                   (id, actor_user_id, business_id, action, target_type, target_id, ip_address, metadata)
+                   VALUES (%s, %s, %s, 'business.membership_role_changed', 'business_membership',
+                           %s, %s, %s::jsonb)""",
+                [str(uuid.uuid4()), context["actor"]["id"], business_id, membership_id,
+                 request.META.get("REMOTE_ADDR"),
+                 json.dumps({"member_actor_id": target[2], "previous_role": target[1], "new_role": role})],
+            )
+    return JsonResponse({"detail": "Business membership role updated.", "role": role})

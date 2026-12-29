@@ -32,6 +32,7 @@ All routes require a valid IMPEX session; unsafe methods also require CSRF.
 | GET | `/api/businesses/{business_id}/context` | Resolve current role and effective permissions |
 | GET | `/api/businesses/{business_id}/members` | List active members (members.read) |
 | POST | `/api/businesses/{business_id}/members/{membership_id}/revoke` | Revoke a non-owner membership (owner only) |
+| POST | `/api/businesses/{business_id}/members/{membership_id}/role` | Change a non-owner member role (owner only) |
 
 Invitation creation now requires `invitations.create`; revocation requires `invitations.revoke` and is limited to the original inviter or an owner. Acceptance remains bound to the authenticated invited email and creates membership atomically.
 
@@ -39,7 +40,7 @@ Invitation creation now requires `invitations.create`; revocation requires `invi
 
 Migration `0007_business_membership_authorization.sql` backfills each existing business creator as its initial owner, preserving existing memberships and advancing the per-business member counter. New business-creation flows must create the owner membership and counter allocation in the same transaction as the business record.
 
-Revocation takes effect on the next request because permissions are resolved from PostgreSQL on every request; existing authentication sessions do not preserve membership authority. Owner memberships cannot be revoked through the member-revocation endpoint. Ownership transfer and last-owner succession are intentionally not exposed by this API.
+Revocation takes effect on the next request because permissions are resolved from PostgreSQL on every request; existing authentication sessions do not preserve membership authority. Owner memberships cannot be revoked through the member-revocation endpoint. Ownership transfer and last-owner succession are intentionally not exposed by this API. The owner can assign only non-owner roles to existing non-owner memberships; role changes take effect on the next request.
 
 ## Security rules
 

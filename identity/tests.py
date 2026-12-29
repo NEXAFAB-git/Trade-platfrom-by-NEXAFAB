@@ -451,7 +451,7 @@ class BusinessAuthorizationTests(unittest.TestCase):
             c.execute("DELETE FROM impex_buyer_business WHERE id=%s",[self.business_id])
             c.execute("DELETE FROM impex_auth_session WHERE user_id IN (%s,%s)",[self.owner_id,self.buyer_id])
             c.execute("DELETE FROM impex_user WHERE id IN (%s,%s)",[self.owner_id,self.buyer_id])
-            for action in ("business-membership-revoke","business-invitation-create","business-invitation-revoke"):
+            for action in ("business-membership-revoke","business-membership-role-change","business-invitation-create","business-invitation-revoke"):
                 c.execute("DELETE FROM impex_auth_rate_limit WHERE key_hash=%s",[hash_secret(f"{action}:{self.ip}")])
 
     def test_membership_role_controls_context_member_listing_and_revocation(self):
@@ -478,10 +478,22 @@ class BusinessAuthorizationTests(unittest.TestCase):
     def test_business_scope_is_not_granted_by_guessing_another_business_id(self):
         unknown=self.client_buyer.get(f"/api/businesses/{uuid.uuid4()}/context",REMOTE_ADDR=self.ip)
         self.assertEqual(unknown.status_code,404)
-        listing=self.client_buyer.get("/api/businesses",REMOTE_ADDR=self.ip)
+        listing=self.client_buyer.get("/api/businesses/",REMOTE_ADDR=self.ip)
         self.assertEqual(listing.status_code,200,listing.content)
         self.assertEqual([b["id"] for b in listing.json()["businesses"]],[self.business_id])
 
+
+
+    def test_owner_can_change_non_owner_role_and_permissions_resolve_immediately(self):
+        response=self.client_owner.post(
+            f"/api/businesses/{self.business_id}/members/{self.buyer_membership_id}/role",
+            data=json.dumps({"role":"finance"}),content_type="application/json",REMOTE_ADDR=self.ip)
+        self.assertEqual(response.status_code,200,response.content)
+        context=self.client_buyer.get(f"/api/businesses/{self.business_id}/context",REMOTE_ADDR=self.ip)
+        self.assertEqual(context.status_code,200)
+        self.assertEqual(context.json()["membership"]["role"],"finance")
+        self.assertIn("finance.write",context.json()["permissions"])
+        self.assertNotIn("procurement.write",context.json()["permissions"])
 
     def test_invitation_creation_uses_business_role_permissions(self):
         denied=self.client_buyer.post(
