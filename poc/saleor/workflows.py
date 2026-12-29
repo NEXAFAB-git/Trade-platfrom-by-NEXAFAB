@@ -193,6 +193,10 @@ def accept_quote(
         raise LookupError("Quote is no longer available for acceptance")
     (qid,rfq_id,supplier_id,_,offer_id,currency,unit_price,unit,quantity,
      validity,terms,variant_id,warehouse_id,_,product_id)=quote
+    quantity_decimal = Decimal(quantity)
+    if quantity_decimal != quantity_decimal.to_integral_value():
+        raise ValueError("Saleor order line quantity must be a whole number in this POC")
+    quantity = int(quantity_decimal)
     if validity < date.today():
         raise ValueError("Quote has expired and cannot be accepted")
     snapshot={
