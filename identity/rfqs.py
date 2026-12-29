@@ -140,6 +140,11 @@ def rfq_collection(request, business_id):
         with transaction.atomic():
             with connection.cursor() as cursor:
                 cursor.execute(
+                    "SELECT 1 FROM impex_business_trade_role WHERE business_id=%s AND role='importer' AND status='active'",
+                    [business_id])
+                if not cursor.fetchone():
+                    return JsonResponse({"detail": "An active importer business profile is required to create RFQs."}, status=409)
+                cursor.execute(
                     "SELECT id FROM impex_buyer_business WHERE id=ANY(%s) AND status='active' AND deleted_at IS NULL",
                     [suppliers])
                 if len(cursor.fetchall()) != len(suppliers):
