@@ -261,7 +261,7 @@ class RFQWorkflowTests(unittest.TestCase):
                 "status_after":"arrived","planned":True,"occurred_at":"2027-01-05T12:00:00Z"})
         self.assertEqual(planned.status_code,201,planned.content)
         revised_eta=self.post_json(self.supplier,
-            f"/api/businesses/{this.supplier_id}/shipments/{shipment_id}/events",{
+            f"/api/businesses/{self.supplier_id}/shipments/{shipment_id}/events",{
                 "event_type":"vessel_arrived","description":"Revised estimated vessel arrival",
                 "planned":True,"occurred_at":"2027-01-04T12:00:00Z"})
         self.assertEqual(revised_eta.status_code,201,revised_eta.content)
