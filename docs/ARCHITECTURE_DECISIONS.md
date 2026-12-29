@@ -1,48 +1,44 @@
 # IMPEX Architecture Decisions
 
-Status: Initial engineering principles. The technology stack is not yet locked.
+Status: Python-backend direction approved; Saleor integration is the next proof-of-concept decision.
 
-## 1. Start with a modular monolith
-Keep deployment and operations straightforward while separating domain boundaries. Split services only when measured scale, reliability, or team ownership requires it.
+## 1. Frontend and backend separation
+- Keep the existing TypeScript frontend unchanged.
+- All IMPEX-owned backend application logic is Python.
+- No TypeScript, Node.js or JavaScript backend runtime is part of the target architecture.
+- Saleor Core is Python/Django commerce software. Its separate TypeScript Dashboard is frontend code and is acceptable.
 
-Suggested domain boundaries:
-- Identity and business accounts
-- Marketplace/catalog and supplier profiles
-- RFQs and orders
-- Trade Intelligence
-- Landed Cost
-- Shipment Management
-- Notifications and audit history
+## 2. IMPEX domain backend
+Start with a Python modular monolith. Django is the leading framework candidate because of its mature ORM, authentication, admin and transaction model; confirm the final framework/API layer in the Saleor proof of concept. Avoid introducing multiple Python web frameworks without a measured need.
 
-## 2. Keep external providers behind adapters
-External trade-data, shipping, email, and payment providers must be accessed through replaceable adapters. Preserve provider identifiers, source URLs, timestamps, and relevant provenance.
+Domain boundaries: identity/business accounts; supplier profiles and verification; vendor ownership; RFQs and quotes; Trade Intelligence; Landed Cost; Shipment Management; notifications/audit/provenance; Saleor integration.
 
-## 3. Make calculations explainable
-Landed-cost calculations must be deterministic, versioned where appropriate, and covered by tests. Display assumptions and distinguish indicative estimates from official customs decisions.
+## 3. Saleor boundary
+- Integrate through GraphQL APIs, Apps and webhooks.
+- Keep custom IMPEX code outside Saleor Core; do not fork Saleor for ordinary extensions.
+- Saleor may own commerce catalog, checkout, orders, warehouse inventory and fulfillment where accepted by the POC.
+- IMPEX owns trade-specific workflows and records.
+- Privileged GraphQL calls and App tokens stay in server-side Python services.
 
-## 4. Enforce tenant isolation server-side
-Every business-owned record and API operation must be authorized against the authenticated user's business access. Never rely on frontend filtering as a security boundary.
+## 4. Database ownership
+- IMPEX owns its canonical PostgreSQL database and SQL migration history.
+- Saleor owns a separate PostgreSQL database and internal schema.
+- Never share tables or ORM models between the two applications.
+- Main and spike IMPEX environments use separate physical databases with identical canonical SQL migrations.
+- Synchronize through APIs, webhooks and idempotent jobs, never direct cross-database writes.
 
-## 5. Treat security as a baseline
-- Hash passwords with a modern password-hashing algorithm.
-- Verify email ownership before enabling the relevant account capabilities.
-- Use secure password-reset tokens with expiry and single-use semantics.
-- Keep secrets out of source control.
-- Validate inputs and authorize every protected operation.
-- Record security-relevant and business-critical events appropriately.
+## 5. Identity and authorization
+- IMPEX owns business accounts, memberships, supplier identity and business-level authorization.
+- Evaluate a shared OIDC identity provider for IMPEX and Saleor.
+- Map identity-provider issuer/subject to a stable IMPEX User ID and Saleor customer/staff identities.
+- Saleor channel permissions are soft visibility controls, not a tenant-security boundary.
+- Enforce buyer/supplier object ownership server-side on every operation.
 
-## 6. Database and migrations
-Use explicit schema migrations. Add indexes based on actual query patterns. Preserve referential integrity and define ownership relationships clearly.
+## 6. Providers and asynchronous work
+Put trade-data, shipment, email and bank providers behind replaceable Python adapters. Use durable webhook intake, idempotency and outbox/retry processing. Celery/Redis is a candidate where justified, not a mandatory dependency.
 
-## 7. Stack selection remains provisional
-Potential candidates include a TypeScript web frontend, a Python/FastAPI API, and PostgreSQL, with Redis or a message broker only where justified. Confirm choices after repository and reusable-code audits.
+## 7. Payments
+IMPEX does not hold buyer or supplier funds initially. Use sandbox/mock bank APIs for payment initiation, status and reconciliation. Clearly label simulated transactions. No live split payments, escrow or payouts without separate approval.
 
-## 8. Reuse policy
-Before adopting code from any existing NEXAFAB or third-party repository, inspect:
-- Actual source code and tests
-- License and distribution obligations
-- Maintenance activity and security posture
-- Dependency health
-- Compatibility with IMPEX's domain model
-
-Prefer small, well-understood components over copying an entire unrelated application.
+## 8. Domain boundaries and release
+Landed-cost calculations remain deterministic and versioned. External vessel/container tracking remains an IMPEX domain; Saleor fulfillment is not shipment intelligence. Test against disposable databases before production.
