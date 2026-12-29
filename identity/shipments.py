@@ -208,8 +208,10 @@ def shipment_collection(request,business_id):
     if vessel:
         if len(vessel)>100:
             return JsonResponse({"detail":"vessel is too long."},status=400)
-        where.append("(COALESCE(s.vessel_name,'') ILIKE %s OR COALESCE(s.vessel_imo,'') ILIKE %s)")
-        params.extend([f"%{vessel}%"]*2)
+        where.append("""(COALESCE(s.vessel_name,'') ILIKE %s OR COALESCE(s.vessel_imo,'') ILIKE %s
+                         OR EXISTS (SELECT 1 FROM impex_shipment_event e WHERE e.shipment_id=s.id
+                                    AND COALESCE(e.vessel_name,'') ILIKE %s))""")
+        params.extend([f"%{vessel}%"]*3)
     vessel_imo=request.GET.get("vessel_imo","").strip()
     if vessel_imo:
         if not re.fullmatch(r"[0-9]{7}",vessel_imo):
