@@ -56,7 +56,19 @@ Uploads are limited to PDF/JPEG/PNG and 10 MiB. These checks reduce accidental/m
 
 ## Reviewer provisioning
 
-Reviewer grants are intentionally not self-service. A privileged operator must verify the staff member's identity and authorization, then insert a row in `impex_platform_reviewer` using a controlled database administration process. Set `role='reviewer'` or `'senior_reviewer'`; revocation sets `revoked_at`. Record the operator and change in the platform's privileged-access audit process. Never grant this role through business invitations or business membership APIs.
+Reviewer grants are intentionally not self-service. A privileged operator must verify the staff member's identity and authorization, then provision the grant through a controlled database administration process. Example SQL (run only after confirming the target user and recording the privileged-access approval):
+
+```sql
+INSERT INTO impex_platform_reviewer (user_id, role, granted_by_user_id)
+VALUES ('<reviewer-user-id>', 'reviewer', '<granting-admin-user-id>');
+
+-- Revoke access; do not delete the historical grant.
+UPDATE impex_platform_reviewer
+SET revoked_at = now()
+WHERE user_id = '<reviewer-user-id>' AND revoked_at IS NULL;
+```
+
+Set `role='reviewer'` or `'senior_reviewer'`; revocation sets `revoked_at`. Record the operator and change in the platform's privileged-access audit process. Never grant this role through business invitations or business membership APIs.
 
 ## Migration
 
