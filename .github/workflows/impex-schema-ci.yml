@@ -1,4 +1,4 @@
-# Identity, marketplace, RFQ, quotation and landed-cost workflows are covered by PostgreSQL-backed integration tests.
+# Identity, marketplace, supplier discovery, RFQ, quotation and landed-cost workflows are covered by PostgreSQL-backed integration tests.
 name: IMPEX Database Schema CI
 
 on:
@@ -19,10 +19,11 @@ on:
       - "docs/IMPEX_IMPORTER_ENTITY.md"
       - "docs/IMPEX_RFQ_QUOTATIONS.md"
       - "docs/IMPEX_LANDED_COST.md"
+      - "docs/IMPEX_SUPPLIER_DISCOVERY.md"
       - "database/schema/README.md"
       - ".github/workflows/impex-schema-ci.yml"
   pull_request:
-    branches: [main, feature/importer-entity, feat/rfq-quote-api, feat/quote-acceptance-orders, feat/landed-cost-base]
+    branches: [main, feature/importer-entity, feat/rfq-quote-api, feat/quote-acceptance-orders, feat/landed-cost-base, feat/supplier-discovery-base, feat/supplier-discovery]
     paths:
       - "database/schema/**"
       - "identity/**"
@@ -148,4 +149,4 @@ jobs:
           IMPEX_PUBLIC_BASE_URL: http://localhost:3000
         run: |
           python manage.py check
-          python -m unittest identity.tests identity.invitation_tests identity.company_verification_tests identity.catalog_tests identity.importer_tests identity.rfq_tests identity.landed_cost_tests identity.fx_tests -v
+          python -m unittest identity.tests identity.invitation_tests identity.company_verification_tests identity.catalog_tests identity.importer_tests identity.rfq_tests identity.landed_cost_tests identity.fx_tests identity.supplier_discovery_tests -v
