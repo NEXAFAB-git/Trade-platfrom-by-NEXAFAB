@@ -20,6 +20,7 @@ from django.conf import settings
 from django.db import connection
 from django.test import Client
 from django.core.management import call_command
+from django.utils import timezone
 
 from .security import create_session, hash_secret
 
@@ -27,6 +28,7 @@ from .security import create_session, hash_secret
 class BusinessInvitationFlowTests(unittest.TestCase):
     def setUp(self):
         self.client = Client()
+        self.outbox_start = timezone.now()
         self.ip = f"203.0.113.{(uuid.uuid4().int % 200) + 1}"
         self.owner_id = str(uuid.uuid4())
         self.invitee_id = str(uuid.uuid4())
@@ -78,7 +80,7 @@ class BusinessInvitationFlowTests(unittest.TestCase):
             cursor.execute("DELETE FROM impex_buyer_business WHERE id = %s", [self.business_id])
             cursor.execute("DELETE FROM impex_auth_session WHERE user_id IN (%s, %s)", [self.owner_id, self.invitee_id])
             cursor.execute("DELETE FROM impex_user WHERE id IN (%s, %s)", [self.owner_id, self.invitee_id])
-            cursor.execute("DELETE FROM impex_email_outbox WHERE recipient IN (%s, %s)", [self.owner_email, self.invitee_email])
+            cursor.execute("DELETE FROM impex_email_outbox WHERE created_at >= %s", [self.outbox_start])
             for action in ("business-invitation-create", "business-invitation-accept"):
                 for ip in (self.ip, "unknown"):
                     cursor.execute("DELETE FROM impex_auth_rate_limit WHERE key_hash = %s",
