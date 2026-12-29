@@ -174,12 +174,13 @@ class ComtradeAdapterTests(unittest.TestCase):
         with patch.dict(os.environ,{"UN_COMTRADE_API_KEY":""}), \
              patch("identity.comtrade._request_json",return_value=payload) as request, \
              patch("identity.comtrade.time.sleep") as sleep:
-            result=fetch_trade_records(reporter_code=586,partner_code=756,
+            result=fetch_trade_records(reporter_code=586,partner_code="all",
                 flow_code="X",hs_code="6302",periods=["2024","2023"])
         self.assertEqual(result["metadata"]["provider_mode"],"public_preview")
         self.assertEqual(result["metadata"]["record_count"],2)
         self.assertEqual(request.call_count,2)
         self.assertIn("period=2024",request.call_args_list[0].args[0])
+        self.assertIn("partnerCode=all",request.call_args_list[0].args[0])
         self.assertIn("period=2023",request.call_args_list[1].args[0])
         sleep.assert_called_once_with(1.05)
 
