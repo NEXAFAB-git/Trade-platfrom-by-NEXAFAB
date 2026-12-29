@@ -16,7 +16,7 @@ This repository contains the Django-based IMPEX backend application, canonical P
 - Company verification and reviewer workflows.
 - Normalized product catalog, categories, HS-code references and verified supplier marketplace.
 - Importer profiles and private sourcing requirements.
-- RFQ creation, supplier invitations, quote submission/review, quote acceptance, immutable commercial snapshots and supplier-specific IMPEX order records with status history.
+- RFQ creation, supplier invitations, versioned supplier quote revisions, quote acceptance, immutable commercial snapshots and supplier-specific IMPEX order records with status history.
 - Versioned landed-cost estimates with per-component FX provenance and explicit partial-result handling.
 - Annual merchandise trade-statistics search through UN Comtrade, source-backed country references and business-scoped search history.
 - Shipment and container records, manual/provider events, optional Vizion webhook tracking and active/history search APIs.
