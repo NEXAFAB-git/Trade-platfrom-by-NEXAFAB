@@ -170,7 +170,7 @@ def supplier_discovery(request,business_id):
             "business_id":r[0],"name":r[1],"legal_name":r[2],"country_code":r[3].strip(),
             "supplier_type":r[4],"description":r[5],"city":r[6],"region":r[7],"website":r[8],
             "capabilities":_json_value(r[9]),"certifications":_json_value(r[10]),
-            "published_listing_count":r[11],"manufacturer_declared":bool(r[12]),
+            "published_listing_count":r[11],"manufacturer_declared":(r[4]=="manufacturer" or bool(r[12])),
             "discovery_source":"IMPEX verified supplier marketplace",
             "match_reasons":reasons,"matching_listings":listing_map[r[0]]
         })
