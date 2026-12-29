@@ -44,29 +44,15 @@ def _authenticated(request):
 
 
 def _business_actor(business_id, actor_id, lock_business=False):
-    with connection.cursor() as cursor:
-        if lock_business:
-            cursor.execute(
-                "SELECT id, status FROM impex_buyer_business WHERE id = %s AND deleted_at IS NULL FOR UPDATE",
-                [business_id],
-            )
-        else:
-            cursor.execute(
-                "SELECT id, status FROM impex_buyer_business WHERE id = %s AND deleted_at IS NULL",
-                [business_id],
-            )
-        business = cursor.fetchone()
-        if not business or business[1] != "active":
-            return None, None
-        cursor.execute(
-            """SELECT role FROM impex_buyer_membership
-               WHERE business_id = %s AND actor_id = %s
-                 AND status = 'active' AND deleted_at IS NULL
-               ORDER BY created_at LIMIT 1""",
-            [business_id, actor_id],
-        )
-        membership = cursor.fetchone()
-    return business, membership[0] if membership else None
+    # Delegate all membership and business-state checks to the canonical
+    # authorization resolver introduced on main.
+    from .authorization import resolve_business_access
+    context, status = resolve_business_access(
+        {"id": actor_id}, business_id, lock=lock_business
+    )
+    if status != 200 or not context:
+        return None, None
+    return (context["business_id"], context["business_status"]), context["role"]
 
 
 def _invitation_audit(actor_id, business_id, action, invitation_id, request):
