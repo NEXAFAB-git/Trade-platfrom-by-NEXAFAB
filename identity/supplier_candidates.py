@@ -252,11 +252,14 @@ def import_supplier_candidates(request,business_id):
                 if manual_source:
                     if source_url and not _domain(source_url):
                         raise ValueError("source_record_url must be a valid HTTP or HTTPS URL.")
-                    source_url=source_url or website or ""
+                    source_url=source_url or website or (row.get("evidence_url") or "").strip()
                 elif not _source_url_allowed(source_url,source[2]):
                     raise ValueError("source_record_url must belong to the selected source's approved domain.")
                 evidence=(row.get("evidence_url") or "").strip() or source_url
-                if evidence and not (_source_url_allowed(evidence,source[2]) or (domain and _domain(evidence)==domain)):
+                if manual_source:
+                    if not _domain(evidence):
+                        raise ValueError("A valid evidence_url is required for manual submissions.")
+                elif not (_source_url_allowed(evidence,source[2]) or (domain and _domain(evidence)==domain)):
                     raise ValueError("evidence_url must be on the source domain or the candidate's official website.")
                 if not evidence:
                     raise ValueError("evidence_url is required.")
