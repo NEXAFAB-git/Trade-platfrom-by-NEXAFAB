@@ -15,7 +15,7 @@ def db():
             """TRUNCATE impex_saleor_webhook_event, impex_trade_order,
             impex_trade_order_group, impex_supplier_quote_item, impex_supplier_quote,
             impex_rfq_invitation, impex_rfq_item, impex_rfq, impex_offer_price,
-            impex_supplier_listing, impex_product CASCADE"""
+            impex_supplier_listing, impex_product, impex_buyer_business CASCADE"""
         )
         conn.execute(
             """INSERT INTO impex_buyer_business
