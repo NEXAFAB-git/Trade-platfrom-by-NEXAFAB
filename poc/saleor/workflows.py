@@ -8,15 +8,11 @@ from typing import Any
 
 from psycopg import Connection
 
+from poc.saleor.money import format_money
+
 
 def new_id() -> str:
     return str(uuid.uuid4())
-
-
-def _decimal_text(value: Decimal) -> str:
-    """Serialize a database Decimal without insignificant trailing zeroes."""
-    normalized = value.normalize()
-    return format(normalized, "f")
 
 
 def create_supplier_offer(
@@ -24,6 +20,7 @@ def create_supplier_offer(
     saleor_variant_id: str, saleor_warehouse_id: str, sku: str,
     currency: str, unit_price: Decimal, unit: str, min_quantity: int,
 ) -> str:
+    format_money(unit_price, currency)
     offer_id = new_id()
     conn.execute(
         """INSERT INTO impex_supplier_offer
@@ -90,6 +87,7 @@ def submit_quote(
         raise ValueError("Quote must match the RFQ product, requested quantity and unit")
     if offer[1] != currency or offer[2] != unit or quantity < offer[3]:
         raise ValueError("Quote currency/unit must match the offer and meet its MOQ")
+    format_money(unit_price, currency)
     quote_id = new_id()
     conn.execute(
         """INSERT INTO impex_supplier_quote
@@ -106,13 +104,14 @@ def list_supplier_quotes(
     conn: Connection, *, supplier_business_id: str, rfq_id: str
 ) -> list[dict[str, Any]]:
     rows = conn.execute(
-        """SELECT id,currency,unit_price::text,unit,quantity,validity_date::text,
+        """SELECT id,currency,unit_price,unit,quantity,validity_date::text,
         delivery_terms,status FROM impex_supplier_quote
         WHERE rfq_id=%s AND supplier_business_id=%s ORDER BY id""",
         (rfq_id, supplier_business_id),
     ).fetchall()
     return [
-        dict(zip(("id","currency","unit_price","unit","quantity","validity_date","delivery_terms","status"), row))
+        dict(zip(("id","currency","unit_price","unit","quantity","validity_date","delivery_terms","status"),
+                 (row[0], row[1], format_money(row[2], row[1].strip()), *row[3:])))
         for row in rows
     ]
 
@@ -144,7 +143,7 @@ def accept_quote(
         "supplier_business_id": supplier_id, "offer_id": offer_id,
         "product_id": product_id, "saleor_variant_id": variant_id,
         "saleor_warehouse_id": warehouse_id, "currency": currency,
-        "unit_price": _decimal_text(unit_price), "unit": unit, "quantity": quantity,
+        "unit_price": format_money(unit_price, currency.strip()), "unit": unit, "quantity": quantity,
         "validity_date": str(validity), "delivery_terms": terms,
     }
     group_id = new_id()
@@ -173,7 +172,7 @@ def accept_quote(
             "lines": [{
                 "variantId": variant_id,
                 "quantity": quantity,
-                "price": _decimal_text(unit_price),
+                "price": format_money(unit_price, currency.strip()),
             }],
         },
     }
