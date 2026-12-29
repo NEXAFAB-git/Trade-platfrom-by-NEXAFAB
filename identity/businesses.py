@@ -49,7 +49,7 @@ def business_context(request, business_id):
         return error
     return JsonResponse({"business": {
         "id": context["business_id"], "name": context["business_name"],
-        "country_code": context["country_code"], "status": context["business_status"],
+        "country_code": context["country_code"], "legal_name": context["legal_name"], "status": context["business_status"],
     }, "membership": {
         "id": context["membership_id"], "role": context["role"],
         "member_number": context["member_number"],
