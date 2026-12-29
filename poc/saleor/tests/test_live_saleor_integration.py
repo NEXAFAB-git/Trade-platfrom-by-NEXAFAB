@@ -55,7 +55,7 @@ def live_saleor_order() -> dict:
           edges { node { id slug currencyCode isActive } }
         }
         products(first: 30) {
-          edges { node { id name variants { id name } } }
+          edges { node { id name variants(first: 20) { edges { node { id name } } } } }
         }
         warehouses(first: 20) {
           edges {
