@@ -77,6 +77,7 @@ def _calculate_tariff_duty(rows,customs_value,quantity,unit,gross_weight,net_wei
         specific_converted=Decimal("0")
         fx_rate=None
         fx_metadata=None
+        specific_basis=None
         if rate_type in {"ad_valorem","compound"}:
             if customs_value is None:
                 missing.append("customs_value")
@@ -104,6 +105,7 @@ def _calculate_tariff_duty(rows,customs_value,quantity,unit,gross_weight,net_wei
             else:
                 basis=None
                 missing_name="specific_unit_"+str(specific_unit)
+            specific_basis=basis
             if basis is None:
                 missing.append(missing_name)
             else:
@@ -129,15 +131,13 @@ def _calculate_tariff_duty(rows,customs_value,quantity,unit,gross_weight,net_wei
             "specific_rate_amount":str(specific_amount) if specific_amount is not None else None,
             "specific_rate_currency":currency.strip() if currency else None,
             "specific_unit":specific_unit,
-            "specific_basis":str(basis) if rate_type in {"specific","compound"} and 'basis' in locals() and basis is not None else None,
+            "specific_basis":str(specific_basis) if specific_basis is not None else None,
             "specific_base_amount":str(specific_base),
             "specific_duty_base_currency_amount":str(specific_converted),
             "specific_fx":fx_metadata,
             "calculated_amount":str(component_amount),"source_notes":notes,
             "calculation_basis":_json_value(basis_json)
         })
-        if 'basis' in locals():
-            del basis
     return (None if missing else total),results,sorted(set(missing))
 
 
