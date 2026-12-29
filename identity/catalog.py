@@ -106,6 +106,15 @@ def product_collection(request):
     category_id, hs_code_id = data.get("category_id"), data.get("hs_code_id")
     product_id = str(uuid.uuid4())
     with connection.cursor() as cursor:
+        cursor.execute(
+            """SELECT verification_status FROM impex_buyer_business
+               WHERE id=%s AND status='active' AND deleted_at IS NULL""", [business_id],
+        )
+        business = cursor.fetchone()
+        if not business:
+            return JsonResponse({"detail": "Business not found."}, status=404)
+        if business[0] != "approved":
+            return JsonResponse({"detail": "Company verification must be approved before adding products to the shared catalog."}, status=409)
         if category_id:
             cursor.execute("SELECT 1 FROM impex_product_category WHERE id=%s AND is_active", [category_id])
             if not cursor.fetchone():
