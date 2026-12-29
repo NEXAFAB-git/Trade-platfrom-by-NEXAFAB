@@ -104,7 +104,7 @@ def create_invitation(request, business_id):
         payload = _body(request)
         email = normalize_email(payload.get("email", ""))
         role = payload.get("role", "buyer")
-        if role not in ALLOWED_INVITATION_ROLES:
+        if not isinstance(role, str) or role not in ALLOWED_INVITATION_ROLES:
             return _error("The requested invitation role is not allowed.", 400)
 
         invitation_id = str(uuid.uuid4())
@@ -202,10 +202,10 @@ def list_invitations(request, business_id):
     session = _authenticated(request)
     if not session:
         return _error("Authentication required.", 401)
-    business, actor_role = _business_actor(business_id, session["id"])
-    if not business or actor_role not in {"owner", "procurement_manager"}:
-        return _error("Business invitation permission denied.", 403)
     with transaction.atomic():
+        business, actor_role = _business_actor(business_id, session["id"], lock_business=True)
+        if not business or actor_role not in {"owner", "procurement_manager"}:
+            return _error("Business invitation permission denied.", 403)
         with connection.cursor() as cursor:
             cursor.execute(
                 """UPDATE impex_buyer_invitation
@@ -388,7 +388,7 @@ def invitation_status(request):
         return response
     except ValueError as exc:
         return _error(str(exc), 400)
-    if not token or len(token) > 256:
+    if not isinstance(token, str) or not token or len(token) > 256:
         return _error("Invitation is invalid, expired, or unavailable.", 400)
     with connection.cursor() as cursor:
         cursor.execute(
