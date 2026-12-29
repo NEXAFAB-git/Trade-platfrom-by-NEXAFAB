@@ -13,7 +13,6 @@ from django.db import connection, transaction
 from django.views.decorators.http import require_GET, require_POST
 
 from .security import current_session, audit_event, enforce_rate_limit, RateLimitExceeded
-from .authorization import ROLE_PERMISSIONS
 
 MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
 ALLOWED_DOCUMENT_TYPES = {
@@ -62,85 +61,6 @@ def _is_reviewer(actor_id):
         )
         row = cursor.fetchone()
     return row[0] if row else None
-
-
-@require_POST
-def create_business(request):
-    actor = current_session(request)
-    if not actor:
-        return _error("Authentication required.", 401)
-    try:
-        enforce_rate_limit("business-create", request, limit=10, window_seconds=3600)
-    except RateLimitExceeded as exc:
-        response = _error("Too many business creation attempts. Please try again later.", 429)
-        response["Retry-After"] = str(exc.retry_after)
-        return response
-    if request.content_type != "application/json" or len(request.body) > 16384:
-        return _error("A JSON request body is required.", 400)
-    try:
-        data = json.loads(request.body or b"{}")
-    except (json.JSONDecodeError, UnicodeDecodeError):
-        return _error("Request body must be valid JSON.", 400)
-    if not isinstance(data, dict):
-        return _error("JSON body must be an object.", 400)
-    name = data.get("name")
-    country = data.get("country_code")
-    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 200:
-        return _error("A valid company name is required.", 400)
-    if not isinstance(country, str) or len(country.strip()) != 2 or not country.strip().isalpha():
-        return _error("country_code must be a two-letter ISO country code.", 400)
-    fields = {
-        "legal_name": 250, "registration_number": 100, "tax_identifier": 100,
-        "business_type": 80, "address_line1": 250, "address_line2": 250,
-        "city": 100, "postal_code": 30, "website": 300, "contact_phone": 40,
-    }
-    values = {}
-    for key, limit in fields.items():
-        value = data.get(key)
-        if value is not None and (not isinstance(value, str) or len(value.strip()) > limit):
-            return _error(f"{key} must be a string of at most {limit} characters.", 400)
-        values[key] = value.strip() if isinstance(value, str) and value.strip() else None
-    business_id = str(uuid.uuid4())
-    membership_id = str(uuid.uuid4())
-    with transaction.atomic():
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """INSERT INTO impex_buyer_business
-                   (id,name,legal_name,country_code,status,created_by_actor_id,
-                    registration_number,tax_identifier,business_type,address_line1,
-                    address_line2,city,postal_code,website,contact_phone,verification_status)
-                   VALUES (%s,%s,%s,%s,'active',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'not_submitted')""",
-                [business_id, name.strip(), values["legal_name"], country.strip().upper(),
-                 actor["id"], values["registration_number"], values["tax_identifier"],
-                 values["business_type"], values["address_line1"], values["address_line2"],
-                 values["city"], values["postal_code"], values["website"], values["contact_phone"]],
-            )
-            cursor.execute(
-                """INSERT INTO impex_buyer_member_counter (business_id,last_number)
-                   VALUES (%s,1)""", [business_id],
-            )
-            cursor.execute(
-                """INSERT INTO impex_buyer_membership
-                   (id,business_id,actor_id,role,status,member_number)
-                   VALUES (%s,%s,%s,'owner','active','MEM-000001')""",
-                [membership_id, business_id, actor["id"]],
-            )
-    with connection.cursor() as cursor:
-        cursor.execute(
-            """INSERT INTO impex_audit_event
-               (id,actor_user_id,business_id,action,target_type,target_id,ip_address,metadata)
-               VALUES (%s,%s,%s,'business.created','business',%s,%s,%s::jsonb)""",
-            [str(uuid.uuid4()),actor["id"],business_id,business_id,
-             request.META.get("REMOTE_ADDR"),json.dumps({"verification_status":"not_submitted"})],
-        )
-    return JsonResponse({
-        "business": {"id": business_id, "name": name.strip(),
-                     "legal_name": values["legal_name"], "country_code": country.strip().upper(),
-                     "status": "active", "verification_status": "not_submitted"},
-        "membership": {"id": membership_id, "role": "owner", "member_number": "MEM-000001"},
-        "permissions": sorted(ROLE_PERMISSIONS["owner"]),
-    }, status=201)
-
 
 
 @require_POST
