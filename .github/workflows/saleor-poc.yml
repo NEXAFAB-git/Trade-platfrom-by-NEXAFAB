@@ -92,7 +92,31 @@ jobs:
         run: python -m pip install -r poc/saleor/requirements.txt
       - name: Pull exact Saleor 3.23.56 image
         run: docker pull ghcr.io/saleor/saleor:3.23.56@sha256:fc94aa6d43ae95f84889df672300f47f1e4869503ba469a03e88210b0d0b3444
-      - name: Start isolated Saleor API
+      - name: Apply Saleor migrations before starting the API
+        run: |
+          docker run --rm --network host --entrypoint python3 \
+            --env DATABASE_URL=postgres://saleor:saleor@127.0.0.1:5433/saleor \
+            --env CACHE_URL=redis://127.0.0.1:6380/0 \
+            --env CELERY_BROKER_URL=redis://127.0.0.1:6380/1 \
+            --env SECRET_KEY=impex-live-integration-only-secret \
+            --env DEFAULT_CHANNEL_SLUG=default-channel \
+            --env ALLOWED_HOSTS=localhost,127.0.0.1 \
+            --env DEBUG=True \
+            ghcr.io/saleor/saleor:3.23.56@sha256:fc94aa6d43ae95f84889df672300f47f1e4869503ba469a03e88210b0d0b3444 \
+            manage.py migrate --noinput
+      - name: Populate disposable Saleor catalog and admin before starting the API
+        run: |
+          docker run --rm --network host --entrypoint python3 \
+            --env DATABASE_URL=postgres://saleor:saleor@127.0.0.1:5433/saleor \
+            --env CACHE_URL=redis://127.0.0.1:6380/0 \
+            --env CELERY_BROKER_URL=redis://127.0.0.1:6380/1 \
+            --env SECRET_KEY=impex-live-integration-only-secret \
+            --env DEFAULT_CHANNEL_SLUG=default-channel \
+            --env ALLOWED_HOSTS=localhost,127.0.0.1 \
+            --env DEBUG=True \
+            ghcr.io/saleor/saleor:3.23.56@sha256:fc94aa6d43ae95f84889df672300f47f1e4869503ba469a03e88210b0d0b3444 \
+            manage.py populatedb --createsuperuser
+      - name: Start isolated Saleor API after database initialization
         run: |
           docker run --detach --name saleor-api --network host \
             --env DATABASE_URL=postgres://saleor:saleor@127.0.0.1:5433/saleor \
@@ -103,10 +127,6 @@ jobs:
             --env ALLOWED_HOSTS=localhost,127.0.0.1 \
             --env DEBUG=True \
             ghcr.io/saleor/saleor:3.23.56@sha256:fc94aa6d43ae95f84889df672300f47f1e4869503ba469a03e88210b0d0b3444
-      - name: Apply Saleor migrations and create disposable sample catalog/admin
-        run: |
-          docker exec saleor-api python3 manage.py migrate --noinput
-          docker exec saleor-api python3 manage.py populatedb --createsuperuser
       - name: Wait for Saleor GraphQL API
         run: |
           for attempt in $(seq 1 60); do
