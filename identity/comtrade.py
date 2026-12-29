@@ -57,6 +57,7 @@ def fetch_trade_records(*, reporter_code, partner_code, flow_code, hs_code, peri
     api_key=os.getenv("UN_COMTRADE_API_KEY","").strip()
     records=[]
     elapsed=[]
+    request_urls_by_period={}
     if api_key:
         params={
             "reporterCode":str(reporter_code),"partnerCode":str(partner_code),
@@ -66,6 +67,7 @@ def fetch_trade_records(*, reporter_code, partner_code, flow_code, hs_code, peri
         url=f"{BASE_URL}/data/v1/get/C/A/HS?{urlencode(params)}"
         payload=_request_json(url,api_key)
         records.extend(payload["data"])
+        request_urls_by_period={period:url for period in periods}
         elapsed.append(payload.get("elapsedTime"))
         mode="registered_data_api"
         truncated=len(records)>=100000
@@ -83,6 +85,7 @@ def fetch_trade_records(*, reporter_code, partner_code, flow_code, hs_code, peri
             }
             url=f"{BASE_URL}/public/v1/preview/C/A/HS?{urlencode(params)}"
             payload=_request_json(url)
+            request_urls_by_period[period]=url
             period_records=payload["data"]
             records.extend(period_records)
             elapsed.append(payload.get("elapsedTime"))
@@ -95,5 +98,6 @@ def fetch_trade_records(*, reporter_code, partner_code, flow_code, hs_code, peri
             "periods":periods,"record_count":len(records),
             "limit_per_period":limit_per_period,"truncated":truncated,
             "elapsed_time":elapsed,"source_url":"https://comtrade.un.org/data/",
+            "request_urls_by_period":request_urls_by_period,
         },
     }
