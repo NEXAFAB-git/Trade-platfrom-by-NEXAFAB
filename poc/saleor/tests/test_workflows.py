@@ -164,3 +164,56 @@ def test_supplier_fixtures_are_not_misrepresented_as_buyer_businesses(db):
     ).fetchone()
     assert supplier == ("supplier-x",)
     assert legacy_buyer is None
+
+
+def test_saleor_order_create_is_not_retried_after_ambiguous_failure(db):
+    import pytest
+    from poc.saleor.workflows import (
+        SaleorOrderReconciliationRequired, create_saleor_order_for_accepted_quote,
+    )
+    _, _, quote_id = seed_two_quotes(db)
+    accepted = accept_quote(db, buyer_business_id="buyer-a", quote_id=quote_id,
+        buyer_email="buyer@example.test", saleor_channel_id="channel-id")
+
+    class TimeoutSaleor:
+        calls = 0
+        def create_draft_order(self, **kwargs):
+            self.calls += 1
+            raise TimeoutError("response lost after request")
+
+    saleor = TimeoutSaleor()
+    with pytest.raises(SaleorOrderReconciliationRequired):
+        create_saleor_order_for_accepted_quote(db, accepted=accepted, saleor_client=saleor)
+    assert saleor.calls == 1
+    assert db.execute(
+        "SELECT status,external_reference FROM impex_trade_order WHERE trade_order_group_id=%s",
+        (accepted["trade_order_group_id"],),
+    ).fetchone() == (
+        "reconciliation_required",
+        f"impex:{accepted['trade_order_group_id']}:{accepted['supplier_business_id']}",
+    )
+    with pytest.raises(SaleorOrderReconciliationRequired):
+        create_saleor_order_for_accepted_quote(db, accepted=accepted, saleor_client=saleor)
+    assert saleor.calls == 1
+
+
+def test_saleor_order_create_success_is_idempotent_on_local_retry(db):
+    from poc.saleor.workflows import create_saleor_order_for_accepted_quote
+    _, _, quote_id = seed_two_quotes(db)
+    accepted = accept_quote(db, buyer_business_id="buyer-a", quote_id=quote_id,
+        buyer_email="buyer@example.test", saleor_channel_id="channel-id")
+
+    class CountingSaleor:
+        calls = 0
+        def create_draft_order(self, **kwargs):
+            self.calls += 1
+            assert kwargs["external_reference"] == (
+                f"impex:{accepted['trade_order_group_id']}:{accepted['supplier_business_id']}"
+            )
+            return {"id": "saleor-order-once"}
+
+    saleor = CountingSaleor()
+    first = create_saleor_order_for_accepted_quote(db, accepted=accepted, saleor_client=saleor)
+    second = create_saleor_order_for_accepted_quote(db, accepted=accepted, saleor_client=saleor)
+    assert first == second == "saleor-order-once"
+    assert saleor.calls == 1
