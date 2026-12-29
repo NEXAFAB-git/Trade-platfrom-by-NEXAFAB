@@ -62,7 +62,7 @@ Use the official local-development platform:
 https://github.com/saleor/saleor-platform
 https://docs.saleor.io/setup/docker-compose
 
-Use Saleor Core `ghcr.io/saleor/saleor:3.23.56` and a compatible 3.23 Dashboard. The Saleor database belongs exclusively to Saleor. Set `SALEOR_GRAPHQL_URL` and `SALEOR_APP_TOKEN` locally; never commit credentials. The adapter's unit tests use mocked GraphQL responses. Live draft-order creation, negotiated-price preservation and supplier-specific fulfillment remain integration gates.
+Use Saleor Core `ghcr.io/saleor/saleor:3.23.56` and a compatible 3.23 Dashboard. The Saleor database belongs exclusively to Saleor. Set `SALEOR_GRAPHQL_URL` and `SALEOR_APP_TOKEN` locally; never commit credentials. The adapter's unit tests use mocked GraphQL responses. The `saleor-3-23-live-integration` GitHub Actions job separately starts the pinned Saleor Core 3.23.56 image with a disposable Saleor PostgreSQL database and Valkey cache. It creates a sample catalog/admin, creates a draft order with a negotiated line price, verifies the persisted order-line price and override flag, completes the order, and fulfills it from the explicitly selected warehouse. The live tests create no production records and do not use the Saleor database for IMPEX persistence.
 
 ## Explicitly deferred
 
