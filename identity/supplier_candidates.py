@@ -312,11 +312,15 @@ def import_supplier_candidates(request,business_id):
                             manufacturer_claimed,employee_count,year_established,certifications,
                             profile_summary,source_record_url,evidence_url,source_data_status,created_by_user_id)
                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s,
-                                   %s,%s,%s,%s::jsonb,%s,%s,%s,%s,%s)""",
+                                   %s,%s,%s,%s::jsonb,%s,%s,%s,%s,%s)
+                           ON CONFLICT DO NOTHING RETURNING id""",
                         [candidate_id,business_id,source[0],source_record_id,name,normalized,website,domain,
                          country,province,city,supplier_type,json.dumps(categories),json.dumps(hs_codes),
                          email,manufacturer,employees,established,json.dumps(certifications),summary,
                          source_url,evidence,initial_status,context["actor"]["id"]])
+                    if not cursor.fetchone():
+                        duplicates+=1
+                        continue
                     cursor.execute(
                         """INSERT INTO impex_supplier_candidate_event
                            (id,candidate_id,actor_business_id,actor_user_id,action,to_status,notes,metadata)
