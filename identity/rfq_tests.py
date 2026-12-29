@@ -1,0 +1,165 @@
+from __future__ import annotations
+
+import json
+import os
+import unittest
+import uuid
+from datetime import date, timedelta
+from decimal import Decimal
+
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "impex.settings")
+os.environ.setdefault("IMPEX_COOKIE_SECURE", "false")
+import django
+django.setup()
+
+from django.conf import settings
+from django.db import connection
+from django.test import Client
+
+from .security import hash_secret
+
+
+class RFQWorkflowTests(unittest.TestCase):
+    def setUp(self):
+        self.buyer_user = str(uuid.uuid4())
+        self.supplier_user = str(uuid.uuid4())
+        self.buyer_id = str(uuid.uuid4())
+        self.supplier_id = str(uuid.uuid4())
+        self.product_id = str(uuid.uuid4())
+        self.listing_id = str(uuid.uuid4())
+        self.offer_id = str(uuid.uuid4())
+        self.buyer_session = "rfq-buyer-" + uuid.uuid4().hex
+        self.supplier_session = "rfq-supplier-" + uuid.uuid4().hex
+        self.buyer = Client()
+        self.supplier = Client()
+        self.outsider = Client()
+        self.ip = "10.94.21.8"
+        with connection.cursor() as c:
+            c.execute(
+                """INSERT INTO impex_user (id,email,status,email_verified_at)
+                   VALUES (%s,%s,'active',now()),(%s,%s,'active',now())""",
+                [self.buyer_user,f"rfq-buyer-{uuid.uuid4().hex}@example.test",
+                 self.supplier_user,f"rfq-supplier-{uuid.uuid4().hex}@example.test"])
+            c.execute(
+                """INSERT INTO impex_auth_session (id,user_id,token_hash,expires_at,ip_address)
+                   VALUES (%s,%s,%s,now()+interval '1 day',%s),
+                          (%s,%s,%s,now()+interval '1 day',%s)""",
+                [str(uuid.uuid4()),self.buyer_user,hash_secret(self.buyer_session),self.ip,
+                 str(uuid.uuid4()),self.supplier_user,hash_secret(self.supplier_session),self.ip])
+            for bid, name, actor in ((self.buyer_id,"RFQ Buyer",self.buyer_user),(self.supplier_id,"RFQ Supplier",self.supplier_user)):
+                c.execute(
+                    """INSERT INTO impex_buyer_business (id,name,country_code,status,created_by_actor_id)
+                       VALUES (%s,%s,'PK','active',%s)""",[bid,name,actor])
+                c.execute("UPDATE impex_buyer_business SET verification_status='approved' WHERE id=%s",[bid])
+                c.execute(
+                    """INSERT INTO impex_buyer_membership (id,business_id,actor_id,role,status,member_number)
+                       VALUES (%s,%s,%s,'owner','active','MEM-000001')""",
+                    [str(uuid.uuid4()),bid,actor])
+            c.execute(
+                "INSERT INTO impex_business_trade_role (id,business_id,role,status) VALUES (%s,%s,'importer','active')",
+                [str(uuid.uuid4()),self.buyer_id])
+            c.execute(
+                "INSERT INTO impex_business_trade_role (id,business_id,role,status) VALUES (%s,%s,'supplier','active')",
+                [str(uuid.uuid4()),self.supplier_id])
+            c.execute(
+                """INSERT INTO impex_supplier_profile (business_id,country_code,publication_status)
+                   VALUES (%s,'PK','published')""",[self.supplier_id])
+            c.execute(
+                """INSERT INTO impex_product (id,name,is_active) VALUES (%s,'Cotton towel',true)""",
+                [self.product_id])
+            c.execute(
+                """INSERT INTO impex_supplier_listing
+                   (id,supplier_business_id,product_id,sku,status,publication_status)
+                   VALUES (%s,%s,%s,'TOWEL-001','active','published')""",
+                [self.listing_id,self.supplier_id,self.product_id])
+            c.execute(
+                """INSERT INTO impex_offer_price
+                   (id,supplier_listing_id,currency,unit_price,unit,min_quantity,source_status)
+                   VALUES (%s,%s,'USD',2.50,'piece',100,'verified')""",
+                [self.offer_id,self.listing_id])
+        self.buyer.cookies[settings.SESSION_COOKIE_NAME] = self.buyer_session
+        self.supplier.cookies[settings.SESSION_COOKIE_NAME] = self.supplier_session
+
+    def tearDown(self):
+        with connection.cursor() as c:
+            c.execute("DELETE FROM impex_audit_event WHERE business_id=ANY(%s)",[[self.buyer_id,self.supplier_id]])
+            c.execute("DELETE FROM impex_supplier_quote WHERE rfq_id IN (SELECT id FROM impex_rfq WHERE buyer_business_id=%s)",[self.buyer_id])
+            c.execute("DELETE FROM impex_rfq WHERE buyer_business_id=%s",[self.buyer_id])
+            c.execute("DELETE FROM impex_offer_price WHERE id=%s",[self.offer_id])
+            c.execute("DELETE FROM impex_supplier_listing WHERE id=%s",[self.listing_id])
+            c.execute("DELETE FROM impex_product WHERE id=%s",[self.product_id])
+            c.execute("DELETE FROM impex_supplier_profile WHERE business_id=%s",[self.supplier_id])
+            c.execute("DELETE FROM impex_business_trade_role WHERE business_id=ANY(%s)",[[self.buyer_id,self.supplier_id]])
+            c.execute("DELETE FROM impex_buyer_membership WHERE business_id=ANY(%s)",[[self.buyer_id,self.supplier_id]])
+            c.execute("DELETE FROM impex_buyer_business WHERE id=ANY(%s)",[[self.buyer_id,self.supplier_id]])
+            c.execute("DELETE FROM impex_auth_session WHERE user_id=ANY(%s)",[[self.buyer_user,self.supplier_user]])
+            c.execute("DELETE FROM impex_user WHERE id=ANY(%s)",[[self.buyer_user,self.supplier_user]])
+
+    def post_json(self, client, path, payload):
+        return client.post(path,data=json.dumps(payload),content_type="application/json",REMOTE_ADDR=self.ip)
+
+    def create_rfq(self):
+        return self.post_json(self.buyer,f"/api/businesses/{self.buyer_id}/rfqs",{
+            "destination_country":"CH",
+            "requested_delivery_date":(date.today()+timedelta(days=60)).isoformat(),
+            "buyer_details":{"incoterm":"FOB"},
+            "supplier_business_ids":[self.supplier_id],
+            "items":[{"product_id":self.product_id,"quantity":"500","unit":"piece",
+                      "specifications":{"gsm":500,"material":"cotton"}}],
+        })
+
+    def test_buyer_creates_private_rfq_and_supplier_sees_only_invitation(self):
+        created=self.create_rfq()
+        self.assertEqual(created.status_code,201,created.content)
+        rfq_id=created.json()["rfq"]["id"]
+        self.assertEqual(len(created.json()["rfq"]["items"]),1)
+        listed=self.buyer.get(f"/api/businesses/{self.buyer_id}/rfqs")
+        self.assertEqual(listed.status_code,200)
+        self.assertEqual(listed.json()["pagination"]["total"],1)
+        invitations=self.supplier.get(f"/api/businesses/{self.supplier_id}/rfq-invitations")
+        self.assertEqual(invitations.status_code,200)
+        self.assertEqual(invitations.json()["pagination"]["total"],1)
+        self.assertEqual(invitations.json()["invitations"][0]["rfq_id"],rfq_id)
+        detail=self.supplier.get(f"/api/businesses/{self.supplier_id}/rfq-invitations/{rfq_id}")
+        self.assertEqual(detail.status_code,200,detail.content)
+        self.assertEqual(detail.json()["rfq"]["items"][0]["specifications"]["gsm"],500)
+        self.assertEqual(self.outsider.get(f"/api/businesses/{self.buyer_id}/rfqs").status_code,401)
+
+    def test_invited_supplier_submits_quote_and_buyer_can_review_it(self):
+        created=self.create_rfq()
+        self.assertEqual(created.status_code,201,created.content)
+        rfq_id=created.json()["rfq"]["id"]
+        item_id=created.json()["rfq"]["items"][0]["id"]
+        validity=(date.today()+timedelta(days=30)).isoformat()
+        quote=self.post_json(self.supplier,f"/api/businesses/{self.supplier_id}/rfqs/{rfq_id}/quotes",{
+            "items":[{"rfq_item_id":item_id,"supplier_listing_id":self.listing_id,
+                      "offer_price_id":self.offer_id,"currency":"USD","unit_price":"2.35",
+                      "unit":"piece","quantity":"500","validity_date":validity,
+                      "delivery_terms":"FOB Karachi"}]})
+        self.assertEqual(quote.status_code,201,quote.content)
+        quotes=self.buyer.get(f"/api/businesses/{self.buyer_id}/rfqs/{rfq_id}/quotes")
+        self.assertEqual(quotes.status_code,200,quotes.content)
+        self.assertEqual(len(quotes.json()["quotes"]),1)
+        self.assertEqual(Decimal(quotes.json()["quotes"][0]["items"][0]["unit_price"]),Decimal("2.35"))
+        supplier_quotes=self.supplier.get(f"/api/businesses/{self.supplier_id}/rfqs/{rfq_id}/quotes")
+        self.assertEqual(supplier_quotes.status_code,200,supplier_quotes.content)
+        self.assertEqual(len(supplier_quotes.json()["quotes"]),1)
+        duplicate=self.post_json(self.supplier,f"/api/businesses/{self.supplier_id}/rfqs/{rfq_id}/quotes",{
+            "items":[{"rfq_item_id":item_id,"supplier_listing_id":self.listing_id,
+                      "offer_price_id":self.offer_id,"currency":"USD","unit_price":"2.35",
+                      "unit":"piece","quantity":"500","validity_date":validity,
+                      "delivery_terms":"FOB Karachi"}]})
+        self.assertEqual(duplicate.status_code,404)
+
+    def test_supplier_cannot_quote_uninvited_or_mismatched_listing(self):
+        created=self.create_rfq()
+        self.assertEqual(created.status_code,201,created.content)
+        rfq_id=created.json()["rfq"]["id"]
+        path=f"/api/businesses/{self.supplier_id}/rfqs/{rfq_id}/quotes"
+        declined=self.post_json(self.supplier,f"/api/businesses/{self.supplier_id}/rfq-invitations/{rfq_id}/response",{"action":"decline"})
+        self.assertEqual(declined.status_code,200,declined.content)
+        item_id=created.json()["rfq"]["items"][0]["id"]
+        quote=self.post_json(self.supplier,path,{"items":[{"rfq_item_id":item_id,"supplier_listing_id":self.listing_id,
+            "offer_price_id":self.offer_id,"currency":"USD","unit_price":"2.35","unit":"piece",
+            "quantity":"500","validity_date":(date.today()+timedelta(days=30)).isoformat(),"delivery_terms":"FOB"}]})
+        self.assertEqual(quote.status_code,404)

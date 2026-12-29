@@ -1,7 +1,13 @@
 from django.urls import path
-from . import businesses, catalog, company_verification, importers
+from . import businesses, catalog, company_verification, importers, rfqs
 
 urlpatterns = [
+    path("<str:business_id>/rfqs", rfqs.rfq_collection, name="rfq-collection"),
+    path("<str:business_id>/rfqs/<str:rfq_id>", rfqs.rfq_detail, name="rfq-detail"),
+    path("<str:business_id>/rfq-invitations", rfqs.supplier_rfq_invitations, name="supplier-rfq-invitations"),
+    path("<str:business_id>/rfq-invitations/<str:rfq_id>", rfqs.supplier_rfq_detail, name="supplier-rfq-detail"),
+    path("<str:business_id>/rfq-invitations/<str:rfq_id>/response", rfqs.respond_to_rfq_invitation, name="supplier-rfq-invitation-response"),
+    path("<str:business_id>/rfqs/<str:rfq_id>/quotes", rfqs.rfq_quotes, name="rfq-quotes"),
     path("<str:business_id>/importer-profile", importers.importer_profile, name="importer-profile"),
     path("<str:business_id>/sourcing-requirements", importers.sourcing_requirement_collection, name="importer-sourcing-requirements"),
     path("<str:business_id>/sourcing-requirements/<str:requirement_id>", importers.sourcing_requirement_detail, name="importer-sourcing-requirement-detail"),
