@@ -330,7 +330,7 @@ def supplier_listing_collection(request, business_id):
                 """INSERT INTO impex_supplier_listing
                    (id,supplier_business_id,product_id,saleor_variant_id,saleor_warehouse_id,
                     sku,origin_country,lead_time_days,status,title,description,updated_by_user_id,publication_status)
-                   VALUES (%s,%s,%s,NULL,NULL,%s,%s,%s,'draft',%s,%s,%s,%s)""",
+                   VALUES (%s,%s,%s,NULL,NULL,%s,%s,%s,'active',%s,%s,%s,%s)""",
                 [listing_id,business_id,product_id,sku.strip(),origin.upper() if origin else None,
                  lead,title,description,context["actor"]["id"],publication],
             )
@@ -339,7 +339,7 @@ def supplier_listing_collection(request, business_id):
                    (id,supplier_listing_id,currency,unit_price,unit,min_quantity,valid_from,valid_until)
                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
                 [price_id,listing_id,currency.upper(),amount,unit.strip(),minimum,
-                 price.get("valid_from"),price.get("valid_until")],
+                 valid_from,valid_until],
             )
     return JsonResponse({"listing_id": listing_id, "offer_price_id": price_id,
                          "publication_status": publication}, status=201)
@@ -473,11 +473,32 @@ def supplier_listing_detail(request, business_id, listing_id):
     return JsonResponse({"detail": "Supplier listing updated.", "publication_status": publication})
 
 
-@require_http_methods(["POST"])
+@require_http_methods(["GET", "POST"])
 def supplier_listing_offer_collection(request, business_id, listing_id):
     context, error = authorize_request(request, business_id, "supplier.manage")
     if error:
         return error
+    if request.method == "GET":
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """SELECT p.id,p.currency,p.unit_price,p.unit,p.min_quantity,p.valid_from,
+                          p.valid_until,p.source_status,p.created_at
+                   FROM impex_offer_price p JOIN impex_supplier_listing l ON l.id=p.supplier_listing_id
+                   WHERE l.id=%s AND l.supplier_business_id=%s
+                   ORDER BY p.created_at DESC,p.id""", [listing_id,business_id],
+            )
+            rows = cursor.fetchall()
+        if not rows:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT 1 FROM impex_supplier_listing WHERE id=%s AND supplier_business_id=%s", [listing_id,business_id])
+                if not cursor.fetchone():
+                    return JsonResponse({"detail": "Supplier listing not found."}, status=404)
+        return JsonResponse({"offers": [
+            {"id":r[0],"currency":r[1].strip(),"unit_price":str(r[2]),"unit":r[3],
+             "min_quantity":str(r[4]),"valid_from":r[5].isoformat() if r[5] else None,
+             "valid_until":r[6].isoformat() if r[6] else None,"source_status":r[7],
+             "created_at":r[8].isoformat()} for r in rows
+        ]})
     data, error = _json_body(request)
     if error:
         return error
@@ -501,6 +522,14 @@ def supplier_listing_offer_collection(request, business_id, listing_id):
     if start and end and end < start:
         return JsonResponse({"detail": "valid_until cannot be earlier than valid_from."}, status=400)
     price_id = str(uuid.uuid4())
+    from datetime import date
+    try:
+        valid_from = date.fromisoformat(price["valid_from"]) if price.get("valid_from") else None
+        valid_until = date.fromisoformat(price["valid_until"]) if price.get("valid_until") else None
+    except (TypeError, ValueError):
+        return JsonResponse({"detail": "Offer validity dates must use YYYY-MM-DD."}, status=400)
+    if valid_from and valid_until and valid_until < valid_from:
+        return JsonResponse({"detail": "valid_until cannot be earlier than valid_from."}, status=400)
     with connection.cursor() as cursor:
         cursor.execute(
             """SELECT id FROM impex_supplier_listing
