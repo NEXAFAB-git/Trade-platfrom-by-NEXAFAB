@@ -243,6 +243,139 @@ def trade_intelligence_search_detail(request,business_id,search_id):
 
 
 
+
+def _decimal_text(value):
+    return str(value) if value is not None else None
+
+
+def _percentage(numerator,denominator):
+    if numerator is None or denominator is None or denominator==0:
+        return None
+    return (numerator/denominator*Decimal("100")).quantize(Decimal("0.01"))
+
+
+@require_http_methods(["GET"])
+def trade_intelligence_search_analysis(request,business_id,search_id):
+    context,error=authorize_request(request,business_id,"procurement.read")
+    if error:
+        return error
+    try:
+        top_n=int(request.GET.get("top_n","20"))
+    except (TypeError,ValueError):
+        return JsonResponse({"detail":"top_n must be an integer."},status=400)
+    if not 1<=top_n<=50:
+        return JsonResponse({"detail":"top_n must be between 1 and 50."},status=400)
+    with connection.cursor() as cursor:
+        cursor.execute(SEARCH_SELECT+" WHERE id=%s AND business_id=%s",[search_id,business_id])
+        search=cursor.fetchone()
+        if not search:
+            return JsonResponse({"detail":"Trade intelligence search not found."},status=404)
+        filters=_json_value(search[1])
+        cursor.execute(
+            """SELECT COALESCE(sum(trade_value),0),COALESCE(sum(net_weight_kg),0),
+                      count(*),count(*) FILTER (WHERE estimation_flag=true),
+                      count(*) FILTER (WHERE estimation_flag IS NULL)
+               FROM impex_trade_statistic_record WHERE search_id=%s""",[search_id])
+        total_value,total_weight,record_count,estimated_count,unknown_estimate_count=cursor.fetchone()
+        cursor.execute(
+            """SELECT period,COALESCE(sum(trade_value),0),COALESCE(sum(net_weight_kg),0),
+                      count(*),count(*) FILTER (WHERE estimation_flag=true)
+               FROM impex_trade_statistic_record WHERE search_id=%s
+               GROUP BY period ORDER BY period""",[search_id])
+        annual_rows=cursor.fetchall()
+        cursor.execute(
+            """SELECT r.partner_code,r.partner_iso,
+                      COALESCE(c.name,'UN Comtrade area '||r.partner_code::text),
+                      COALESCE(sum(r.trade_value),0),COALESCE(sum(r.net_weight_kg),0),count(*)
+               FROM impex_trade_statistic_record r
+               LEFT JOIN impex_trade_country_reference c ON c.reporter_code=r.partner_code
+               WHERE r.search_id=%s
+               GROUP BY r.partner_code,r.partner_iso,c.name
+               ORDER BY sum(r.trade_value) DESC NULLS LAST,r.partner_code
+               LIMIT %s""",[search_id,top_n])
+        partner_rows=cursor.fetchall()
+        cursor.execute(
+            """SELECT hs_code,COALESCE(max(commodity_description),''),COALESCE(sum(trade_value),0),
+                      COALESCE(sum(net_weight_kg),0),count(*)
+               FROM impex_trade_statistic_record WHERE search_id=%s
+               GROUP BY hs_code ORDER BY sum(trade_value) DESC NULLS LAST,hs_code LIMIT %s""",
+            [search_id,top_n])
+        hs_rows=cursor.fetchall()
+        cursor.execute(
+            """SELECT quantity_unit,COALESCE(sum(quantity),0),count(*)
+               FROM impex_trade_statistic_record WHERE search_id=%s AND quantity IS NOT NULL
+               GROUP BY quantity_unit ORDER BY quantity_unit NULLS FIRST""",[search_id])
+        quantity_rows=cursor.fetchall()
+
+    annual=[]
+    for row in annual_rows:
+        annual.append({"period":row[0],"trade_value_usd":_decimal_text(row[1]),
+                       "net_weight_kg":_decimal_text(row[2]),"record_count":row[3],
+                       "estimated_record_count":row[4],"year_over_year_growth_pct":None,
+                       "comparison_period":None})
+    for index in range(1,len(annual)):
+        previous=annual[index-1]
+        current=annual[index]
+        previous_value=Decimal(previous["trade_value_usd"])
+        current_value=Decimal(current["trade_value_usd"])
+        current["year_over_year_growth_pct"]=_decimal_text(
+            ((current_value-previous_value)/previous_value*Decimal("100")).quantize(Decimal("0.01"))
+            if previous_value else None)
+        current["comparison_period"]=previous["period"]
+
+    total_value=Decimal(total_value or 0)
+    total_weight=Decimal(total_weight or 0)
+    partners=[]
+    for row in partner_rows:
+        value=Decimal(row[3] or 0)
+        weight=Decimal(row[4] or 0)
+        partners.append({
+            "partner_code":row[0],"partner_iso":row[1].strip() if row[1] else None,
+            "partner_name":row[2],"trade_value_usd":_decimal_text(value),
+            "share_pct":_decimal_text(_percentage(value,total_value)),
+            "net_weight_kg":_decimal_text(weight),
+            "value_per_kg_usd":_decimal_text((value/weight).quantize(Decimal("0.0001")) if weight else None),
+            "record_count":row[5]
+        })
+    hs_codes=[{"hs_code":r[0],"description":r[1],"trade_value_usd":_decimal_text(r[2]),
+               "net_weight_kg":_decimal_text(r[3]),"record_count":r[4]} for r in hs_rows]
+    quantity_units=[{"unit":r[0],"quantity":_decimal_text(r[1]),"record_count":r[2]} for r in quantity_rows]
+
+    latest_growth=annual[-1]["year_over_year_growth_pct"] if annual else None
+    direction=filters.get("trade_direction")
+    if not direction:
+        direction={"X":"export","M":"import"}.get(filters.get("flow_code"),"trade")
+    market_side="destination markets" if direction=="export" else (
+        "origin/supplier markets" if direction=="import" else "trade partners")
+    signal="insufficient_history"
+    if latest_growth is not None:
+        growth=Decimal(latest_growth)
+        signal="growing_trade_flow" if growth>0 else "declining_trade_flow" if growth<0 else "flat_trade_flow"
+    partial=search[4]=="partial" or bool(_json_value(search[6]).get("truncated"))
+    return JsonResponse({
+        "search":_search_row(search),
+        "summary":{
+            "trade_direction":direction,"market_side":market_side,
+            "total_trade_value_usd":_decimal_text(total_value),
+            "total_net_weight_kg":_decimal_text(total_weight),
+            "value_per_kg_usd":_decimal_text((total_value/total_weight).quantize(Decimal("0.0001")) if total_weight else None),
+            "record_count":record_count,"estimated_record_count":estimated_count,
+            "unknown_estimation_flag_count":unknown_estimate_count,
+            "estimated_record_share_pct":_decimal_text(_percentage(Decimal(estimated_count),Decimal(record_count))) if record_count else None,
+            "quantity_by_unit":quantity_units,"partial_data":partial
+        },
+        "annual_trend":annual,
+        "top_partner_markets":partners,
+        "top_hs_codes":hs_codes,
+        "market_signal":{
+            "signal":signal,"latest_period":annual[-1]["period"] if annual else None,
+            "latest_growth_pct":latest_growth,
+            "interpretation":"Historical reported trade-flow indicator only; it is not a demand forecast, supplier verification or price quote.",
+            "partial_data_warning":"Partner rankings and growth indicators may be incomplete when the source result is truncated." if partial else None
+        }
+    })
+
+
 def _reference_date(value):
     if not value:
         return None
