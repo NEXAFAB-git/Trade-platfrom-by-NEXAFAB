@@ -318,10 +318,11 @@ def trade_intelligence_search_analysis(request,business_id,search_id):
         current=annual[index]
         previous_value=Decimal(previous["trade_value_usd"])
         current_value=Decimal(current["trade_value_usd"])
+        adjacent_year=int(current["period"])==int(previous["period"])+1
         current["year_over_year_growth_pct"]=_decimal_text(
             ((current_value-previous_value)/previous_value*Decimal("100")).quantize(Decimal("0.01"))
-            if previous_value else None)
-        current["comparison_period"]=previous["period"]
+            if previous_value and adjacent_year else None)
+        current["comparison_period"]=previous["period"] if adjacent_year else None
 
     total_value=Decimal(total_value or 0)
     total_weight=Decimal(total_weight or 0)
