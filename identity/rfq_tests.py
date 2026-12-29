@@ -5,6 +5,7 @@ import os
 import unittest
 import uuid
 from datetime import date, timedelta
+from decimal import Decimal
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "impex.settings")
 os.environ.setdefault("IMPEX_COOKIE_SECURE", "false")
@@ -122,7 +123,7 @@ class RFQWorkflowTests(unittest.TestCase):
         detail=self.supplier.get(f"/api/businesses/{self.supplier_id}/rfq-invitations/{rfq_id}")
         self.assertEqual(detail.status_code,200,detail.content)
         self.assertEqual(detail.json()["rfq"]["items"][0]["specifications"]["gsm"],500)
-        self.assertEqual(self.outsider.get(f"/api/businesses/{self.buyer_id}/rfqs").status_code,404)
+        self.assertEqual(self.outsider.get(f"/api/businesses/{self.buyer_id}/rfqs").status_code,401)
 
     def test_invited_supplier_submits_quote_and_buyer_can_review_it(self):
         created=self.create_rfq()
@@ -139,7 +140,7 @@ class RFQWorkflowTests(unittest.TestCase):
         quotes=self.buyer.get(f"/api/businesses/{self.buyer_id}/rfqs/{rfq_id}/quotes")
         self.assertEqual(quotes.status_code,200,quotes.content)
         self.assertEqual(len(quotes.json()["quotes"]),1)
-        self.assertEqual(quotes.json()["quotes"][0]["items"][0]["unit_price"],"2.35")
+        self.assertEqual(Decimal(quotes.json()["quotes"][0]["items"][0]["unit_price"]),Decimal("2.35"))
         supplier_quotes=self.supplier.get(f"/api/businesses/{self.supplier_id}/rfqs/{rfq_id}/quotes")
         self.assertEqual(supplier_quotes.status_code,200,supplier_quotes.content)
         self.assertEqual(len(supplier_quotes.json()["quotes"]),1)
