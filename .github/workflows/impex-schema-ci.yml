@@ -22,7 +22,7 @@ on:
       - "database/schema/README.md"
       - ".github/workflows/impex-schema-ci.yml"
   pull_request:
-    branches: [main, feature/importer-entity, feat/rfq-quote-api, feat/quote-acceptance-orders]
+    branches: [main, feature/importer-entity, feat/rfq-quote-api, feat/quote-acceptance-orders, feat/landed-cost-base]
     paths:
       - "database/schema/**"
       - "identity/**"
