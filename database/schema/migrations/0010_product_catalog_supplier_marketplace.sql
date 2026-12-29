@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS impex_supplier_profile (
   public_name text NULL,
   description text NULL,
   supplier_type text NOT NULL DEFAULT 'trader'
-    CHECK (supplier_type IN ('manufacturer','trader','distributor',' exporter','service_provider')),
+    CHECK (supplier_type IN ('manufacturer','trader','distributor','exporter','service_provider')),
   website text NULL,
   contact_email text NULL,
   contact_phone text NULL,
