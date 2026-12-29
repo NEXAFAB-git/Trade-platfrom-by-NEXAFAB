@@ -13,6 +13,7 @@ from django.views.decorators.http import require_http_methods
 
 from .authorization import authorize_request
 from .catalog import _json_body, _page, _json_value
+from .security import enforce_rate_limit, RateLimitExceeded
 from .comtrade import (
     fetch_trade_records, ComtradeUnavailable, ComtradeRateLimited,
     ComtradeAuthenticationError, ComtradeQueryError,
@@ -71,9 +72,6 @@ def _record_value(value):
 
 
 def _source_record_id(record):
-    stable=record.get("datasetCode")
-    if stable is not None:
-        return str(stable)
     canonical=json.dumps(record,sort_keys=True,separators=(",",":"),default=str)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
@@ -159,6 +157,12 @@ def trade_intelligence_searches(request,business_id):
         filters=_normalize_search(data)
     except ValueError as exc:
         return JsonResponse({"detail":str(exc)},status=400)
+    try:
+        enforce_rate_limit("trade_intelligence_search",request,limit=5,window_seconds=900)
+    except RateLimitExceeded as exc:
+        response=JsonResponse({"detail":"Trade intelligence search rate limit exceeded."},status=429)
+        response["Retry-After"]=str(exc.retry_after)
+        return response
     try:
         result=fetch_trade_records(
             reporter_code=filters["reporter_code"],partner_code=filters["partner_code"],
