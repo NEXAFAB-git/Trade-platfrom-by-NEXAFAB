@@ -10,11 +10,20 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
 
 from .authorization import authorize_request
-from .catalog import _json_body
+from .catalog import _json_body, _page
 
 
 IMPORTER_TYPES = {"manufacturer", "wholesaler", "retailer", "distributor", "trading_company", "other"}
 REQUIREMENT_STATUSES = {"draft", "active", "paused", "closed", "cancelled"}
+
+
+def _parse_iso_date(value):
+    if not isinstance(value, str):
+        raise ValueError("Date must use YYYY-MM-DD.")
+    parsed = date.fromisoformat(value)
+    if parsed.isoformat() != value:
+        raise ValueError("Date must use YYYY-MM-DD.")
+    return parsed
 
 
 def _string_list(value, field, max_items=50, max_length=100):
@@ -145,10 +154,24 @@ def sourcing_requirement_collection(request, business_id):
     if error:
         return error
     if request.method == "GET":
+        page, size = _page(request)
+        if page is None:
+            return JsonResponse({"detail": "page and page_size must be integers."}, status=400)
         with connection.cursor() as cursor:
-            cursor.execute(REQUIREMENT_SELECT + " WHERE importer_business_id=%s ORDER BY created_at DESC,id", [business_id])
+            cursor.execute(
+                "SELECT count(*) FROM impex_importer_sourcing_requirement WHERE importer_business_id=%s",
+                [business_id],
+            )
+            total = cursor.fetchone()[0]
+            cursor.execute(
+                REQUIREMENT_SELECT + " WHERE importer_business_id=%s ORDER BY created_at DESC,id LIMIT %s OFFSET %s",
+                [business_id, size, (page - 1) * size],
+            )
             rows = cursor.fetchall()
-        return JsonResponse({"requirements": [_requirement(row) for row in rows]})
+        return JsonResponse({
+            "requirements": [_requirement(row) for row in rows],
+            "pagination": {"page": page, "page_size": size, "total": total},
+        })
 
     data, error = _json_body(request, 32768)
     if error:
@@ -190,9 +213,9 @@ def sourcing_requirement_collection(request, business_id):
     except ValueError as exc:
         return JsonResponse({"detail": str(exc)}, status=400)
     delivery = data.get("target_delivery_date")
-    if delivery:
+    if delivery is not None:
         try:
-            delivery = date.fromisoformat(delivery)
+            delivery = _parse_iso_date(delivery)
         except (TypeError, ValueError):
             return JsonResponse({"detail": "target_delivery_date must use YYYY-MM-DD."}, status=400)
     status = data.get("status", "draft")
@@ -275,16 +298,25 @@ def sourcing_requirement_detail(request, business_id, requirement_id):
         value = data["target_delivery_date"]
         if value is not None:
             try:
-                value = date.fromisoformat(value)
+                value = _parse_iso_date(value)
             except (TypeError, ValueError):
                 return JsonResponse({"detail": "target_delivery_date must use YYYY-MM-DD or null."}, status=400)
         assignments.append("target_delivery_date=%s"); params.append(value)
     assignments.append("updated_at=now()")
-    with connection.cursor() as cursor:
-        cursor.execute(
-            f"UPDATE impex_importer_sourcing_requirement SET {', '.join(assignments)} "
-            "WHERE id=%s AND importer_business_id=%s",
-            params + [requirement_id,business_id])
-        cursor.execute(REQUIREMENT_SELECT + " WHERE id=%s", [requirement_id])
-        updated = cursor.fetchone()
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"UPDATE impex_importer_sourcing_requirement SET {', '.join(assignments)} "
+                "WHERE id=%s AND importer_business_id=%s RETURNING id",
+                params + [requirement_id,business_id])
+            if not cursor.fetchone():
+                return JsonResponse({"detail": "Sourcing requirement not found."}, status=404)
+            cursor.execute(
+                """INSERT INTO impex_audit_event
+                   (id,actor_user_id,business_id,action,target_type,target_id,ip_address,metadata)
+                   VALUES (%s,%s,%s,'importer.sourcing_requirement_updated','sourcing_requirement',%s,%s,%s::jsonb)""",
+                [str(uuid.uuid4()),context["actor"]["id"],business_id,requirement_id,
+                 request.META.get("REMOTE_ADDR"),json.dumps({"updated_fields": sorted(data)})])
+            cursor.execute(REQUIREMENT_SELECT + " WHERE id=%s", [requirement_id])
+            updated = cursor.fetchone()
     return JsonResponse({"requirement": _requirement(updated)})
