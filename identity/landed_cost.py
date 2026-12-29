@@ -384,8 +384,12 @@ def landed_cost_collection(request, business_id):
     for key in ("freight","insurance"):
         if key not in normalized:
             missing.append(key)
-    if duty_rate is None:
+    if duty_rate is None and not tariff_schedule:
         missing.append("duty_rate_pct")
+    if tariff_schedule:
+        missing.extend(tariff_duty_missing)
+        if tariff_schedule[11]!="complete_duty_components":
+            missing.append("tariff_component_coverage")
     if tax_rate is None:
         missing.append("tax_rate_pct")
     if customs_value is None:
@@ -394,6 +398,7 @@ def landed_cost_collection(request, business_id):
         missing.append("import_duty")
     if tax is None:
         missing.append("import_tax")
+    missing=sorted(set(missing))
     known_total=sum(base_amounts.values(),Decimal("0"))+(duty or Decimal("0"))+(tax or Decimal("0"))
     try:
         known_total=_bounded_money(known_total,"known_subtotal")
