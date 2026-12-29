@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS impex_tariff_schedule (
   source_url text NOT NULL,
   legal_reference text NULL,
   data_status text NOT NULL CHECK (data_status IN ('official','non_binding','manual_review')),
+  coverage_status text NOT NULL DEFAULT 'partial' CHECK (coverage_status IN ('partial','base_duty_only','complete_duty_components')),
   raw_record jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(raw_record)='object'),
   source_retrieved_at timestamptz NOT NULL DEFAULT now(),
   created_at timestamptz NOT NULL DEFAULT now(),
