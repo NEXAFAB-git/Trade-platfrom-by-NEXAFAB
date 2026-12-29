@@ -13,6 +13,8 @@ from django.conf import settings
 from django.db import connection,DatabaseError,transaction
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
+from django.core.management import call_command
+from io import StringIO
 
 from .security import hash_secret
 
@@ -89,9 +91,12 @@ class SupplierCandidateImportTests(unittest.TestCase):
             data='{"status":"contact_approved"}',content_type="application/json")
         self.assertEqual(blocked_response.status_code,409)
 
+        call_command("review_supplier_source",code="tdap_hems_exhibitors_2025",
+                     data_use_status="contact_permitted",
+                     terms_evidence_url="https://hems.tdap.gov.pk/terms",
+                     notes="Operator reviewed source data-use terms.",
+                     reviewed_by="test-operator",stdout=StringIO())
         with connection.cursor() as c:
-            c.execute(
-                "UPDATE impex_supplier_source_registry SET data_use_status='contact_permitted' WHERE code='tdap_hems_exhibitors_2025'")
             c.execute(
                 """INSERT INTO impex_buyer_business
                    (id,name,country_code,status,verification_status,created_by_actor_id)
