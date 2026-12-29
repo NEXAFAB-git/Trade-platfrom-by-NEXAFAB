@@ -44,10 +44,10 @@ Acceptance: unverified accounts cannot use protected workflows; credentials/toke
 - [x] Add buyer/supplier workflow and authorization tests.
 
 ## Phase 4 — Trade Intelligence
-- [ ] Define provider adapters and source-provenance requirements.
-- [ ] Implement exactly the eight approved initial filters.
-- [ ] Define normalized import/export and shipment-data contracts.
-- [ ] Add source coverage/freshness indicators and correction/removal handling.
+- [x] Define the UN Comtrade provider adapter, official country-code reference cache and source-provenance requirements for annual merchandise trade statistics.
+- [ ] Implement exactly the eight approved initial filters (annual HS/import-export/country trade statistics are implemented; shipment/container/vessel/status filters still require a separate reliable source).
+- [x] Define the normalized annual import/export statistics contract; shipment-data contract remains open.
+- [x] Store provider mode, exact request URLs, retrieval timestamps, raw records, and preview truncation state. Automated correction/removal handling remains open.
 
 ## Phase 5 — Landed Cost
 - [x] Define versioned calculation inputs and outputs.
