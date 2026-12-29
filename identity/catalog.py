@@ -323,6 +323,14 @@ def supplier_listing_collection(request, business_id):
         return JsonResponse({"detail": "unit_price must be non-negative and min_quantity positive."}, status=400)
     if not isinstance(currency, str) or len(currency) != 3 or not currency.isalpha() or not isinstance(unit, str) or not unit.strip() or len(unit) > 40:
         return JsonResponse({"detail": "A three-letter currency and unit basis are required."}, status=400)
+    from datetime import date
+    try:
+        valid_from = date.fromisoformat(price["valid_from"]) if price.get("valid_from") else None
+        valid_until = date.fromisoformat(price["valid_until"]) if price.get("valid_until") else None
+    except (TypeError, ValueError):
+        return JsonResponse({"detail": "Offer validity dates must use YYYY-MM-DD."}, status=400)
+    if valid_from and valid_until and valid_until < valid_from:
+        return JsonResponse({"detail": "valid_until cannot be earlier than valid_from."}, status=400)
     price_id = str(uuid.uuid4())
     with transaction.atomic():
         with connection.cursor() as cursor:
@@ -522,14 +530,6 @@ def supplier_listing_offer_collection(request, business_id, listing_id):
     if start and end and end < start:
         return JsonResponse({"detail": "valid_until cannot be earlier than valid_from."}, status=400)
     price_id = str(uuid.uuid4())
-    from datetime import date
-    try:
-        valid_from = date.fromisoformat(price["valid_from"]) if price.get("valid_from") else None
-        valid_until = date.fromisoformat(price["valid_until"]) if price.get("valid_until") else None
-    except (TypeError, ValueError):
-        return JsonResponse({"detail": "Offer validity dates must use YYYY-MM-DD."}, status=400)
-    if valid_from and valid_until and valid_until < valid_from:
-        return JsonResponse({"detail": "valid_until cannot be earlier than valid_from."}, status=400)
     with connection.cursor() as cursor:
         cursor.execute(
             """SELECT id FROM impex_supplier_listing
