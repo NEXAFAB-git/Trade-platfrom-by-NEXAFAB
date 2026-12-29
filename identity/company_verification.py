@@ -275,12 +275,6 @@ def submit_company_verification(request, business_id):
                    WHERE id=%s""",
                 [business_id],
             )
-            cursor.execute(
-                """UPDATE impex_business_document SET review_status='pending',
-                       reviewer_note=NULL, reviewed_by_user_id=NULL, reviewed_at=NULL
-                   WHERE business_id=%s AND deleted_at IS NULL""",
-                [business_id],
-            )
     audit_event(actor["id"], "business.verification_submitted", "business", business_id, request)
     return JsonResponse({"detail": "Company submitted for manual verification.", "verification_status": "submitted"})
 
@@ -345,8 +339,14 @@ def review_company(request, business_id):
             row = cursor.fetchone()
             if not row:
                 return _error("Company not found.", 404)
-            if row[0] not in {"submitted","in_review","needs_information"}:
+            if row[0] not in {"submitted","in_review"}:
                 return _error("Company is not awaiting review.", 409)
+            cursor.execute(
+                "SELECT 1 FROM impex_buyer_membership WHERE business_id=%s AND actor_id=%s AND status='active' AND deleted_at IS NULL",
+                [business_id,actor["id"]],
+            )
+            if cursor.fetchone():
+                return _error("Reviewers cannot decide applications for businesses they belong to.", 403)
             cursor.execute(
                 """UPDATE impex_buyer_business
                    SET verification_status=%s, verification_reviewed_at=CASE
@@ -359,13 +359,14 @@ def review_company(request, business_id):
                    WHERE id=%s""",
                 [decision,decision,actor["id"],note.strip() or None,decision,business_id],
             )
-            if decision in {"approved","rejected","needs_information"}:
+            if decision in {"approved","rejected"}:
                 cursor.execute(
                     """UPDATE impex_business_document
-                       SET review_status=CASE WHEN %s='approved' THEN 'accepted' ELSE 'rejected' END,
-                           reviewer_note=%s, reviewed_by_user_id=%s, reviewed_at=now()
+                       SET review_status=%s, reviewer_note=%s,
+                           reviewed_by_user_id=%s, reviewed_at=now()
                        WHERE business_id=%s AND deleted_at IS NULL AND review_status='pending'""",
-                    [decision,note.strip() or None,actor["id"],business_id],
+                    ["accepted" if decision == "approved" else "rejected",
+                     note.strip() or None,actor["id"],business_id],
                 )
     audit_event(actor["id"], f"business.verification_{decision}", "business", business_id, request)
     return JsonResponse({"detail": "Verification decision recorded.", "verification_status": decision})
