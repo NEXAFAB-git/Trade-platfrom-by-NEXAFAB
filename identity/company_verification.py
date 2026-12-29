@@ -29,6 +29,8 @@ def _private_storage():
     root = os.getenv("IMPEX_PRIVATE_DOCUMENT_ROOT", "").strip()
     if not root:
         raise RuntimeError("Private document storage is not configured.")
+    if not Path(root).expanduser().is_absolute():
+        raise RuntimeError("Private document storage path must be absolute.")
     path = Path(root).expanduser().resolve()
     if path == Path("/") or path == Path(settings.BASE_DIR).resolve() or Path(settings.BASE_DIR).resolve() in path.parents:
         raise RuntimeError("Private document storage must be outside the application directory.")
@@ -130,9 +132,22 @@ def company_verification_status(request, business_id):
     if not actor:
         return _error("Authentication required.", 401)
     row = _business_role(business_id, actor["id"])
-    if not row:
+    reviewer_role = _is_reviewer(actor["id"])
+    if not row and not reviewer_role:
         return _error("Business not found or access denied.", 404)
     with connection.cursor() as cursor:
+        cursor.execute(
+            """SELECT id, name, legal_name, country_code, registration_number,
+                      tax_identifier, business_type, address_line1, address_line2,
+                      city, postal_code, website, contact_phone, status,
+                      verification_status, verification_submitted_at,
+                      verification_reviewed_at, verification_decision_note
+               FROM impex_buyer_business WHERE id=%s AND deleted_at IS NULL""",
+            [business_id],
+        )
+        company = cursor.fetchone()
+        if not company:
+            return _error("Business not found.", 404)
         cursor.execute(
             """SELECT id, document_type, original_filename, byte_size, review_status,
                       reviewer_note, uploaded_at, reviewed_at
@@ -143,8 +158,16 @@ def company_verification_status(request, business_id):
         )
         docs = cursor.fetchall()
     return JsonResponse({
-        "business": {"id": row[0], "name": row[1], "status": row[2],
-                     "verification_status": row[3]},
+        "business": {"id": company[0], "name": company[1], "legal_name": company[2],
+                     "country_code": company[3], "registration_number": company[4],
+                     "tax_identifier": company[5], "business_type": company[6],
+                     "address_line1": company[7], "address_line2": company[8],
+                     "city": company[9], "postal_code": company[10], "website": company[11],
+                     "contact_phone": company[12], "status": company[13],
+                     "verification_status": company[14],
+                     "submitted_at": company[15].isoformat() if company[15] else None,
+                     "reviewed_at": company[16].isoformat() if company[16] else None,
+                     "decision_note": company[17]},
         "documents": [
             {"id": d[0], "document_type": d[1], "filename": d[2], "size_bytes": d[3],
              "review_status": d[4], "reviewer_note": d[5],
@@ -262,7 +285,8 @@ def submit_company_verification(request, business_id):
             cursor.execute(
                 """SELECT count(*) FILTER (WHERE document_type='registration_certificate')
                    FROM impex_business_document
-                   WHERE business_id=%s AND deleted_at IS NULL""",
+                   WHERE business_id=%s AND deleted_at IS NULL
+                     AND review_status IN ('pending','accepted')""",
                 [business_id],
             )
             if cursor.fetchone()[0] < 1:
