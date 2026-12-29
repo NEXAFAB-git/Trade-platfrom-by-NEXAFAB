@@ -23,7 +23,7 @@ pip install -r poc/saleor/requirements.txt
 export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/impex_poc
 python database/schema/apply.py
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f poc/saleor/schema/0001_saleor_commerce_poc.sql
-python -m pytest -q poc/saleor/tests
+python -m python -m pytest -q poc/saleor/tests
 ```
 
 On PowerShell:
