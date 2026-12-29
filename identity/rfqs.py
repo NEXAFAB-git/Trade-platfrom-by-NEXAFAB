@@ -402,6 +402,35 @@ def accept_rfq_quote(request, business_id, rfq_id, quote_id):
                    (id,buyer_business_id,rfq_id,status,accepted_quote_snapshot)
                    VALUES (%s,%s,%s,'accepted',%s::jsonb)""",
                 [group_id,business_id,rfq_id,json.dumps(snapshot,sort_keys=True)])
+            order_id=str(uuid.uuid4())
+            external_reference=f"IMX-{date.today():%Y%m%d}-{order_id[:8].upper()}"
+            warehouse_ids={item["saleor_warehouse_id"] for item in items_snapshot}
+            saleor_warehouse_id=next(iter(warehouse_ids)) if len(warehouse_ids)==1 else None
+            cursor.execute(
+                """INSERT INTO impex_trade_order
+                   (id,trade_order_group_id,supplier_business_id,external_reference,
+                    saleor_warehouse_id,status,accepted_at,created_at,updated_at)
+                   VALUES (%s,%s,%s,%s,%s,'accepted',now(),now(),now())""",
+                [order_id,group_id,supplier_id,external_reference,saleor_warehouse_id])
+            for item in items_snapshot:
+                line_snapshot=dict(item)
+                cursor.execute(
+                    """INSERT INTO impex_trade_order_item
+                       (id,trade_order_id,rfq_item_id,product_id,supplier_listing_id,offer_price_id,
+                        sku,product_name,currency,unit_price,unit,quantity,validity_date,
+                        delivery_terms,notes,line_snapshot)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb)""",
+                    [str(uuid.uuid4()),order_id,item["rfq_item_id"],item["product_id"],
+                     item["supplier_listing_id"],item["offer_price_id"],item["sku"],
+                     item["product_name"],item["currency"],item["unit_price"],item["unit"],
+                     item["quantity"],item["validity_date"],item["delivery_terms"],item["notes"],
+                     json.dumps(line_snapshot,sort_keys=True)])
+            cursor.execute(
+                """INSERT INTO impex_trade_order_event
+                   (id,trade_order_id,actor_business_id,actor_user_id,event_type,to_status,source,metadata)
+                   VALUES (%s,%s,%s,%s,'order_created','accepted','impex',%s::jsonb)""",
+                [str(uuid.uuid4()),order_id,business_id,context["actor"]["id"],
+                 json.dumps({"rfq_id":rfq_id,"quote_id":quote_id,"supplier_business_id":supplier_id})])
             cursor.execute(
                 "UPDATE impex_supplier_quote SET status='accepted',updated_at=now() WHERE id=%s AND status='submitted'",
                 [quote_id])
@@ -411,7 +440,8 @@ def accept_rfq_quote(request, business_id, rfq_id, quote_id):
             cursor.execute("UPDATE impex_rfq SET status='awarded',updated_at=now() WHERE id=%s AND status='open'",[rfq_id])
             _audit(request,context["actor"]["id"],business_id,"procurement.quote_accepted",
                    "trade_order_group",group_id,{"rfq_id":rfq_id,"quote_id":quote_id,"supplier_business_id":supplier_id})
-    return JsonResponse({"trade_order_group_id":group_id,"rfq_id":rfq_id,"quote_id":quote_id,
+    return JsonResponse({"trade_order_group_id":group_id,"trade_order_id":order_id,
+                         "external_reference":external_reference,"rfq_id":rfq_id,"quote_id":quote_id,
                          "supplier_business_id":supplier_id,"status":"accepted"},status=201)
 
 
