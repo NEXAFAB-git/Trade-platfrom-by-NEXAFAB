@@ -401,8 +401,9 @@ def rfq_quotes(request, business_id, rfq_id):
                                   b.verification_status,s.publication_status
                            FROM impex_supplier_listing l
                            JOIN impex_offer_price p ON p.supplier_listing_id=l.id
-                           JOIN impex_buyer_business b ON b.id=l.supplier_business_id
+                           JOIN impex_buyer_business b ON b.id=l.supplier_business_id AND b.status='active' AND b.deleted_at IS NULL
                            JOIN impex_supplier_profile s ON s.business_id=b.id
+                           JOIN impex_business_trade_role tr ON tr.business_id=b.id AND tr.role='supplier' AND tr.status='active'
                            WHERE l.id=%s AND p.id=%s AND l.supplier_business_id=%s""",
                         [listing_id,offer_id,business_id])
                     offer=cursor.fetchone()
