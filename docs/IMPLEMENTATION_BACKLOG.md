@@ -37,7 +37,8 @@ Acceptance: unverified accounts cannot use protected workflows; credentials/toke
 ## Phase 3 — Marketplace and RFQ
 - [ ] Implement supplier profiles, verification and approval.
 - [ ] Implement product/offer ownership mapping to Saleor.
-- [ ] Implement RFQ, RFQ items, supplier invitations and supplier quotes in IMPEX.
+- [x] Implement authenticated RFQ creation, listing, closure, supplier invitations and supplier quote submission/review in IMPEX.
+- [ ] Implement quote revisions/negotiation and quote acceptance with immutable commercial snapshots.
 - [ ] Implement quote acceptance and immutable commercial snapshots.
 - [ ] Implement supplier-specific order records and buyer-facing order grouping.
 - [ ] Add buyer/supplier workflow and authorization tests.
