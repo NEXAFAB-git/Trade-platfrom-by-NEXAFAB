@@ -178,7 +178,7 @@ def _persist_search(business_id,actor_id,filters,result):
                     result_count,source_metadata,retrieved_at)
                    VALUES (%s,%s,%s,%s::jsonb,%s,%s,%s,%s,%s::jsonb,%s)""",
                 [search_id,business_id,actor_id,json.dumps(filters),provider_name,metadata["provider_mode"],
-                 "partial" if metadata.get("truncated") else "complete",len(rows),
+                 "partial" if metadata.get("truncated") or metadata.get("provider_failures") else "complete",len(rows),
                  json.dumps(metadata),retrieved_at])
             for record in rows:
                 period=str(record.get("period") or record.get("refYear") or "")
@@ -191,6 +191,8 @@ def _persist_search(business_id,actor_id,filters,result):
                 reporter_code=numeric_code(record.get("reporterCode"))
                 partner_code=numeric_code(record.get("partnerCode"))
                 raw=json.dumps(record,default=str,separators=(",",":"))
+                record_provider=record.get("provider") or provider_name
+                record_source_url=record.get("sourceUrl") or metadata.get("request_urls_by_period",{}).get(period,metadata.get("source_url"))
                 cursor.execute(
                     """INSERT INTO impex_trade_statistic_record
                        (id,search_id,provider,source_record_id,period,period_frequency,
@@ -205,7 +207,7 @@ def _persist_search(business_id,actor_id,filters,result):
                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
                                %s,%s,%s,%s,NULL,%s,%s::jsonb,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                        ON CONFLICT (search_id,provider,source_record_id) DO NOTHING""",
-                    [str(uuid.uuid4()),search_id,provider_name,_source_record_id(record),period,
+                    [str(uuid.uuid4()),search_id,record_provider,_source_record_id(record),period,
                      "monthly" if len(period)==7 else "annual",reporter_code,record.get("reporterISO"),
                      partner_code,record.get("partnerISO"),
                      str(reporter_source_code) if reporter_source_code is not None else None,
@@ -220,8 +222,7 @@ def _persist_search(business_id,actor_id,filters,result):
                      _record_value(record.get("qty",record.get("quantity"))),
                      record.get("qtyUnitAbbr") or record.get("quantityUnit"),
                      record.get("legacyEstimationFlag") is True or record.get("isQtyEstimated") is True,
-                     metadata.get("request_urls_by_period",{}).get(period,metadata["source_url"]),
-                     raw,retrieved_at,record.get("suppressionStatus","unknown"),
+                     record_source_url,raw,retrieved_at,record.get("suppressionStatus","unknown"),
                      record.get("valuationBasis"),record.get("sourcePartnerName"),
                      _record_value(record.get("calculatedDuty")),_record_value(record.get("dutiableValue")),
                      _record_value(record.get("cifValue")),_record_value(record.get("chargesAmount")),
