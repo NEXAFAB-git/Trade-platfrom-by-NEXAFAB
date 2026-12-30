@@ -143,6 +143,10 @@ class ImporterEntityTests(unittest.TestCase):
         invalid=self.request_json(self.client,"post",path,payload)
         self.assertEqual(invalid.status_code,400)
         payload["target_delivery_date"]="2027-01-01"
+        payload["origin_countries"]=["Pakistan"]
+        invalid_origin=self.request_json(self.client,"post",path,payload)
+        self.assertEqual(invalid_origin.status_code,400)
+        payload["origin_countries"]=["PK"]
         valid=self.request_json(self.client,"post",path,payload)
         self.assertEqual(valid.status_code,201,valid.content)
 
@@ -152,6 +156,8 @@ class ImporterEntityTests(unittest.TestCase):
         self.assertEqual(invalid.status_code,400)
         malformed=self.request_json(self.client,"put",path,{"importer_type":[]})
         self.assertEqual(malformed.status_code,400)
+        invalid_country=self.request_json(self.client,"put",path,{"importing_countries":["Pakistan"]})
+        self.assertEqual(invalid_country.status_code,400)
         invalid_status=self.request_json(self.client,"put",path,{"profile_status":"published"})
         self.assertEqual(invalid_status.status_code,400)
         malformed_status=self.request_json(self.client,"put",path,{"profile_status":[]})
