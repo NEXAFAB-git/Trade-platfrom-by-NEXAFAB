@@ -143,6 +143,16 @@ class LandedCostTests(unittest.TestCase):
         self.assertEqual(response.status_code,400,response.content)
         self.assertIn("ISO date",response.json()["detail"])
 
+    def test_landed_cost_rejects_noncanonical_tariff_as_of_date(self):
+        response=self.post_json(
+            f"/api/businesses/{self.business_id}/landed-cost-scenarios",
+            {"name":"Invalid tariff date","origin_country":"PK","destination_country":"CH",
+             "quantity":"1","unit":"piece","base_currency":"CHF",
+             "tariff_schedule_id":"tariff-schedule-test","tariff_as_of":"20261230",
+             "components":{"goods_value":{"amount":"10","currency":"CHF"}}})
+        self.assertEqual(response.status_code,400,response.content)
+        self.assertIn("ISO date",response.json()["detail"])
+
     def test_tariff_source_registry_is_business_scoped(self):
         response=self.client.get(f"/api/businesses/{self.business_id}/tariffs/sources")
         self.assertEqual(response.status_code,200,response.content)
