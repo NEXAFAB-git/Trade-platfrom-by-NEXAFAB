@@ -3,3 +3,4 @@ argon2-cffi>=23.1,<26
 dj-database-url>=2.3,<3.0
 psycopg[binary]>=3.2,<4.0
 cryptography>=44,<47
+pycountry>=24.6,<26
