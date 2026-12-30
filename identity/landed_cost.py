@@ -410,19 +410,23 @@ def landed_cost_collection(request, business_id):
         "customs_value":str(customs_value) if customs_value is not None else None,
         "import_duty":str(duty) if duty is not None else None,
         "import_tax":str(tax) if tax is not None else None,
+        "tariff_schedule":tariff_snapshot,
+        "tariff_duty_components":tariff_component_results,
         "known_subtotal":str(known_total),
         "estimated_total":str(known_total) if complete else None,
         "completeness_status":"complete" if complete else "partial",
         "missing_inputs":missing,
         "formula":{
             "customs_value":"goods_value + freight + insurance",
-            "import_duty":"customs_value * duty_rate_pct / 100",
+            "import_duty":"official tariff components (ad-valorem and/or specific duty) when tariff_schedule_id is supplied; otherwise customs_value * duty_rate_pct / 100",
             "import_tax":"(customs_value + import_duty) * tax_rate_pct / 100",
             "known_subtotal":"all supplied cost components + calculated duty and tax",
         },
         "limitations":[
             "This is an indicative estimate, not a customs assessment or binding tariff ruling.",
-            "Duty and tax percentages are user-supplied assumptions; no official tariff determination is performed.",
+            "When an official tariff schedule is selected, the result uses the stored source-backed components and records source version, effective date and coverage; this remains an indicative estimate, not a binding customs assessment.",
+            "A tariff schedule marked partial or base_duty_only is not treated as a complete duty calculation; missing tariff coverage is reported.",
+            "Specific-duty components require their declared gross/net weight or quantity basis and a currency conversion rate.",
             "The tax-base formula is a generic estimate and must be checked against destination-country law.",
             "Incoterm is recorded for context and does not change this calculation formula.",
             "Freight and insurance are required to complete the generic customs-value calculation.",
@@ -434,7 +438,11 @@ def landed_cost_collection(request, business_id):
         "unit":unit.strip(),"base_currency":base_currency,"incoterm":incoterm,
         "duty_rate_pct":str(duty_rate) if duty_rate is not None else None,
         "duty_rate_source":duty_source,"tax_rate_pct":str(tax_rate) if tax_rate is not None else None,
-        "tax_rate_source":tax_source,
+        "tax_rate_source":tax_source,"tariff_schedule_id":tariff_schedule_id,
+        "tariff_as_of":tariff_as_of.isoformat(),
+        "gross_weight_kg":str(gross_weight) if gross_weight is not None else None,
+        "net_weight_kg":str(net_weight) if net_weight is not None else None,
+        "tariff_schedule_snapshot":tariff_snapshot,
         "components":{k:{"amount":str(v["amount"]),"currency":v["currency"],
                          "fx_rate":str(rates[v["currency"]]["rate"]),
                          "fx_source":rates[v["currency"]]["source"],
@@ -452,12 +460,14 @@ def landed_cost_collection(request, business_id):
                        (id,business_id,created_by_user_id,name,product_id,hs_code_id,origin_country,
                         destination_country,quantity,unit,base_currency,incoterm,duty_rate_pct,
                         duty_rate_source,tax_rate_pct,tax_rate_source,calculation_version,
-                        completeness_status,missing_inputs,input_snapshot,result_snapshot)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s::jsonb)""",
+                        completeness_status,missing_inputs,input_snapshot,result_snapshot,
+                        tariff_schedule_id,gross_weight_kg,net_weight_kg)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s::jsonb,%s,%s,%s)""",
                     [scenario_id,business_id,context["actor"]["id"],name.strip(),product_id,hs_code_id,
                      origin,destination,quantity,unit.strip(),base_currency,incoterm,duty_rate,duty_source,
                      tax_rate,tax_source,CALCULATION_VERSION,result["completeness_status"],
-                     json.dumps(missing),json.dumps(input_snapshot,sort_keys=True),json.dumps(result,sort_keys=True)])
+                     json.dumps(missing),json.dumps(input_snapshot,sort_keys=True),json.dumps(result,sort_keys=True),
+                     tariff_schedule_id,gross_weight,net_weight])
                 for component_type,value in normalized.items():
                     rate=rates[value["currency"]]
                     cursor.execute(
