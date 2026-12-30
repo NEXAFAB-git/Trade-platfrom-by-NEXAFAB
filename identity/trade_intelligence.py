@@ -18,6 +18,9 @@ from .comtrade import (
     fetch_trade_records, ComtradeUnavailable, ComtradeRateLimited,
     ComtradeAuthenticationError, ComtradeQueryError, fetch_reporter_reference,
 )
+from .provider_registry import (
+    list_provider_statuses, select_trade_statistics_provider, is_provider_active,
+)
 
 FLOW_CODES={"M","X","RX","RM","MIP","XIP","MOP","XOP","MIF","XIF","DX","FM"}
 MAX_PERIODS=5
@@ -152,6 +155,22 @@ SEARCH_SELECT="""SELECT id,filters,provider,provider_mode,status,result_count,so
  created_at,retrieved_at FROM impex_trade_intelligence_search"""
 
 
+@require_http_methods(["GET"])
+def trade_intelligence_sources(request,business_id):
+    context,error=authorize_request(request,business_id,"procurement.read")
+    if error:
+        return error
+    return JsonResponse({
+        "providers":list_provider_statuses(),
+        "selection":{"default":"automatic","supported":["automatic","explicit"]},
+        "notes":[
+            "Provider availability is capability- and licence-gated.",
+            "A provider with an unimplemented adapter is never selected.",
+            "A missing filter capability is reported; it is never silently treated as applied.",
+        ],
+    })
+
+
 @require_http_methods(["GET","POST"])
 def trade_intelligence_searches(request,business_id):
     permission="procurement.read"
@@ -177,6 +196,20 @@ def trade_intelligence_searches(request,business_id):
         filters=_normalize_search(data)
     except ValueError as exc:
         return JsonResponse({"detail":str(exc)},status=400)
+    requested_provider=data.get("provider")
+    if requested_provider is not None and (
+        not isinstance(requested_provider,str) or len(requested_provider)>64
+    ):
+        return JsonResponse({"detail":"provider must be a supported provider code."},status=400)
+    selected_provider=select_trade_statistics_provider(requested_provider)
+    if not selected_provider:
+        return JsonResponse({
+            "detail":"No commercially eligible, implemented trade-statistics provider is currently enabled for this query.",
+            "requested_provider":requested_provider,
+            "providers":list_provider_statuses("trade_statistics"),
+        },status=503)
+    if selected_provider["code"]!="un_comtrade":
+        return JsonResponse({"detail":"The selected trade-statistics adapter is not available."},status=503)
     try:
         enforce_rate_limit("trade_intelligence_search",request,limit=5,window_seconds=900)
     except RateLimitExceeded as exc:
@@ -269,7 +302,7 @@ def trade_intelligence_country_reference(request,business_id):
         last_retrieved,total_cached=cursor.fetchone()
     stale=not last_retrieved or (datetime.now(timezone.utc)-last_retrieved).total_seconds()>7*86400
     refreshed=False
-    if stale:
+    if stale and is_provider_active("un_comtrade"):
         try:
             reference=fetch_reporter_reference()
             retrieved_at=datetime.now(timezone.utc)
@@ -303,6 +336,11 @@ def trade_intelligence_country_reference(request,business_id):
             if total_cached==0:
                 return JsonResponse({"detail":"UN Comtrade country reference data is temporarily unavailable."},status=503)
             stale=True
+    elif stale and total_cached==0:
+        return JsonResponse({
+            "detail":"No permitted country-reference provider is enabled and no cached reference data exists.",
+            "providers":list_provider_statuses("trade_statistics"),
+        },status=503)
     clauses=[]
     params=[]
     if include_groups!="true":
