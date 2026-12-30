@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import date
+from decimal import Decimal, InvalidOperation
 from urllib.parse import urlparse
 
 from django.db import connection, transaction
@@ -57,16 +58,16 @@ def _capacity(value, business_id):
         if not isinstance(product_id, str) or not product_id.strip():
             return None, "Each capacity record requires a product_id."
         try:
-            amount = float(quantity)
-        except (TypeError, ValueError):
-            return None, "annual_quantity must be a positive number."
-        if not (amount > 0 and amount < 1e15):
-            return None, "annual_quantity must be greater than zero and within the supported range."
+            amount = Decimal(str(quantity))
+        except (InvalidOperation, TypeError, ValueError):
+            return None, "annual_quantity must be a positive decimal."
+        if not amount.is_finite() or amount <= 0 or amount > Decimal("999999999999.999999"):
+            return None, "annual_quantity must be greater than zero and fit the supported numeric range."
         if not isinstance(unit, str) or not unit.strip() or len(unit.strip()) > 40:
             return None, "Each capacity record requires a unit of at most 40 characters."
         if notes is not None and (not isinstance(notes, str) or len(notes) > 500):
             return None, "Capacity notes must be at most 500 characters."
-        normalized.append({"product_id":product_id.strip(),"annual_quantity":str(quantity),
+        normalized.append({"product_id":product_id.strip(),"annual_quantity":str(amount),
                            "unit":unit.strip(),"notes":notes.strip() if notes else None})
         product_ids.append(product_id.strip())
     if product_ids:
@@ -101,7 +102,7 @@ def exporter_profile(request, business_id):
                 """SELECT id,credential_type,name,credential_number,issuing_authority,
                           issuing_country,valid_from,valid_until,evidence_url,
                           verification_status,verification_note,created_at,updated_at
-                   FROM impex_exporter_credential WHERE business_id=%s
+                   FROM impex_exporter_credential WHERE business_id=%s AND deleted_at IS NULL
                    ORDER BY credential_type,name,id""",[business_id],
             )
             credentials=cursor.fetchall()
@@ -169,7 +170,7 @@ def exporter_profile(request, business_id):
                           "updated_fields":sorted(values)})
 
 
-@require_http_methods(["POST","PATCH","DELETE"])
+@require_http_methods(["POST","DELETE"])
 def exporter_credential(request,business_id,credential_id=None):
     context,error=authorize_request(request,business_id,"supplier.manage")
     if error: return error
@@ -221,7 +222,13 @@ def exporter_credential(request,business_id,credential_id=None):
         return JsonResponse({"credential_id":cid,"verification_status":"declared"},status=201)
     if request.method=="DELETE":
         with connection.cursor() as cursor:
-            cursor.execute("DELETE FROM impex_exporter_credential WHERE id=%s AND business_id=%s RETURNING id",[credential_id,business_id])
-            if not cursor.fetchone(): return JsonResponse({"detail":"Credential not found."},status=404)
-        return JsonResponse({"detail":"Credential deleted."})
-    return JsonResponse({"detail":"Credential metadata is immutable after creation; delete and recreate to correct a declaration."},status=405)
+            cursor.execute("UPDATE impex_exporter_credential SET deleted_at=now(),updated_at=now() WHERE id=%s AND business_id=%s AND deleted_at IS NULL RETURNING id",[credential_id,business_id])
+            deleted=cursor.fetchone()
+            if not deleted: return JsonResponse({"detail":"Credential not found."},status=404)
+            cursor.execute(
+                """INSERT INTO impex_audit_event
+                   (id,actor_user_id,business_id,action,target_type,target_id,ip_address,metadata)
+                   VALUES (%s,%s,%s,'business.exporter_credential_deactivated','exporter_credential',%s,%s,'{}'::jsonb)""",
+                [str(uuid.uuid4()),context["actor"]["id"],business_id,credential_id,request.META.get("REMOTE_ADDR")],
+            )
+        return JsonResponse({"detail":"Credential deactivated."})
