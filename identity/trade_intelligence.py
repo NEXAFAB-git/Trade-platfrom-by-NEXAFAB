@@ -507,7 +507,7 @@ def trade_intelligence_search_detail(request,business_id,search_id):
                       quantity_unit,estimation_flag,source_url,retrieved_at,suppression_status,valuation_basis,
                       source_partner_name,calculated_duty_amount,dutiable_value,cif_value,charges_amount,
                       effective_duty_ratio,duty_currency,cif_currency,charges_currency,
-                      duty_measure_basis,charges_measure_basis
+                      duty_measure_basis,charges_measure_basis,provider
                FROM impex_trade_statistic_record WHERE search_id=%s
                ORDER BY period DESC,trade_value DESC NULLS LAST,id LIMIT %s OFFSET %s""",
             [search_id,size,(page-1)*size])
@@ -535,7 +535,7 @@ def trade_intelligence_search_detail(request,business_id,search_id):
         "duty_currency":r[31].strip() if r[31] else None,
         "cif_currency":r[32].strip() if r[32] else None,
         "charges_currency":r[33].strip() if r[33] else None,
-        "duty_measure_basis":r[34],"charges_measure_basis":r[35]
+        "duty_measure_basis":r[34],"charges_measure_basis":r[35],"provider":r[36]
     } for r in records]
     return JsonResponse({"search":_search_row(row),"records":items,
                          "pagination":{"page":page,"page_size":size,"total":total}})
