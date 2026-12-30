@@ -302,7 +302,7 @@ def supplier_profile(request, business_id):
             cursor.execute(
                 """INSERT INTO impex_business_trade_role (id,business_id,role,status)
                    SELECT %s,business_id,'supplier',
-                          CASE WHEN publication_status='suspended' THEN 'suspended' ELSE 'active' END
+                          CASE WHEN publication_status='published' THEN 'active' WHEN publication_status='suspended' THEN 'suspended' ELSE 'inactive' END
                    FROM impex_supplier_profile WHERE business_id=%s
                    ON CONFLICT (business_id,role) DO UPDATE
                    SET status=EXCLUDED.status,updated_at=now()""",
