@@ -90,6 +90,10 @@ def importer_profile(request, business_id):
     data, error = _json_body(request, 16384)
     if error:
         return error
+    if "profile_status" in data:
+        context, error = authorize_request(request, business_id, "importer.lifecycle.manage")
+        if error:
+            return error
     allowed_fields = {
         "importer_type", "importing_countries", "destination_markets",
         "preferred_origins", "product_categories", "annual_import_volume_band",
