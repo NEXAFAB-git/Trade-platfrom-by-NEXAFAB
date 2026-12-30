@@ -10,6 +10,10 @@ on:
       - "impex/**"
       - "manage.py"
       - "requirements.txt"
+      - "requirements.lock"
+      - "Dockerfile"
+      - "compose.yaml"
+      - ".dockerignore"
       - ".env.example"
       - "docs/IMPEX_AUTHENTICATION.md"
       - "docs/IMPEX_MEMBERSHIP_AUTHORIZATION.md"
@@ -139,7 +143,7 @@ jobs:
           DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/impex_auth_test python database/schema/apply.py
 
       - name: Install IMPEX backend dependencies
-        run: pip install -r requirements.txt
+        run: pip install -r requirements.lock
 
       - name: Run authentication and importer integration tests
         env:
@@ -152,4 +156,7 @@ jobs:
           IMPEX_PUBLIC_BASE_URL: http://localhost:3000
         run: |
           python manage.py check
-          python -m unittest identity.tests identity.invitation_tests identity.company_verification_tests identity.catalog_tests identity.importer_tests identity.rfq_tests identity.landed_cost_tests identity.fx_tests identity.supplier_discovery_tests identity.trade_intelligence_tests identity.vizion_tests identity.supplier_candidate_tests -v
+          python -m unittest impex.health_tests identity.tests identity.invitation_tests identity.company_verification_tests identity.catalog_tests identity.importer_tests identity.rfq_tests identity.landed_cost_tests identity.fx_tests identity.supplier_discovery_tests identity.trade_intelligence_tests identity.vizion_tests identity.supplier_candidate_tests -v
+
+      - name: Build non-root IMPEX API image
+        run: docker build --pull --tag impex-api:ci .
