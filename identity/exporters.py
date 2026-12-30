@@ -22,7 +22,7 @@ def _country_list(value, field):
         return None, f"{field} must be a list of at most 100 ISO country codes."
     result = []
     for country in value:
-        if not isinstance(country, str) or len(country.strip()) != 2 or not country.strip().isalpha():
+        if not isinstance(country, str) or len(country.strip()) != 2 or not country.strip().isascii() or not country.strip().isalpha():
             return None, f"{field} entries must be two-letter ISO country codes."
         code = country.strip().upper()
         if code not in result:
@@ -182,7 +182,7 @@ def exporter_credential(request,business_id,credential_id=None):
         ctype=data.get("credential_type"); name=data.get("name"); country=data.get("issuing_country")
         if ctype not in CREDENTIAL_TYPES: return JsonResponse({"detail":"Invalid credential_type."},status=400)
         if not isinstance(name,str) or not name.strip() or len(name.strip())>160: return JsonResponse({"detail":"Credential name is required (max 160 characters)."},status=400)
-        if not isinstance(country,str) or len(country.strip())!=2 or not country.strip().isalpha(): return JsonResponse({"detail":"issuing_country must be a two-letter ISO country code."},status=400)
+        if not isinstance(country,str) or len(country.strip())!=2 or not country.strip().isascii() or not country.strip().isalpha(): return JsonResponse({"detail":"issuing_country must be a two-letter ISO country code."},status=400)
         def optional_text(field,limit):
             value=data.get(field)
             if value is not None and (not isinstance(value,str) or len(value.strip())>limit): raise ValueError(field)
