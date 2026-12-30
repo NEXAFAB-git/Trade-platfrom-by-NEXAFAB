@@ -11,7 +11,9 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates postgresql-client \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 impex \
-    && useradd --system --uid 10001 --gid impex --create-home --home-dir /home/impex impex
+    && useradd --system --uid 10001 --gid impex --create-home --home-dir /home/impex impex \
+    && mkdir -p /var/lib/impex/private-documents \
+    && chown -R 10001:10001 /var/lib/impex/private-documents
 
 COPY requirements.lock /app/requirements.lock
 RUN python -m pip install --no-cache-dir --requirement /app/requirements.lock \
