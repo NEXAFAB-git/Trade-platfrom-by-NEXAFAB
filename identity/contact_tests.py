@@ -55,7 +55,8 @@ class BusinessContactTests(unittest.TestCase):
         self.request_json(self.client,"put",f"/api/businesses/{self.business_id}/importer-profile",
                           {"profile_status":"active"})
         self.request_json(self.client,"put",f"/api/businesses/{self.business_id}/supplier-profile",
-                          {"supplier_type":"exporter","publication_status":"published",\n                           "contact_email":"legacy@example.test","contact_phone":"+923009999999"})
+                          {"supplier_type":"exporter","publication_status":"published",
+                           "contact_email":"legacy@example.test","contact_phone":"+923009999999"})
 
     def tearDown(self):
         with connection.cursor() as c:
