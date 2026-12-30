@@ -49,12 +49,15 @@ Evidence:
 - The REST API is open access and does not require an authorization header.
 - It provides Overseas Trade Statistics (OTS), Regional Trade Statistics (RTS), imports, exports, commodities and related feeds.
 - HMRC states that OTS is published monthly and contains product/partner-country import/export values and weights; port information is also available for OTS.
+- The OTS endpoint exposes commodity, country, flow type, month, port and suppression dimensions. Flow types distinguish EU imports/exports from non-EU imports/exports; imports/exports must not be collapsed without preserving this distinction.
+- HMRC applies suppression categories that can hide country, port, quantity or even the full record. The adapter must preserve suppression metadata and must not interpret a suppressed/missing value as zero.
 - The API has a 40,000-item response limit with pagination and a 60-request-per-minute rate limit.
 - Most UK Trade Info content is Crown copyright and published under the Open Government Licence (OGL), subject to stated exceptions. The terms also describe content-removal requests, including company-data removal.
 
 Initial use decision:
-- Candidate for aggregate OTS/RTS trade observations, subject to confirming the exact OGL status and metadata for each selected dataset/feed.
-- Do not ingest individual trader/company identity records in the initial Trade Intelligence release. Keep the initial feed at aggregate product/geography/period level.
+- Candidate for aggregate OTS/RTS trade observations. HMRC's current terms say most content is under OGL, permit reproduction and caching by other websites/apps, and require checking exemptions for any content not under OGL.
+- Use only aggregate OTS/RTS endpoints for the initial release. Explicitly exclude the /Trader, /Import and /Export record-level endpoints and any trader/company names, addresses or postcodes. HMRC provides a redaction process for company data, so the adapter must not create a second trader identity dataset.
+- Keep the initial feed at aggregate product/geography/period level; verify each dataset's OGL status and attribution before activation.
 - Preserve the source's exact partner-country semantics. Do not relabel a partner as an unqualified "origin" or "destination" if the source defines it differently for a flow.
 - Port-related statistical fields do not constitute vessel identity, container tracking or live shipment events.
 
@@ -87,6 +90,7 @@ Official references:
 Evidence:
 - The Census API terms expressly permit developers to build services that search, display, analyze and retrieve Census Bureau data.
 - The monthly international-trade datasets cover January 2010 to present, are updated monthly, and provide import/export series by HS code and trading partner. Historical values are revised annually.
+- The HS exports and imports variable dictionaries expose country code/name, HS commodity code/description, commodity aggregation level, year/month, monthly/YTD value and quantity, and (for imports) additional general-import/consumption measures. The exports endpoint also distinguishes containerized-vessel value/weight aggregates; these are not container identifiers or shipment records.
 - All current Census Data API requests require a registered API key; the key is obtained through a free registration process and must remain server-side.
 - Applications using the API should display the Census Bureau's required non-endorsement notice.
 - The terms prohibit using or combining data to identify an individual person, household, business or other entity, and prohibit false representation of source content.
@@ -116,7 +120,7 @@ The eight filters remain part of the product contract, but coverage is source- a
 |---|---|---|
 | HS Code / Product | Supported where the source publishes product classifications; granularity varies (for example HS6 or national extensions). | Match only the source's declared classification and version. Do not imply a universal classification equivalence. |
 | Import / Export | Supported by OTS/Comext/Census trade-flow datasets. | Normalize flow while retaining the source's original flow code and definition. |
-| Origin Country | Partial. Sources often publish reporter/partner relationships; partner semantics depend on import/export and the reporting methodology. | Expose only when source semantics can be mapped safely; retain the original reporter/partner roles. |
+| Origin Country | Partial. Sources often publish reporter/partner relationships; partner semantics depend on import/export and the reporting methodology. For example, U.S. imports expose a country field, while UK OTS has a partner-country dimension with source-specific flow definitions. | Expose only when source semantics can be mapped safely; retain the original reporter/partner roles. |
 | Destination Country | Partial for the same reason. | Do not infer a destination from a generic partner field without documenting the source's flow-specific definition. |
 | Container ID | Not supported by aggregate trade statistics. | Keep the filter visible in the product contract, but return an explicit unsupported/no-coverage state unless a separately licensed public shipment source is approved. |
 | Vessel Name / IMO | Not supported by the selected aggregate trade-statistics sources. | Do not invent vessel links or imply AIS coverage. |
