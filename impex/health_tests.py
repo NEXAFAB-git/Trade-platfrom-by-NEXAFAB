@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import io
 import json
+import logging
 import os
 import unittest
 from unittest.mock import patch
@@ -37,10 +39,19 @@ class HealthEndpointTests(unittest.TestCase):
         self.assertEqual(response.json()["reason"],"schema_not_applied")
 
     def test_safe_request_id_is_returned_and_logged_as_json(self):
-        with self.assertLogs("impex.http",level="INFO") as captured:
+        from .logging import JsonLogFormatter
+        stream=io.StringIO()
+        handler=logging.StreamHandler(stream)
+        handler.setFormatter(JsonLogFormatter())
+        logger=logging.getLogger("impex.http")
+        logger.addHandler(handler)
+        try:
             response=self.client.get("/health/live",HTTP_X_REQUEST_ID="health-check-123")
+        finally:
+            logger.removeHandler(handler)
+            handler.close()
         self.assertEqual(response["X-Request-ID"],"health-check-123")
-        record=json.loads(captured.output[0].split(":",1)[-1].strip())
+        record=json.loads(stream.getvalue().strip())
         self.assertEqual(record["request_id"],"health-check-123")
         self.assertEqual(record["route"],"health/live")
         self.assertEqual(record["status_code"],200)
