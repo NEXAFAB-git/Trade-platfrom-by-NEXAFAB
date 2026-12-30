@@ -158,7 +158,8 @@ class TradeIntelligenceApiTests(unittest.TestCase):
         provider.assert_not_called()
 
     def test_provider_catalog_is_business_scoped_and_reports_capability_state(self):
-        response=self.client.get(f"/api/businesses/{self.business_id}/trade-intelligence/sources")
+        with patch.dict(os.environ,{},clear=True):
+            response=self.client.get(f"/api/businesses/{self.business_id}/trade-intelligence/sources")
         self.assertEqual(response.status_code,200,response.content)
         items=response.json()["providers"]
         comtrade=next(item for item in items if item["code"]=="un_comtrade")
@@ -181,8 +182,11 @@ class TradeIntelligenceApiTests(unittest.TestCase):
 class ComtradeAdapterTests(unittest.TestCase):
     def test_public_preview_fetches_each_year_with_fair_use_delay(self):
         payload={"data":[{"period":"2024","reporterCode":586,"partnerCode":756}],"elapsedTime":"0.1 secs"}
-        with patch.dict(os.environ,{"UN_COMTRADE_API_KEY":""}), \
-             patch("identity.comtrade._request_json",return_value=payload) as request, \
+        with patch.dict(os.environ,{
+            "UN_COMTRADE_API_KEY":"",
+            "IMPEX_PROVIDER_UN_COMTRADE_ENABLED":"true",
+            "IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE":"test-approval-record",
+        }), patch("identity.comtrade._request_json",return_value=payload) as request, \
              patch("identity.comtrade.time.sleep") as sleep:
             result=fetch_trade_records(reporter_code=586,partner_code=756,
                 flow_code="X",hs_code="6302",periods=["2024","2023"])
@@ -195,8 +199,11 @@ class ComtradeAdapterTests(unittest.TestCase):
 
     def test_registered_api_uses_server_key_and_marks_record_cap_partial(self):
         payload={"data":[{} for _ in range(100000)],"elapsedTime":"1 secs"}
-        with patch.dict(os.environ,{"UN_COMTRADE_API_KEY":"server-secret"}), \
-             patch("identity.comtrade._request_json",return_value=payload) as request:
+        with patch.dict(os.environ,{
+            "UN_COMTRADE_API_KEY":"server-secret",
+            "IMPEX_PROVIDER_UN_COMTRADE_ENABLED":"true",
+            "IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE":"test-approval-record",
+        }), patch("identity.comtrade._request_json",return_value=payload) as request:
             result=fetch_trade_records(reporter_code=586,partner_code=0,
                 flow_code="M",hs_code="TOTAL",periods=["2024"])
         self.assertEqual(result["metadata"]["provider_mode"],"registered_data_api")
