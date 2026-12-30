@@ -43,6 +43,12 @@ All endpoints are under `/api/businesses/{business_id}`.
 
 The Supplier profile must exist and be classified as `exporter` before export configuration or credential declarations can be created. All operations are tenant-scoped and audited.
 
+## Public discovery
+
+- `GET /api/catalog/exporters` lists only approved, published Exporter profiles.
+- Optional `market` and `country` filters accept two-letter ISO country codes; `q` searches public name, description and city.
+- Public results expose destination markets and the declared annual export volume band, not private credential evidence or detailed production-capacity records.
+
 ## Marketplace integration
 
 Existing Supplier listing and offer APIs remain the source of truth for products offered for sale, origins, lead times, minimum quantities and prices. Product records can link to normalized HS codes. Export destination markets are part of the Exporter profile, not copied onto each listing.
