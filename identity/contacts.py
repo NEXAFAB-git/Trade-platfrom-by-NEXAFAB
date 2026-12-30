@@ -18,6 +18,7 @@ CONTACT_FIELDS = {
     "email": 254,
     "phone": 40,
     "notes": 2000,
+    "status": 8,
 }
 
 
@@ -59,6 +60,10 @@ def _validate_contact(data, partial=False):
             if not isinstance(value, str) or not value.strip() or len(value.strip()) > limit:
                 return None, "full_name is required and must be at most 160 characters."
             values[field] = value.strip()
+        elif field == "status":
+            if not isinstance(value, str) or value not in {"active", "inactive"}:
+                return None, "status must be active or inactive."
+            values[field] = value
         elif value is not None:
             if not isinstance(value, str) or len(value.strip()) > limit:
                 return None, f"{field} must be a string of at most {limit} characters or null."
@@ -149,6 +154,13 @@ def contact_detail(request, business_id, contact_id):
                 f"UPDATE impex_business_contact SET {assignments},updated_at=now() WHERE id=%s AND business_id=%s",
                 [*values.values(),contact_id,business_id],
             )
+            if values.get("status") == "inactive":
+                cursor.execute(
+                    """UPDATE impex_business_contact_assignment
+                       SET status='inactive',updated_at=now()
+                       WHERE business_id=%s AND contact_id=%s AND status='active'""",
+                    [business_id,contact_id],
+                )
             cursor.execute(
                 """INSERT INTO impex_audit_event
                    (id,actor_user_id,business_id,action,target_type,target_id,ip_address,metadata)
@@ -197,9 +209,9 @@ def contact_role_assignment(request, business_id, contact_id, business_role):
     status = data.get("status", "active")
     if not isinstance(responsibility, str) or not responsibility.strip() or len(responsibility.strip()) > 120:
         return JsonResponse({"detail": "responsibility is required and must be at most 120 characters."}, status=400)
-    if visibility not in {"internal", "business", "public"}:
+    if not isinstance(visibility, str) or visibility not in {"internal", "business", "public"}:
         return JsonResponse({"detail": "visibility must be internal, business or public."}, status=400)
-    if not isinstance(is_primary, bool) or status not in {"active", "inactive"}:
+    if not isinstance(is_primary, bool) or not isinstance(status, str) or status not in {"active", "inactive"}:
         return JsonResponse({"detail": "is_primary must be boolean and status must be active or inactive."}, status=400)
     with transaction.atomic():
         with connection.cursor() as cursor:
