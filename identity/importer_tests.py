@@ -90,7 +90,7 @@ class ImporterEntityTests(unittest.TestCase):
 
     def test_sourcing_requirement_create_list_patch_and_tenant_isolation(self):
         profile=f"/api/businesses/{self.business_id}/importer-profile"
-        self.request_json(self.client,"put",profile,{"importer_type":"trading_company"})
+        self.request_json(self.client,"put",profile,{"importer_type":"trading_company","profile_status":"active"})
         path=f"/api/businesses/{self.business_id}/sourcing-requirements"
         payload={"product_name":"500 GSM cotton towels","specifications":{"gsm":500,"material":"100% cotton"},
                  "quantity":"5000","unit":"piece","target_unit_price":"2.50","target_currency":"USD",
@@ -116,6 +116,23 @@ class ImporterEntityTests(unittest.TestCase):
             self.assertEqual(c.fetchone()[0],1)
         self.assertEqual(self.outsider.get(detail).status_code,404)
         self.assertEqual(self.request_json(self.outsider,"post",path,payload).status_code,404)
+
+    def test_requirement_activation_respects_importer_profile_lifecycle(self):
+        profile=f"/api/businesses/{self.business_id}/importer-profile"
+        path=f"/api/businesses/{self.business_id}/sourcing-requirements"
+        self.request_json(self.client,"put",profile,{"importer_type":"trading_company"})
+        payload={"product_name":"Cotton towels","quantity":"100","unit":"piece",
+                 "destination_country":"CH","status":"active"}
+        draft_profile=self.request_json(self.client,"post",path,payload)
+        self.assertEqual(draft_profile.status_code,409)
+        self.request_json(self.client,"put",profile,{"profile_status":"active"})
+        active_profile=self.request_json(self.client,"post",path,payload)
+        self.assertEqual(active_profile.status_code,201,active_profile.content)
+        self.request_json(self.client,"put",profile,{"profile_status":"suspended"})
+        suspended_profile=self.request_json(
+            self.client,"post",path,{"product_name":"Cotton towels","quantity":"10",
+                                     "unit":"piece","destination_country":"CH"})
+        self.assertEqual(suspended_profile.status_code,409)
 
     def test_requirement_delivery_date_requires_strict_iso_format(self):
         profile=f"/api/businesses/{self.business_id}/importer-profile"
