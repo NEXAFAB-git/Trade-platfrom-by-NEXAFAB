@@ -103,6 +103,18 @@ class CatalogMarketplaceTests(unittest.TestCase):
         self.assertEqual(product["attributes"]["gsm"], 500)
 
     def test_supplier_cannot_publish_before_company_verification(self):
+        malformed_type = self.client.put(
+            f"/api/businesses/{self.business_id}/supplier-profile",
+            data=json.dumps({"supplier_type": []}),
+            content_type="application/json", REMOTE_ADDR=self.ip,
+        )
+        self.assertEqual(malformed_type.status_code, 400)
+        malformed_publication = self.client.put(
+            f"/api/businesses/{self.business_id}/supplier-profile",
+            data=json.dumps({"publication_status": []}),
+            content_type="application/json", REMOTE_ADDR=self.ip,
+        )
+        self.assertEqual(malformed_publication.status_code, 400)
         response = self.client.put(
             f"/api/businesses/{self.business_id}/supplier-profile",
             data=json.dumps({"public_name": "Test Supplier", "publication_status": "published"}),
