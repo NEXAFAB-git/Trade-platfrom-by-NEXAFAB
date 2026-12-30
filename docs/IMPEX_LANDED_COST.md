@@ -71,7 +71,7 @@ These are operator decisions, not a claim that IMPEX has already completed legal
 ### Normalized CSV import
 
 After the source is reviewed, an operator may import an official source export normalized to this CSV schema:
-`source_version,jurisdiction_country,origin_country,hs_code,tariff_line_code,description,effective_from,effective_until,component_code,component_name,rate_type,ad_valorem_pct,specific_amount,specific_currency,specific_unit,source_url,data_status,coverage_status,source_record_id,legal_reference,source_notes`
+`source_version,jurisdiction_country,origin_country,hs_code,tariff_line_code,description,effective_from,effective_until,component_code,component_name,component_kind,rate_type,ad_valorem_pct,specific_amount,specific_currency,specific_unit,source_url,data_status,coverage_status,source_record_id,legal_reference,source_notes`
 
 Required columns: `source_version,jurisdiction_country,hs_code,tariff_line_code,description,effective_from,component_code,component_name,rate_type,source_url,data_status`.
 
@@ -80,6 +80,9 @@ Supported component types:
 - `specific`: amount and currency plus a supported basis: `kg_gross`, `100kg_gross`, `kg_net`, `100kg_net`, `piece`, or `litre`.
 - `compound`: both an ad-valorem percentage and a specific amount/basis.
 - `exempt` and `unknown`: no numeric rate.
+- `component_kind` distinguishes `customs_duty`, `additional_customs_duty`, `regulatory_duty`, `excise`, `import_tax`, `fee` and `other`. It defaults to `customs_duty` only for a normalized base customs-tariff CSV; imports from sources containing multiple kinds must set it explicitly.
+
+Only `customs_duty` components are currently added to the calculated import-duty total. Additional customs duty, regulatory duty, excise, import tax and fees are retained with provenance but reported as requiring a jurisdiction-specific calculation rule; they are never silently added to the wrong tax base. This intentionally keeps the estimate partial until the relevant legal formula is implemented and reviewed.
 
 `coverage_status` is one of `partial`, `base_duty_only`, or `complete_duty_components`. Only an explicitly complete schedule can contribute to a complete landed-cost result. A partial/base-duty-only schedule may calculate known components, but the result remains partial and names `tariff_component_coverage` as missing. The import command validates source domains, jurisdiction, dates, rate types, currency and units; it accepts up to 20,000 rows and records rejected rows without importing malformed records.
 
