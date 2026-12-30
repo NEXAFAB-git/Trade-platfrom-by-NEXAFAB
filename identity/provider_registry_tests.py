@@ -86,7 +86,7 @@ class ProviderRegistryTests(unittest.TestCase):
         }
         selected = select_trade_statistics_provider(
             environ=env,
-            filters={"reporter_code": 842, "partner_code": 1220, "period_frequency": "monthly"},
+            filters={"reporter_code": 842, "partner_code": "1220", "period_frequency": "monthly"},
         )
         self.assertEqual(selected["code"], "us_census_trade")
         self.assertIsNone(select_trade_statistics_provider(
@@ -95,7 +95,7 @@ class ProviderRegistryTests(unittest.TestCase):
         ))
         self.assertIsNone(select_trade_statistics_provider(
             environ=env,
-            filters={"reporter_code": 842, "partner_code": 1220, "period_frequency": "annual"},
+            filters={"reporter_code": 842, "partner_code": "1220", "period_frequency": "annual"},
         ))
 
     def test_unimplemented_sources_are_never_selected(self):
