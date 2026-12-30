@@ -139,6 +139,8 @@ class ImporterEntityTests(unittest.TestCase):
         activated=self.request_json(self.client,"patch",detail,{"status":"active"})
         self.assertEqual(activated.status_code,200,activated.content)
         self.request_json(self.client,"put",profile,{"profile_status":"suspended"})
+        closed=self.request_json(self.client,"patch",detail,{"status":"closed"})
+        self.assertEqual(closed.status_code,200,closed.content)
         suspended_profile=self.request_json(
             self.client,"post",path,{"product_name":"Cotton towels","quantity":"10",
                                      "unit":"piece","destination_country":"CH"})
