@@ -160,6 +160,66 @@ class TradeIntelligenceApiTests(unittest.TestCase):
         fetch.assert_called_once()
 
     
+    def test_uk_monthly_search_routes_to_hmrc_and_persists_currency_and_suppression(self):
+        payload={
+            "origin_country_code":756,"destination_country_code":826,
+            "trade_direction":"import","hs_code":"6302","periods":["2024-01"],
+        }
+        provider_result={
+            "records":[{
+                "period":"2024-01","reporterCode":826,"reporterISO":"GBR",
+                "partnerCode":756,"partnerISO":"CHE","sourceReporterCode":"GB",
+                "sourcePartnerCode":"88","flowCode":"M","cmdCode":"6302",
+                "cmdDesc":"Bed linen","primaryValue":12345.5,"tradeValueCurrency":"GBP",
+                "netWgt":None,"qty":None,"qtyUnitAbbr":None,
+                "suppressionStatus":"partial","valuationBasis":"HMRC OTS Value (GBP)",
+            }],
+            "metadata":{
+                "provider":"HMRC UK Trade Info","provider_mode":"OTS_monthly","dataset":"OTS",
+                "periods":["2024-01"],"record_count":1,"truncated":False,
+                "request_urls_by_period":{"2024-01":"https://api.uktradeinfo.com/OTS?sample=1"},
+                "source_url":"https://api.uktradeinfo.com/OTS?sample=1",
+            },
+        }
+        with patch.dict(os.environ,{
+            "IMPEX_PROVIDER_HMRC_ENABLED":"true",
+            "IMPEX_PROVIDER_HMRC_DATA_USE_EVIDENCE":"test-ogl-review",
+        }), patch("identity.trade_intelligence.fetch_hmrc_trade_records",return_value=provider_result) as provider:
+            response=self.client.post(
+                f"/api/businesses/{self.business_id}/trade-intelligence/searches",
+                data=json.dumps(payload),content_type="application/json")
+        self.assertEqual(response.status_code,201,response.content)
+        provider.assert_called_once_with(
+            reporter_code=826,partner_code=756,flow_code="M",
+            hs_code="6302",periods=["2024-01"])
+        search=response.json()["search"]
+        self.assertEqual(search["provider"],"HMRC UK Trade Info")
+        detail=self.client.get(
+            f"/api/businesses/{self.business_id}/trade-intelligence/searches/{search['id']}")
+        self.assertEqual(detail.status_code,200,detail.content)
+        record=detail.json()["records"][0]
+        self.assertEqual(record["period_frequency"],"monthly")
+        self.assertEqual(record["trade_value_currency"],"GBP")
+        self.assertEqual(record["suppression_status"],"partial")
+        self.assertEqual(record["source_reporter_code"],"GB")
+        self.assertEqual(record["source_partner_code"],"88")
+
+    def test_hmrc_is_not_selected_for_non_uk_reporter(self):
+        payload={
+            "origin_country_code":586,"destination_country_code":756,
+            "trade_direction":"export","hs_code":"6302","periods":["2024-01"],
+            "provider":"hmrc_uk_trade_info",
+        }
+        with patch.dict(os.environ,{
+            "IMPEX_PROVIDER_HMRC_ENABLED":"true",
+            "IMPEX_PROVIDER_HMRC_DATA_USE_EVIDENCE":"test-ogl-review",
+        }), patch("identity.trade_intelligence.fetch_hmrc_trade_records") as provider:
+            response=self.client.post(
+                f"/api/businesses/{self.business_id}/trade-intelligence/searches",
+                data=json.dumps(payload),content_type="application/json")
+        self.assertEqual(response.status_code,503,response.content)
+        provider.assert_not_called()
+
     def test_search_is_blocked_without_recorded_commercial_permission(self):
         payload={"origin_country_code":586,"destination_country_code":756,"trade_direction":"export","hs_code":"6302","periods":["2024"]}
         with patch.dict(os.environ,{
@@ -181,8 +241,9 @@ class TradeIntelligenceApiTests(unittest.TestCase):
         hmrc=next(item for item in items if item["code"]=="hmrc_uk_trade_info")
         self.assertEqual(comtrade["state"],"permission_or_source_review_required")
         self.assertFalse(comtrade["eligible"])
-        self.assertEqual(hmrc["state"],"adapter_not_implemented")
-        self.assertIn("trade_direction",hmrc["capabilities"])
+        self.assertEqual(hmrc["state"],"permission_or_source_review_required")
+        self.assertEqual(hmrc["readiness"],"implemented")
+        self.assertIn("monthly",hmrc["capabilities"])
 
     def test_invalid_search_is_rejected_before_provider_call(self):
         payload={"reporter_code":"PK","partner_code":756,"flow_code":"X","hs_code":"6302","periods":["2024"]}
