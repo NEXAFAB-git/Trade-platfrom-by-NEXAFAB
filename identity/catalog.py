@@ -191,20 +191,36 @@ def hs_code_collection(request):
     ], "pagination": {"page": page, "page_size": size, "total": total}})
 
 
-def _verified_supplier(business_id):
+def _supplier_profile_row(business_id, public_only=True):
+    visibility = "AND b.verification_status='approved' AND s.publication_status='published'" if public_only else ""
     with connection.cursor() as cursor:
         cursor.execute(
-            """SELECT b.id,b.name,b.legal_name,b.country_code,b.verification_status,
-                      s.public_name,s.description,s.supplier_type,s.website,s.contact_email,
-                      s.contact_phone,s.address_line1,s.city,s.region,s.postal_code,
-                      s.capabilities,s.certifications,s.publication_status
-               FROM impex_buyer_business b
-               JOIN impex_supplier_profile s ON s.business_id=b.id
-               WHERE b.id=%s AND b.status='active' AND b.deleted_at IS NULL
-                 AND b.verification_status='approved' AND s.publication_status='published'""",
+            f"""SELECT b.id,b.name,b.legal_name,b.country_code,b.verification_status,
+                       s.public_name,s.description,s.supplier_type,s.website,
+                       CASE WHEN pc.id IS NOT NULL THEN pc.email ELSE s.contact_email END,
+                       CASE WHEN pc.id IS NOT NULL THEN pc.phone ELSE s.contact_phone END,
+                       s.address_line1,s.city,s.region,s.postal_code,
+                       s.capabilities,s.certifications,s.publication_status
+                FROM impex_buyer_business b
+                JOIN impex_supplier_profile s ON s.business_id=b.id
+                LEFT JOIN LATERAL (
+                  SELECT c.id,c.email,c.phone
+                  FROM impex_business_contact_assignment a
+                  JOIN impex_business_contact c
+                    ON c.id=a.contact_id AND c.business_id=a.business_id
+                  WHERE a.business_id=s.business_id AND a.business_role='exporter'
+                    AND a.visibility='public' AND a.is_primary=true
+                    AND a.status='active' AND c.status='active'
+                  ORDER BY a.updated_at DESC,a.id LIMIT 1
+                ) pc ON s.supplier_type='exporter'
+                WHERE b.id=%s AND b.status='active' AND b.deleted_at IS NULL {visibility}""",
             [business_id],
         )
         return cursor.fetchone()
+
+
+def _verified_supplier(business_id):
+    return _supplier_profile_row(business_id, public_only=True)
 
 
 @require_http_methods(["GET", "PUT"])
@@ -212,7 +228,12 @@ def supplier_profile(request, business_id):
     if request.method == "GET":
         row = _verified_supplier(business_id)
         if not row:
-            return JsonResponse({"detail": "Published verified supplier not found."}, status=404)
+            context, error = authorize_request(request, business_id, "business.read")
+            if error:
+                return JsonResponse({"detail": "Published verified supplier not found."}, status=404)
+            row = _supplier_profile_row(business_id, public_only=False)
+        if not row:
+            return JsonResponse({"detail": "Supplier profile not found."}, status=404)
         return JsonResponse({"supplier": {
             "business_id": row[0], "name": row[5] or row[1], "legal_name": row[2],
             "country_code": row[3], "verification_status": row[4], "description": row[6],
