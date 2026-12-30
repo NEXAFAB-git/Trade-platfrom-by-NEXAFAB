@@ -11,7 +11,7 @@ The importer is a first-class business capability attached to the existing canon
 - No RFQ, quotation, order, payment, shipment, trade-data ingestion or AI functionality in this milestone.
 
 ## Business role
-`impex_business_trade_role` stores business-level `importer` and `supplier` capabilities independently of user membership roles. Saving an importer profile activates the importer role. Migration `0011_importer_entity.sql` also backfills an active supplier role for every existing supplier profile, preserving the business-level capability for existing suppliers without changing their supplier profile or listing records.
+`impex_business_trade_role` stores business-level `importer` and `supplier` capabilities independently of user membership roles. Saving an importer profile activates the importer role. Migration `0011_importer_entity.sql` backfills supplier role rows without changing supplier profiles or listings. Migration `0012_business_contacts.sql` reconciles each supplier role to the actual supplier publication state (`published` → active, `draft` → inactive, `suspended` → suspended), and independently reconciles importer role state to the importer profile lifecycle.
 
 ## Importer profile
 One-to-one with canonical `impex_buyer_business`. Fields include importer type, importing countries, destination markets, preferred origins, product categories, annual import volume band, preferred trade terms and profile status. Country collections and sourcing origins use normalized two-letter country codes. Profile defaults to draft; authorized procurement writers can move it between draft, active and suspended. Active or shared sourcing requirements require an active importer profile, and a suspended profile cannot create new requirements. Commercial preferences are private to authorized business members.
@@ -35,7 +35,7 @@ Authenticated business-member APIs:
 Profile and requirement reads require `procurement.read`; writes require `procurement.write`. Authorization is resolved from active membership in the specified business. Non-members receive the existing not-found response, and insufficient permissions receive 403.
 
 ## Migration
-Forward-only migration `0011_importer_entity.sql`. Existing supplier profiles are backfilled into the business trade-role table, and subsequent supplier profile saves keep that role synchronized. Apply only through `python database/schema/apply.py` against an explicitly selected database. No production database was changed by this PR.
+Forward-only migrations `0011_importer_entity.sql` and `0012_business_contacts.sql`. Existing supplier roles are reconciled to publication state; importer and supplier lifecycle updates remain independent. Apply only through `python database/schema/apply.py` against an explicitly selected database. No production database was changed by this PR.
 
 ## Non-goals
 No replacement of supplier marketplace, no duplicate business identity, no public importer directory, no supplier discovery, no trade intelligence, no RFQ/quotation integration, no frontend changes and no AI.
