@@ -232,3 +232,48 @@ def exporter_credential(request,business_id,credential_id=None):
                 [str(uuid.uuid4()),context["actor"]["id"],business_id,credential_id,request.META.get("REMOTE_ADDR")],
             )
         return JsonResponse({"detail":"Credential deactivated."})
+
+
+@require_http_methods(["GET"])
+def public_exporter_search(request):
+    try:
+        page=max(1,int(request.GET.get("page","1")))
+        size=min(100,max(1,int(request.GET.get("page_size","20"))))
+    except (TypeError,ValueError):
+        return JsonResponse({"detail":"page and page_size must be integers."},status=400)
+    clauses=["b.status='active'","b.deleted_at IS NULL","b.verification_status='approved'",
+             "s.publication_status='published'","s.supplier_type='exporter'"]
+    params=[]
+    market=request.GET.get("market","").strip()
+    if market:
+        if len(market)!=2 or not market.isascii() or not market.isalpha():
+            return JsonResponse({"detail":"market must be a two-letter ISO country code."},status=400)
+        clauses.append("s.export_markets @> %s::jsonb")
+        params.append(json.dumps([market.upper()]))
+    country=request.GET.get("country","").strip()
+    if country:
+        if len(country)!=2 or not country.isascii() or not country.isalpha():
+            return JsonResponse({"detail":"country must be a two-letter ISO country code."},status=400)
+        clauses.append("s.country_code=%s")
+        params.append(country.upper())
+    query=request.GET.get("q","").strip()
+    if query:
+        clauses.append("(COALESCE(s.public_name,b.name) ILIKE %s OR s.description ILIKE %s OR s.city ILIKE %s)")
+        params.extend([f"%{query}%"]*3)
+    where=" AND ".join(clauses)
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT count(*) FROM impex_supplier_profile s JOIN impex_buyer_business b ON b.id=s.business_id WHERE "+where,params)
+        total=cursor.fetchone()[0]
+        cursor.execute(
+            """SELECT b.id,COALESCE(s.public_name,b.name),b.country_code,s.description,
+                      s.city,s.website,s.export_markets,s.annual_export_volume_band
+               FROM impex_supplier_profile s JOIN impex_buyer_business b ON b.id=s.business_id
+               WHERE """+where+""" ORDER BY COALESCE(s.public_name,b.name),b.id
+               LIMIT %s OFFSET %s""",[ *params,size,(page-1)*size],
+        )
+        rows=cursor.fetchall()
+    return JsonResponse({"exporters":[
+        {"business_id":r[0],"name":r[1],"country_code":r[2],"description":r[3],
+         "city":r[4],"website":r[5],"export_markets":_json_value(r[6]),
+         "annual_export_volume_band":r[7]} for r in rows
+    ],"pagination":{"page":page,"page_size":size,"total":total}})
