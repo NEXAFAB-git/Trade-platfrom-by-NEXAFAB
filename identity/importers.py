@@ -239,9 +239,17 @@ def sourcing_requirement_collection(request, business_id):
     requirement_id = str(uuid.uuid4())
     with transaction.atomic():
         with connection.cursor() as cursor:
-            cursor.execute("SELECT 1 FROM impex_importer_profile WHERE business_id=%s FOR UPDATE", [business_id])
-            if not cursor.fetchone():
+            cursor.execute(
+                "SELECT profile_status FROM impex_importer_profile WHERE business_id=%s FOR UPDATE",
+                [business_id],
+            )
+            profile = cursor.fetchone()
+            if not profile:
                 return JsonResponse({"detail": "Create the importer profile before adding sourcing requirements."}, status=409)
+            if profile[0] == "suspended":
+                return JsonResponse({"detail": "Sourcing requirements are unavailable while the importer profile is suspended."}, status=409)
+            if (status != "draft" or visibility == "shared") and profile[0] != "active":
+                return JsonResponse({"detail": "Activate the importer profile before creating active or shared sourcing requirements."}, status=409)
             if product_id:
                 cursor.execute("SELECT 1 FROM impex_product WHERE id=%s AND is_active", [product_id])
                 if not cursor.fetchone():
