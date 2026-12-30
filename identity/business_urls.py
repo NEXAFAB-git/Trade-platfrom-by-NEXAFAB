@@ -1,7 +1,16 @@
 from django.urls import path
-from . import businesses, catalog, company_verification, contacts, discovery, exporters, importers
+from . import businesses, catalog, company_verification, contacts, discovery, exporters, importers, supplier_candidates, trade_intelligence
 
 urlpatterns = [
+    path("<str:business_id>/trade-intelligence/sources", trade_intelligence.trade_intelligence_sources, name="trade-intelligence-sources"),
+    path("<str:business_id>/trade-intelligence/reference-countries", trade_intelligence.trade_intelligence_country_reference, name="trade-intelligence-country-reference"),
+    path("<str:business_id>/trade-intelligence/searches", trade_intelligence.trade_intelligence_searches, name="trade-intelligence-searches"),
+    path("<str:business_id>/trade-intelligence/searches/<str:search_id>", trade_intelligence.trade_intelligence_search_detail, name="trade-intelligence-search-detail"),
+    path("<str:business_id>/supplier-discovery/sources", supplier_candidates.supplier_candidate_sources, name="supplier-candidate-sources"),
+    path("<str:business_id>/supplier-candidates", supplier_candidates.supplier_candidate_collection, name="supplier-candidate-collection"),
+    path("<str:business_id>/supplier-candidates/import", supplier_candidates.import_supplier_candidates, name="supplier-candidate-import"),
+    path("<str:business_id>/supplier-candidates/<str:candidate_id>/review", supplier_candidates.review_supplier_candidate, name="supplier-candidate-review"),
+    path("<str:business_id>/supplier-candidates/<str:candidate_id>/link", supplier_candidates.link_supplier_candidate, name="supplier-candidate-link"),
     path("<str:business_id>/contacts", contacts.contact_collection, name="business-contacts"),
     path("<str:business_id>/contacts/<str:contact_id>", contacts.contact_detail, name="business-contact-detail"),
     path("<str:business_id>/contacts/<str:contact_id>/roles/<str:business_role>", contacts.contact_role_assignment, name="business-contact-role-assignment"),
