@@ -19,6 +19,7 @@ on:
       - "docs/IMPEX_IMPORTER_ENTITY.md"
       - "docs/IMPEX_BUSINESS_CONTACTS.md"
       - "docs/IMPEX_EXPORTER_CONFIGURATION.md"
+      - "docs/IMPEX_SUPPLIER_DISCOVERY.md"
       - "database/schema/README.md"
       - ".github/workflows/impex-schema-ci.yml"
   pull_request:
@@ -149,4 +150,4 @@ jobs:
           IMPEX_PUBLIC_BASE_URL: http://localhost:3000
         run: |
           python manage.py check
-          python -m unittest identity.tests identity.invitation_tests identity.company_verification_tests identity.catalog_tests identity.importer_tests identity.contact_tests identity.exporter_tests -v
+          python -m unittest identity.tests identity.invitation_tests identity.company_verification_tests identity.catalog_tests identity.importer_tests identity.contact_tests identity.exporter_tests identity.discovery_tests -v
