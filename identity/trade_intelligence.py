@@ -368,11 +368,29 @@ def trade_intelligence_searches(request,business_id):
         not isinstance(requested_provider,str) or len(requested_provider)>64
     ):
         return JsonResponse({"detail":"provider must be a supported provider code."},status=400)
-    selected_provider=select_trade_statistics_provider(requested_provider,filters=filters)
-    if not selected_provider:
+    selection_mode=data.get("selection_mode")
+    if selection_mode is None:
+        selection_mode="explicit" if requested_provider else "automatic"
+    if selection_mode not in {"automatic","explicit","all_eligible"}:
+        return JsonResponse({"detail":"selection_mode must be automatic, explicit or all_eligible."},status=400)
+    if selection_mode=="explicit" and not requested_provider:
+        return JsonResponse({"detail":"provider is required when selection_mode is explicit."},status=400)
+    if selection_mode!="explicit" and requested_provider:
+        return JsonResponse({"detail":"provider may only be supplied with selection_mode=explicit."},status=400)
+
+    if selection_mode=="all_eligible":
+        selected_providers=select_trade_statistics_providers(filters=filters)
+    else:
+        selected=select_trade_statistics_provider(
+            requested_provider if selection_mode=="explicit" else None,
+            filters=filters,
+        )
+        selected_providers=[selected] if selected else []
+    if not selected_providers:
         return JsonResponse({
             "detail":"No commercially eligible, implemented trade-statistics provider is currently enabled for this query.",
             "requested_provider":requested_provider,
+            "selection_mode":selection_mode,
             "providers":list_provider_statuses("trade_statistics"),
         },status=503)
     try:
@@ -381,51 +399,80 @@ def trade_intelligence_searches(request,business_id):
         response=JsonResponse({"detail":"Trade intelligence search rate limit exceeded."},status=429)
         response["Retry-After"]=str(exc.retry_after)
         return response
-    try:
-        if selected_provider["code"]=="hmrc_uk_trade_info":
-            result=fetch_hmrc_trade_records(
-                reporter_code=filters["reporter_code"],partner_code=filters["partner_code"],
-                flow_code=filters["flow_code"],hs_code=filters["hs_code"],periods=filters["periods"])
-        elif selected_provider["code"]=="eurostat_comext":
-            result=fetch_eurostat_trade_records(
-                reporter_code=filters["reporter_code"],partner_code=filters["partner_code"],
-                flow_code=filters["flow_code"],hs_code=filters["hs_code"],periods=filters["periods"])
-        elif selected_provider["code"]=="us_census_trade":
-            result=fetch_census_trade_records(
-                reporter_code=filters["reporter_code"],partner_code=filters["partner_code"],
-                flow_code=filters["flow_code"],hs_code=filters["hs_code"],periods=filters["periods"])
-        elif selected_provider["code"]=="un_comtrade":
-            result=fetch_trade_records(
-                reporter_code=filters["reporter_code"],partner_code=filters["partner_code"],
-                flow_code=filters["flow_code"],hs_code=filters["hs_code"],periods=filters["periods"])
-        else:
-            return JsonResponse({"detail":"The selected trade-statistics adapter is not available."},status=503)
-    except CensusRateLimited as exc:
-        return JsonResponse({"detail":str(exc),"provider":"U.S. Census","retryable":True},status=429)
-    except CensusAuthenticationError as exc:
-        return JsonResponse({"detail":str(exc),"provider":"U.S. Census"},status=503)
-    except CensusQueryError as exc:
-        return JsonResponse({"detail":str(exc),"provider":"U.S. Census"},status=422)
-    except CensusUnavailable as exc:
-        return JsonResponse({"detail":str(exc),"provider":"U.S. Census","retryable":True},status=503)
-    except EurostatQueryError as exc:
-        return JsonResponse({"detail":str(exc),"provider":"Eurostat Comext"},status=422)
-    except EurostatUnavailable as exc:
-        return JsonResponse({"detail":str(exc),"provider":"Eurostat Comext","retryable":True},status=503)
-    except HmrcRateLimited as exc:
-        return JsonResponse({"detail":str(exc),"provider":"HMRC UK Trade Info","retryable":True},status=429)
-    except HmrcQueryError as exc:
-        return JsonResponse({"detail":str(exc),"provider":"HMRC UK Trade Info"},status=422)
-    except HmrcUnavailable as exc:
-        return JsonResponse({"detail":str(exc),"provider":"HMRC UK Trade Info","retryable":True},status=503)
-    except ComtradeRateLimited as exc:
-        return JsonResponse({"detail":str(exc),"provider":"UN Comtrade","retryable":True},status=429)
-    except ComtradeAuthenticationError:
-        return JsonResponse({"detail":"UN Comtrade API credentials are invalid. Contact the platform administrator."},status=503)
-    except ComtradeQueryError as exc:
-        return JsonResponse({"detail":str(exc),"provider":"UN Comtrade"},status=422)
-    except ComtradeUnavailable as exc:
-        return JsonResponse({"detail":str(exc),"provider":"UN Comtrade","retryable":True},status=503)
+
+    provider_results=[]
+    provider_failures=[]
+    for provider_status in selected_providers:
+        provider_code=provider_status["code"]
+        try:
+            source_result=_run_trade_statistics_provider(provider_code,filters)
+        except (
+            CensusRateLimited,CensusAuthenticationError,CensusQueryError,CensusUnavailable,
+            EurostatQueryError,EurostatUnavailable,
+            HmrcRateLimited,HmrcQueryError,HmrcUnavailable,
+            ComtradeRateLimited,ComtradeAuthenticationError,ComtradeQueryError,ComtradeUnavailable,
+        ) as exc:
+            failure=_provider_failure(provider_code,exc)
+            if selection_mode!="all_eligible":
+                return JsonResponse(
+                    {"detail":failure["detail"],"provider":failure["provider"],
+                     "retryable":failure["retryable"]},
+                    status=failure["status"],
+                )
+            provider_failures.append(failure)
+            continue
+
+        source_metadata=source_result["metadata"]
+        coverage=_provider_filter_coverage(provider_status,filters)
+        source_metadata["provider_code"]=provider_code
+        source_metadata["selection_mode"]=selection_mode
+        source_metadata["filter_coverage"]=coverage
+        source_metadata["unsupported_filters"]=filters.get("unsupported_filters",{})
+        for record in source_result["records"]:
+            record["provider"]=source_metadata.get("provider",provider_status["name"])
+            record["sourceUrl"]=source_metadata.get("request_urls_by_period",{}).get(
+                str(record.get("period") or ""),source_metadata.get("source_url"))
+        provider_results.append(source_result)
+
+    if not provider_results:
+        return JsonResponse({
+            "detail":"All eligible trade-statistics providers failed; no observations were stored.",
+            "selection_mode":selection_mode,
+            "provider_failures":provider_failures,
+        },status=503)
+
+    if selection_mode=="all_eligible":
+        combined_records=[]
+        source_metadata_by_provider={}
+        filter_coverage_by_provider={}
+        for source_result in provider_results:
+            code=source_result["metadata"]["provider_code"]
+            combined_records.extend(source_result["records"])
+            source_metadata_by_provider[code]=source_result["metadata"]
+            filter_coverage_by_provider[code]=source_result["metadata"]["filter_coverage"]
+        first_metadata=provider_results[0]["metadata"]
+        result={
+            "records":combined_records,
+            "metadata":{
+                "provider":"Multiple providers",
+                "provider_mode":"all_eligible",
+                "selection_mode":"all_eligible",
+                "sources_queried":[item["metadata"]["provider_code"] for item in provider_results],
+                "source_metadata_by_provider":source_metadata_by_provider,
+                "filter_coverage_by_provider":filter_coverage_by_provider,
+                "provider_failures":provider_failures,
+                "unsupported_filters":filters.get("unsupported_filters",{}),
+                "source_url":first_metadata.get("source_url"),
+                "request_urls_by_period":{},
+                "truncated":any(item["metadata"].get("truncated",False) for item in provider_results),
+            },
+        }
+    else:
+        result=provider_results[0]
+        result["metadata"]["selection_mode"]=selection_mode
+        result["metadata"]["sources_queried"]=[result["metadata"].get("provider_code")]
+        result["metadata"]["provider_failures"]=provider_failures
+
     search_id=_persist_search(business_id,context["actor"]["id"],filters,result)
     with connection.cursor() as cursor:
         cursor.execute(SEARCH_SELECT+" WHERE id=%s AND business_id=%s",[search_id,business_id])
