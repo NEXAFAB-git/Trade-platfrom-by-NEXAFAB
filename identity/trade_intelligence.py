@@ -195,7 +195,12 @@ def _persist_search(business_id,actor_id,filters,result):
                      record.get("legacyEstimationFlag") is True or record.get("isQtyEstimated") is True,
                      metadata.get("request_urls_by_period",{}).get(period,metadata["source_url"]),
                      raw,retrieved_at,record.get("suppressionStatus","unknown"),
-                     record.get("valuationBasis")])
+                     record.get("valuationBasis"),record.get("sourcePartnerName"),
+                     _record_value(record.get("calculatedDuty")),_record_value(record.get("dutiableValue")),
+                     _record_value(record.get("cifValue")),_record_value(record.get("chargesAmount")),
+                     _record_value(record.get("effectiveDutyRatio")),record.get("dutyCurrency"),
+                     record.get("cifCurrency"),record.get("chargesCurrency"),
+                     record.get("dutyMeasureBasis"),record.get("chargesMeasureBasis")])
     return search_id
 
 
