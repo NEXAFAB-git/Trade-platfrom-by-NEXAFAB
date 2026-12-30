@@ -211,8 +211,8 @@ class LandedCostTests(unittest.TestCase):
                 self.assertEqual(lookup.status_code,200,lookup.content)
                 self.assertEqual(lookup.json()["tariff_rates"][0]["components"][0]["component_kind"],"customs_duty")
                 payload={
-                    "name":"Official tariff estimate","origin_country":"CN","destination_country":"PK",
-                    "quantity":"100","unit":"piece","base_currency":"CHF",
+                    "name":"Official tariff estimate","product_id":self.product_id,
+                    "origin_country":"CN","destination_country":"PK","quantity":"100","unit":"piece","base_currency":"CHF",
                     "tariff_schedule_id":tariff_id,"tariff_as_of":"2026-12-30",
                     "tax_rate_pct":"0","tax_rate_source":"Test tax assumption",
                     "components":{
