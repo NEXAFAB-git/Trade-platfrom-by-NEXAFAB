@@ -264,6 +264,7 @@ def fetch_trade_records(*, reporter_code: int, partner_code: int, flow_code: str
             "currency": "USD",
             "reporter_scope": "United States only (reporter code 842).",
             "partner_code_system": "U.S. Census four-digit CTY_CODE; do not treat as ISO or UN Comtrade numeric code.",
+            "partner_country_semantics": "Census CTY_CODE partner classification as defined by the selected dataset; preserve the source country label and do not automatically relabel as country of origin.",
             "duty_metric_semantics": (
                 "For imports only, CAL_DUT_MO and DUT_VAL_MO support a historical aggregate effective duty ratio. "
                 "This is not a statutory tariff rate and must not replace an official tariff schedule."
