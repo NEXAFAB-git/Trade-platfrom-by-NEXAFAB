@@ -249,27 +249,42 @@ def supplier_profile(request, business_id):
     publication = data.get("publication_status")
     if publication is not None and publication not in {"draft", "published", "suspended"}:
         return JsonResponse({"detail": "Invalid publication_status."}, status=400)
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT country_code,verification_status FROM impex_buyer_business WHERE id=%s AND status='active' AND deleted_at IS NULL", [business_id])
-        business = cursor.fetchone()
-        if not business:
-            return JsonResponse({"detail": "Business not found."}, status=404)
-        if publication == "published" and business[1] != "approved":
-            return JsonResponse({"detail": "Company verification must be approved before supplier publication."}, status=409)
-        if publication:
-            values["publication_status"] = publication
-        if not values:
-            return JsonResponse({"detail": "No supported supplier profile fields supplied."}, status=400)
-        columns = ["business_id", "country_code", *values.keys()]
-        placeholders = ["%s", "%s", *(["%s::jsonb" if k in {"capabilities", "certifications"} else "%s" for k in values])]
-        updates = ", ".join(f"{k}=EXCLUDED.{k}" for k in values)
-        cursor.execute(
-            f"""INSERT INTO impex_supplier_profile ({','.join(columns)})
-                VALUES ({','.join(placeholders)})
-                ON CONFLICT (business_id) DO UPDATE SET {updates},updated_at=now()""",
-            [business_id, business[0], *values.values()],
-        )
-    return JsonResponse({"detail": "Supplier profile saved.", "publication_status": publication or "draft"})
+    if publication:
+        values["publication_status"] = publication
+    if not values:
+        return JsonResponse({"detail": "No supported supplier profile fields supplied."}, status=400)
+    columns = ["business_id", "country_code", *values.keys()]
+    placeholders = ["%s", "%s", *(["%s::jsonb" if k in {"capabilities", "certifications"} else "%s" for k in values])]
+    updates = ", ".join(f"{k}=EXCLUDED.{k}" for k in values)
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT country_code,verification_status FROM impex_buyer_business WHERE id=%s AND status='active' AND deleted_at IS NULL FOR UPDATE", [business_id])
+            business = cursor.fetchone()
+            if not business:
+                return JsonResponse({"detail": "Business not found."}, status=404)
+            if publication == "published" and business[1] != "approved":
+                return JsonResponse({"detail": "Company verification must be approved before supplier publication."}, status=409)
+            cursor.execute(
+                f"""INSERT INTO impex_supplier_profile ({','.join(columns)})
+                    VALUES ({','.join(placeholders)})
+                    ON CONFLICT (business_id) DO UPDATE SET {updates},updated_at=now()""",
+                [business_id, business[0], *values.values()],
+            )
+            cursor.execute(
+                """INSERT INTO impex_business_trade_role (id,business_id,role,status)
+                   SELECT %s,business_id,'supplier',
+                          CASE WHEN publication_status='suspended' THEN 'suspended' ELSE 'active' END
+                   FROM impex_supplier_profile WHERE business_id=%s
+                   ON CONFLICT (business_id,role) DO UPDATE
+                   SET status=EXCLUDED.status,updated_at=now()""",
+                [str(uuid.uuid4()), business_id],
+            )
+            cursor.execute(
+                "SELECT publication_status FROM impex_supplier_profile WHERE business_id=%s",
+                [business_id],
+            )
+            saved_publication = cursor.fetchone()[0]
+    return JsonResponse({"detail": "Supplier profile saved.", "publication_status": saved_publication})
 
 
 @require_http_methods(["GET", "POST"])
