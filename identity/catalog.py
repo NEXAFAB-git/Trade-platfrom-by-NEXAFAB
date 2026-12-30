@@ -197,8 +197,14 @@ def _supplier_profile_row(business_id, public_only=True):
         cursor.execute(
             f"""SELECT b.id,b.name,b.legal_name,b.country_code,b.verification_status,
                        s.public_name,s.description,s.supplier_type,s.website,
-                       CASE WHEN pc.id IS NOT NULL THEN pc.email ELSE s.contact_email END,
-                       CASE WHEN pc.id IS NOT NULL THEN pc.phone ELSE s.contact_phone END,
+                       CASE WHEN s.supplier_type='exporter' AND EXISTS (
+                         SELECT 1 FROM impex_business_contact_assignment ax
+                         WHERE ax.business_id=s.business_id AND ax.business_role='exporter'
+                       ) THEN pc.email ELSE s.contact_email END,
+                       CASE WHEN s.supplier_type='exporter' AND EXISTS (
+                         SELECT 1 FROM impex_business_contact_assignment ax
+                         WHERE ax.business_id=s.business_id AND ax.business_role='exporter'
+                       ) THEN pc.phone ELSE s.contact_phone END,
                        s.address_line1,s.city,s.region,s.postal_code,
                        s.capabilities,s.certifications,s.publication_status
                 FROM impex_buyer_business b
