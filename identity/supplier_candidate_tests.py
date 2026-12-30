@@ -145,8 +145,8 @@ class SupplierCandidateImportTests(unittest.TestCase):
 
     def test_manual_business_submission_accepts_external_evidence_url(self):
         payload=(
-            b"company_name,country_code,source_record_url,evidence_url\\n"
-            b"Independent Works,PK,https://example.org/company,https://example.org/company\\n"
+            b"company_name,country_code,source_record_url,evidence_url" + bytes([10])
+            + b"Independent Works,PK,https://example.org/company,https://example.org/company" + bytes([10])
         )
         upload=SimpleUploadedFile("manual-supplier.csv",payload,content_type="text/csv")
         response=self.client.post(
