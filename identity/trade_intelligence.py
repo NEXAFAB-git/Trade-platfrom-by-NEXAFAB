@@ -277,6 +277,10 @@ def trade_intelligence_searches(request,business_id):
             result=fetch_eurostat_trade_records(
                 reporter_code=filters["reporter_code"],partner_code=filters["partner_code"],
                 flow_code=filters["flow_code"],hs_code=filters["hs_code"],periods=filters["periods"])
+        elif selected_provider["code"]=="us_census_trade":
+            result=fetch_census_trade_records(
+                reporter_code=filters["reporter_code"],partner_code=filters["partner_code"],
+                flow_code=filters["flow_code"],hs_code=filters["hs_code"],periods=filters["periods"])
         elif selected_provider["code"]=="un_comtrade":
             result=fetch_trade_records(
                 reporter_code=filters["reporter_code"],partner_code=filters["partner_code"],
