@@ -12,6 +12,7 @@ urlpatterns = [
     path("<str:business_id>/exporter-profile", exporters.exporter_profile, name="exporter-profile"),
     path("<str:business_id>/exporter-credentials", exporters.exporter_credential, name="exporter-credentials"),
     path("<str:business_id>/exporter-credentials/<str:credential_id>", exporters.exporter_credential, name="exporter-credential-detail"),
+    path("<str:business_id>/exporter-credentials/<str:credential_id>/evidence", exporters.exporter_credential_evidence, name="exporter-credential-evidence"),
     path("<str:business_id>/supplier-listings", catalog.supplier_listing_collection, name="supplier-listings"),
     path("<str:business_id>/supplier-listings/<str:listing_id>", catalog.supplier_listing_detail, name="supplier-listing-detail"),
     path("<str:business_id>/supplier-listings/<str:listing_id>/offers", catalog.supplier_listing_offer_collection, name="supplier-listing-offers"),
