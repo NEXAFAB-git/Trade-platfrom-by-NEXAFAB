@@ -16,6 +16,7 @@ from cryptography.fernet import Fernet
 from django.conf import settings
 from django.db import connection
 from django.test import Client
+from django.utils import timezone
 from django.core.management import call_command
 from io import StringIO
 
@@ -158,6 +159,43 @@ class AuthenticationFlowTests(unittest.TestCase):
             status, sent_at = cursor.fetchone()
         self.assertEqual(status, "sent")
         self.assertIsNotNone(sent_at)
+
+    def test_email_outbox_retry_uses_backoff_and_clears_processing_lock(self):
+        response=self.post("/api/auth/register",{"email":self.email,"password":self.password})
+        self.assertEqual(response.status_code,202,response.content)
+        with patch("identity.management.commands.process_email_outbox.send_mail",
+                   side_effect=RuntimeError("temporary SMTP outage")):
+            call_command("process_email_outbox",limit=1,stdout=StringIO())
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """SELECT status,attempt_count,next_attempt_at,locked_at,last_error
+                   FROM impex_email_outbox WHERE recipient=%s""",[self.email])
+            status,attempts,next_attempt,locked_at,last_error=cursor.fetchone()
+        self.assertEqual(status,"pending")
+        self.assertEqual(attempts,1)
+        self.assertGreater(next_attempt,timezone.now())
+        self.assertIsNone(locked_at)
+        self.assertEqual(last_error,"temporary SMTP outage")
+
+    def test_email_outbox_stops_after_eight_failed_attempts(self):
+        response=self.post("/api/auth/register",{"email":self.email,"password":self.password})
+        self.assertEqual(response.status_code,202,response.content)
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """UPDATE impex_email_outbox SET attempt_count=7,next_attempt_at=now()-interval '1 second'
+                   WHERE recipient=%s""",[self.email])
+        with patch("identity.management.commands.process_email_outbox.send_mail",
+                   side_effect=RuntimeError("permanent SMTP rejection")):
+            call_command("process_email_outbox",limit=1,stdout=StringIO())
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """SELECT status,attempt_count,locked_at,last_error
+                   FROM impex_email_outbox WHERE recipient=%s""",[self.email])
+            status,attempts,locked_at,last_error=cursor.fetchone()
+        self.assertEqual(status,"failed")
+        self.assertEqual(attempts,8)
+        self.assertIsNone(locked_at)
+        self.assertEqual(last_error,"permanent SMTP rejection")
 
     def test_weak_password_is_rejected(self):
         response = self.post("/api/auth/register", {"email": self.email, "password": "short"})
