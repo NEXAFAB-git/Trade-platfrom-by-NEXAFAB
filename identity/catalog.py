@@ -192,7 +192,7 @@ def hs_code_collection(request):
 
 
 def _supplier_profile_row(business_id, public_only=True):
-    visibility = "AND b.verification_status='approved' AND s.publication_status='published' AND (s.supplier_type<>'exporter' OR s.export_readiness_status='ready')" if public_only else ""
+    visibility = "AND b.verification_status='approved' AND s.publication_status='published'" if public_only else ""
     with connection.cursor() as cursor:
         cursor.execute(
             f"""SELECT b.id,b.name,b.legal_name,b.country_code,b.verification_status,
