@@ -238,6 +238,7 @@ def select_trade_statistics_provider(
                 not filters
                 or filters.get("reporter_code") != 826
                 or not isinstance(filters.get("partner_code"), int)
+                or not 0 <= filters.get("partner_code") <= 999
                 or filters.get("period_frequency") != "monthly"
             ):
                 continue
@@ -252,6 +253,15 @@ def select_trade_statistics_provider(
                 or filters.get("period_frequency") != "monthly"
                 or filters.get("reporter_code") not in eu_reporters
                 or not isinstance(filters.get("partner_code"), str)
+            ):
+                continue
+        elif spec.code == "us_census_trade":
+            if (
+                not filters
+                or filters.get("reporter_code") != 842
+                or not isinstance(filters.get("partner_code"), int)
+                or not 1000 <= filters.get("partner_code") <= 9999
+                or filters.get("period_frequency") != "monthly"
             ):
                 continue
         elif spec.code == "us_census_trade":
