@@ -136,6 +136,18 @@ class LandedCostTests(unittest.TestCase):
         denied=self.outsider.get(f"/api/businesses/{self.business_id}/landed-cost-scenarios/{scenario_id}")
         self.assertEqual(denied.status_code,404)
 
+    def test_tariff_lookup_rejects_noncanonical_iso_date(self):
+        response=self.client.get(
+            f"/api/businesses/{self.business_id}/tariffs/rates",
+            {"destination_country":"CH","origin_country":"PK","hs_code":"630260","as_of":"20261230"})
+        self.assertEqual(response.status_code,400,response.content)
+        self.assertIn("ISO date",response.json()["detail"])
+
+    def test_tariff_source_registry_is_business_scoped(self):
+        response=self.client.get(f"/api/businesses/{self.business_id}/tariffs/sources")
+        self.assertEqual(response.status_code,200,response.content)
+        self.assertIsInstance(response.json()["sources"],list)
+
     def test_official_tariff_specific_and_ad_valorem_components_calculate_with_fx(self):
         from .landed_cost import _calculate_tariff_duty
         rows=[
