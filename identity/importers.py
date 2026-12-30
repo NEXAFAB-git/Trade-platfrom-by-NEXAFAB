@@ -259,7 +259,7 @@ def sourcing_requirement_collection(request, business_id):
                 return JsonResponse({"detail": "Create the importer profile before adding sourcing requirements."}, status=409)
             if profile[0] == "suspended":
                 return JsonResponse({"detail": "Sourcing requirements are unavailable while the importer profile is suspended."}, status=409)
-            if (status != "draft" or visibility == "shared") and profile[0] != "active":
+            if (status == "active" or visibility == "shared") and profile[0] != "active":
                 return JsonResponse({"detail": "Activate the importer profile before creating active or shared sourcing requirements."}, status=409)
             if product_id:
                 cursor.execute("SELECT 1 FROM impex_product WHERE id=%s AND is_active", [product_id])
@@ -332,6 +332,25 @@ def sourcing_requirement_detail(request, business_id, requirement_id):
     assignments.append("updated_at=now()")
     with transaction.atomic():
         with connection.cursor() as cursor:
+            cursor.execute(
+                REQUIREMENT_SELECT + " WHERE id=%s AND importer_business_id=%s FOR UPDATE",
+                [requirement_id, business_id],
+            )
+            current = cursor.fetchone()
+            if not current:
+                return JsonResponse({"detail": "Sourcing requirement not found."}, status=404)
+            cursor.execute(
+                "SELECT profile_status FROM impex_importer_profile WHERE business_id=%s FOR UPDATE",
+                [business_id],
+            )
+            profile = cursor.fetchone()
+            target_status = data.get("status", current[14])
+            target_visibility = data.get("visibility", current[15])
+            if not profile or (
+                (target_status == "active" or target_visibility == "shared")
+                and profile[0] != "active"
+            ):
+                return JsonResponse({"detail": "Activate the importer profile before making a sourcing requirement active or shared."}, status=409)
             cursor.execute(
                 f"UPDATE impex_importer_sourcing_requirement SET {', '.join(assignments)} "
                 "WHERE id=%s AND importer_business_id=%s RETURNING id",
