@@ -222,7 +222,7 @@ class Command(BaseCommand):
                            (id,tariff_schedule_id,component_code,component_name,component_kind,rate_type,
                             ad_valorem_pct,specific_amount,specific_currency,specific_unit,
                             source_notes,calculation_basis)
-                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb)
                            ON CONFLICT DO NOTHING RETURNING id""",
                         [component_id,schedule_id,item["component_code"],item["component_name"],item["component_kind"],
                          item["rate_type"],item["ad_valorem"],item["specific_amount"],item["currency"],
