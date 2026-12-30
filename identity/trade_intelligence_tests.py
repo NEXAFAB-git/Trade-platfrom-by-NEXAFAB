@@ -16,7 +16,7 @@ from django.db import connection
 from django.test import Client
 
 from .security import hash_secret
-from .comtrade import fetch_trade_records
+from .comtrade import fetch_trade_records, ComtradeUnavailable
 from .trade_intelligence import _normalize_search
 
 
@@ -185,7 +185,7 @@ class ComtradeAdapterTests(unittest.TestCase):
             "IMPEX_PROVIDER_UN_COMTRADE_ENABLED":"true",
             "IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE":"",
         },clear=False), patch("identity.comtrade._request_json") as request:
-            with self.assertRaises(Exception) as raised:
+            with self.assertRaises(ComtradeUnavailable) as raised:
                 fetch_trade_records(reporter_code=586,partner_code=756,
                     flow_code="X",hs_code="6302",periods=["2024"])
         self.assertIn("written redistribution permission",str(raised.exception))
