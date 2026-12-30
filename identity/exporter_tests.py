@@ -126,8 +126,8 @@ class ExporterConfigurationTests(unittest.TestCase):
     def test_pdf_jpeg_png_evidence_signatures_and_invalid_payloads(self):
         base=f"/api/businesses/{self.business_id}/exporter-credentials"
         evidence_types=[
-            ("jpeg","image/jpeg",b"\\xff\\xd8\\xff\\xe0\\x00\\x10JFIF"),
-            ("png","image/png",b"\\x89PNG\\r\\n\\x1a\\n\\x00\\x00\\x00\\rIHDR"),
+            ("jpeg","image/jpeg",b"\xff\xd8\xff\xe0\x00\x10JFIF"),
+            ("png","image/png",b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"),
         ]
         for label,expected_type,payload in evidence_types:
             with self.subTest(file_type=label):
@@ -151,7 +151,7 @@ class ExporterConfigurationTests(unittest.TestCase):
         self.assertEqual(created.status_code,201,created.content)
         invalid_path=f"{base}/{created.json()['credential_id']}/evidence"
         invalid=self.client.post(invalid_path,{
-            "file":SimpleUploadedFile("fake.png",b"\\\\x89PNG\\\\r\\\\nnot-a-real-signature",
+            "file":SimpleUploadedFile("fake.png",b"not-a-real-signature",
                                       content_type="image/png")})
         self.assertEqual(invalid.status_code,400,invalid.content)
 
