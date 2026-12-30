@@ -65,6 +65,8 @@ CREATE TABLE IF NOT EXISTS impex_tariff_component (
   tariff_schedule_id text NOT NULL REFERENCES impex_tariff_schedule(id) ON DELETE RESTRICT,
   component_code text NOT NULL,
   component_name text NOT NULL,
+  component_kind text NOT NULL DEFAULT 'customs_duty'
+    CHECK (component_kind IN ('customs_duty','additional_customs_duty','regulatory_duty','excise','import_tax','fee','other')),
   rate_type text NOT NULL CHECK (rate_type IN ('ad_valorem','specific','compound','exempt','unknown')),
   ad_valorem_pct numeric(9,6) NULL CHECK (ad_valorem_pct IS NULL OR ad_valorem_pct BETWEEN 0 AND 100),
   specific_amount numeric(18,6) NULL CHECK (specific_amount IS NULL OR specific_amount>=0),
