@@ -20,23 +20,29 @@ class BusinessContactTests(unittest.TestCase):
     def setUp(self):
         self.client = Client()
         self.outsider = Client()
+        self.viewer = Client()
         self.user_id = str(uuid.uuid4())
         self.outsider_id = str(uuid.uuid4())
+        self.viewer_id = str(uuid.uuid4())
         self.business_id = str(uuid.uuid4())
         self.session = "contact-session-" + uuid.uuid4().hex
         self.outsider_session = "contact-outsider-" + uuid.uuid4().hex
+        self.viewer_session = "contact-viewer-" + uuid.uuid4().hex
         with connection.cursor() as c:
             c.execute(
                 """INSERT INTO impex_user (id,email,status,email_verified_at)
-                   VALUES (%s,%s,'active',now()),(%s,%s,'active',now())""",
+                   VALUES (%s,%s,'active',now()),(%s,%s,'active',now()),(%s,%s,'active',now())""",
                 [self.user_id,f"contact-{uuid.uuid4().hex}@example.test",
-                 self.outsider_id,f"contact-outsider-{uuid.uuid4().hex}@example.test"],
+                 self.outsider_id,f"contact-outsider-{uuid.uuid4().hex}@example.test",
+                 self.viewer_id,f"contact-viewer-{uuid.uuid4().hex}@example.test"],
             )
             c.execute(
                 """INSERT INTO impex_auth_session (id,user_id,token_hash,expires_at)
-                   VALUES (%s,%s,%s,now()+interval '1 day'),(%s,%s,%s,now()+interval '1 day')""",
+                   VALUES (%s,%s,%s,now()+interval '1 day'),(%s,%s,%s,now()+interval '1 day'),
+                          (%s,%s,%s,now()+interval '1 day')""",
                 [str(uuid.uuid4()),self.user_id,hash_secret(self.session),
-                 str(uuid.uuid4()),self.outsider_id,hash_secret(self.outsider_session)],
+                 str(uuid.uuid4()),self.outsider_id,hash_secret(self.outsider_session),
+                 str(uuid.uuid4()),self.viewer_id,hash_secret(self.viewer_session)],
             )
             c.execute(
                 """INSERT INTO impex_buyer_business
@@ -50,8 +56,15 @@ class BusinessContactTests(unittest.TestCase):
                    VALUES (%s,%s,%s,'owner','active','MEM-000001')""",
                 [str(uuid.uuid4()),self.business_id,self.user_id],
             )
+            c.execute(
+                """INSERT INTO impex_buyer_membership
+                   (id,business_id,actor_id,role,status,member_number)
+                   VALUES (%s,%s,%s,'viewer','active','MEM-000002')""",
+                [str(uuid.uuid4()),self.business_id,self.viewer_id],
+            )
         self.client.cookies[settings.SESSION_COOKIE_NAME] = self.session
         self.outsider.cookies[settings.SESSION_COOKIE_NAME] = self.outsider_session
+        self.viewer.cookies[settings.SESSION_COOKIE_NAME] = self.viewer_session
         self.request_json(self.client,"put",f"/api/businesses/{self.business_id}/importer-profile",
                           {"profile_status":"active"})
         self.request_json(self.client,"put",f"/api/businesses/{self.business_id}/supplier-profile",
@@ -69,8 +82,8 @@ class BusinessContactTests(unittest.TestCase):
             c.execute("DELETE FROM impex_supplier_profile WHERE business_id=%s",[self.business_id])
             c.execute("DELETE FROM impex_buyer_membership WHERE business_id=%s",[self.business_id])
             c.execute("DELETE FROM impex_buyer_business WHERE id=%s",[self.business_id])
-            c.execute("DELETE FROM impex_auth_session WHERE user_id IN (%s,%s)",[self.user_id,self.outsider_id])
-            c.execute("DELETE FROM impex_user WHERE id IN (%s,%s)",[self.user_id,self.outsider_id])
+            c.execute("DELETE FROM impex_auth_session WHERE user_id IN (%s,%s,%s)",[self.user_id,self.outsider_id,self.viewer_id])
+            c.execute("DELETE FROM impex_user WHERE id IN (%s,%s,%s)",[self.user_id,self.outsider_id,self.viewer_id])
 
     def request_json(self, client, method, path, payload=None):
         return getattr(client,method)(
@@ -105,6 +118,8 @@ class BusinessContactTests(unittest.TestCase):
         self.assertEqual(len(listed),3)
         self.assertEqual({a["role"] for a in listed[0]["role_assignments"]}|{a["role"] for a in listed[1]["role_assignments"]},
                          {"importer","exporter"})
+        shared_record=next(item for item in listed if item["full_name"]=="Omar Shared")
+        self.assertEqual({a["role"] for a in shared_record["role_assignments"]},{"importer","exporter"})
         public=self.client.get(f"/api/businesses/{self.business_id}/supplier-profile")
         self.assertEqual(public.status_code,200,public.content)
         self.assertEqual(public.json()["supplier"]["contact_email"],"bilal@example.test")
@@ -128,6 +143,25 @@ class BusinessContactTests(unittest.TestCase):
         self.assertEqual(inactive.status_code,200,inactive.content)
         self.assertEqual(inactive.json()["contact"]["status"],"inactive")
         self.assertEqual(len(self.client.get(base).json()["contacts"]),1)
+
+    def test_internal_contacts_are_hidden_from_regular_business_members(self):
+        base=f"/api/businesses/{self.business_id}/contacts"
+        internal=self.request_json(self.client,"post",base,{
+            "full_name":"Internal Only","email":"internal@example.test"})
+        self.assertEqual(internal.status_code,201,internal.content)
+        internal_id=internal.json()["contact"]["id"]
+        self.assertEqual(self.request_json(self.client,"put",f"{base}/{internal_id}/roles/importer",{
+            "responsibility":"Internal sourcing","visibility":"internal"}).status_code,200)
+        shared=self.request_json(self.client,"post",base,{
+            "full_name":"Team Contact","email":"team@example.test"})
+        self.assertEqual(shared.status_code,201,shared.content)
+        shared_id=shared.json()["contact"]["id"]
+        self.assertEqual(self.request_json(self.client,"put",f"{base}/{shared_id}/roles/importer",{
+            "responsibility":"Team procurement","visibility":"business"}).status_code,200)
+        self.assertEqual(len(self.client.get(base).json()["contacts"]),2)
+        visible=self.viewer.get(base)
+        self.assertEqual(visible.status_code,200,visible.content)
+        self.assertEqual([c["full_name"] for c in visible.json()["contacts"]],["Team Contact"])
 
     def test_importer_and_exporter_lifecycles_are_independent(self):
         importer=f"/api/businesses/{self.business_id}/importer-profile"
