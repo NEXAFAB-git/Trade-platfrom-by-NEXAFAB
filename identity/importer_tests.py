@@ -191,6 +191,41 @@ class ImporterEntityTests(unittest.TestCase):
         valid=self.request_json(self.client,"post",path,payload)
         self.assertEqual(valid.status_code,201,valid.content)
 
+    def test_buyer_can_edit_importer_configuration_but_cannot_change_lifecycle(self):
+        profile=f"/api/businesses/{self.business_id}/importer-profile"
+        created=self.request_json(
+            self.client,"put",profile,
+            {"importer_type":"wholesaler","product_categories":["Textiles"]},
+        )
+        self.assertEqual(created.status_code,200,created.content)
+        with connection.cursor() as c:
+            c.execute(
+                """INSERT INTO impex_buyer_membership
+                   (id,business_id,actor_id,role,status,member_number)
+                   VALUES (%s,%s,%s,'buyer','active','MEM-000002')""",
+                [str(uuid.uuid4()),self.business_id,self.outsider_id],
+            )
+        ordinary_update=self.request_json(
+            self.outsider,"put",profile,{"product_categories":["Electronics"]},
+        )
+        self.assertEqual(ordinary_update.status_code,200,ordinary_update.content)
+        self.assertEqual(
+            ordinary_update.json()["profile"]["product_categories"],["Electronics"],
+        )
+        forbidden_activation=self.request_json(
+            self.outsider,"put",profile,{"profile_status":"active"},
+        )
+        self.assertEqual(forbidden_activation.status_code,403,forbidden_activation.content)
+        forbidden_suspension=self.request_json(
+            self.outsider,"put",profile,{"profile_status":"suspended"},
+        )
+        self.assertEqual(forbidden_suspension.status_code,403,forbidden_suspension.content)
+        owner_activation=self.request_json(
+            self.client,"put",profile,{"profile_status":"active"},
+        )
+        self.assertEqual(owner_activation.status_code,200,owner_activation.content)
+        self.assertEqual(owner_activation.json()["profile"]["profile_status"],"active")
+
     def test_profile_requires_membership_and_rejects_invalid_values(self):
         path=f"/api/businesses/{self.business_id}/importer-profile"
         invalid=self.request_json(self.client,"put",path,{"importer_type":"unknown"})
