@@ -124,6 +124,12 @@ class CatalogMarketplaceTests(unittest.TestCase):
             content_type="application/json", REMOTE_ADDR=self.ip,
         )
         self.assertEqual(profile.status_code, 200, profile.content)
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT status FROM impex_business_trade_role WHERE business_id=%s AND role='supplier'",
+                [self.business_id],
+            )
+            self.assertEqual(cursor.fetchone()[0], "active")
         product = self.post_json("/api/catalog/products", {
             "business_id": self.business_id, "name": "500 GSM Cotton Towel",
             "category_id": self.category_id, "hs_code_id": self.hs_code_id,
@@ -159,6 +165,19 @@ class CatalogMarketplaceTests(unittest.TestCase):
         self.assertEqual(public_listings.status_code, 200, public_listings.content)
         self.assertEqual(public_listings.json()["listings"][0]["offer_price"]["currency"], "USD")
         self.assertEqual(public_listings.json()["listings"][0]["offer_price"]["min_quantity"], "1000.000000")
+        suspended = self.client.put(
+            f"/api/businesses/{self.business_id}/supplier-profile",
+            data=json.dumps({"publication_status": "suspended"}),
+            content_type="application/json", REMOTE_ADDR=self.ip,
+        )
+        self.assertEqual(suspended.status_code, 200, suspended.content)
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT status FROM impex_business_trade_role WHERE business_id=%s AND role='supplier'",
+                [self.business_id],
+            )
+            self.assertEqual(cursor.fetchone()[0], "suspended")
+        self.assertEqual(self.client.get("/api/catalog/suppliers?country=PK").json()["suppliers"], [])
 
     def test_anonymous_user_cannot_create_product(self):
         anonymous = Client()
