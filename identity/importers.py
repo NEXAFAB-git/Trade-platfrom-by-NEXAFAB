@@ -88,7 +88,9 @@ def importer_profile(request, business_id):
     if volume is not None and (not isinstance(volume, str) or len(volume.strip()) > 80):
         return JsonResponse({"detail": "annual_import_volume_band must be a string of at most 80 characters."}, status=400)
     profile_status = data.get("profile_status")
-    if profile_status is not None and profile_status not in {"draft", "active", "suspended"}:
+    if profile_status is not None and (
+        not isinstance(profile_status, str) or profile_status not in {"draft", "active", "suspended"}
+    ):
         return JsonResponse({"detail": "Invalid importer profile_status."}, status=400)
     with transaction.atomic():
         with connection.cursor() as cursor:
