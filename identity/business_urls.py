@@ -1,5 +1,5 @@
 from django.urls import path
-from . import businesses, catalog, company_verification, contacts, exporters, importers
+from . import businesses, catalog, company_verification, contacts, discovery, exporters, importers
 
 urlpatterns = [
     path("<str:business_id>/contacts", contacts.contact_collection, name="business-contacts"),
@@ -7,7 +7,10 @@ urlpatterns = [
     path("<str:business_id>/contacts/<str:contact_id>/roles/<str:business_role>", contacts.contact_role_assignment, name="business-contact-role-assignment"),
     path("<str:business_id>/importer-profile", importers.importer_profile, name="importer-profile"),
     path("<str:business_id>/sourcing-requirements", importers.sourcing_requirement_collection, name="importer-sourcing-requirements"),
+    path("<str:business_id>/sourcing-requirements/<str:requirement_id>/matches", discovery.sourcing_requirement_matches, name="sourcing-requirement-matches"),
     path("<str:business_id>/sourcing-requirements/<str:requirement_id>", importers.sourcing_requirement_detail, name="importer-sourcing-requirement-detail"),
+    path("<str:business_id>/supplier-qualifications", discovery.supplier_qualification_collection, name="supplier-qualifications"),
+    path("<str:business_id>/supplier-qualifications/<str:qualification_id>", discovery.supplier_qualification_detail, name="supplier-qualification-detail"),
     path("<str:business_id>/supplier-profile", catalog.supplier_profile, name="supplier-profile"),
     path("<str:business_id>/exporter-profile", exporters.exporter_profile, name="exporter-profile"),
     path("<str:business_id>/exporter-credentials", exporters.exporter_credential, name="exporter-credentials"),

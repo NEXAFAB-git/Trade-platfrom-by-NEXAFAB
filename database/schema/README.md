@@ -39,5 +39,6 @@ The runner applies ordered SQL files, records SHA-256 checksums in `impex_schema
 - `0011_importer_entity.sql` — business-level importer/supplier role capability records, importer profiles and importer sourcing requirements.
 - `0012_business_contacts.sql` — shared business contact directory, independent importer/exporter assignments, public-contact controls, legacy exporter contact backfill and role lifecycle reconciliation.
 - `0013_exporter_configuration.sql` — exporter destination markets, annual capacity, Incoterms preferences, readiness state, and declared export credentials.
+- `0014_supplier_discovery_qualification.sql` — buyer-private, requirement-linked supplier qualification pipeline with match snapshots and auditability.
 
-Importer profile and sourcing API contracts are documented in `docs/IMPEX_IMPORTER_ENTITY.md`.
+Supplier Discovery API and matching behavior are documented in `docs/IMPEX_SUPPLIER_DISCOVERY.md`.
