@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS impex_exporter_credential (
   verification_status text NOT NULL DEFAULT 'declared'
     CHECK (verification_status IN ('declared','pending_review','verified','rejected','expired')),
   verification_note text NULL,
+  deleted_at timestamptz NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CHECK (length(btrim(name))>0),
@@ -41,4 +42,4 @@ CREATE TABLE IF NOT EXISTS impex_exporter_credential (
   CHECK (evidence_url IS NULL OR evidence_url ~* '^https://')
 );
 CREATE INDEX IF NOT EXISTS idx_impex_exporter_credential_business
-  ON impex_exporter_credential(business_id,verification_status,credential_type,valid_until);
+  ON impex_exporter_credential(business_id,verification_status,credential_type,valid_until)\n  WHERE deleted_at IS NULL;
