@@ -19,10 +19,15 @@ def _country_code(value,field):
 def _as_of(value):
     if not value:
         return date.today()
-    try:
-        return date.fromisoformat(value)
-    except (TypeError,ValueError):
+    if not isinstance(value,str) or not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}",value):
         raise ValueError("as_of must be an ISO date (YYYY-MM-DD).")
+    try:
+        parsed=date.fromisoformat(value)
+    except ValueError:
+        raise ValueError("as_of must be a valid calendar date.")
+    if parsed.isoformat()!=value:
+        raise ValueError("as_of must be an ISO date (YYYY-MM-DD).")
+    return parsed
 
 
 @require_http_methods(["GET"])
