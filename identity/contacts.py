@@ -120,10 +120,10 @@ def contact_collection(request, business_id):
         with connection.cursor() as cursor:
             cursor.execute(
                 """INSERT INTO impex_business_contact
-                   (id,business_id,full_name,job_title,department,email,phone,notes)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+                   (id,business_id,full_name,job_title,department,email,phone,notes,status)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                 [contact_id,business_id,values["full_name"],values.get("job_title"),
-                 values.get("department"),values.get("email"),values.get("phone"),values.get("notes")],
+                 values.get("department"),values.get("email"),values.get("phone"),values.get("notes"),values.get("status","active")],
             )
             cursor.execute(
                 """INSERT INTO impex_audit_event
@@ -163,7 +163,7 @@ def contact_detail(request, business_id, contact_id):
                 return JsonResponse({"detail": "Contact not found."}, status=404)
             email = values.get("email", current[0])
             phone = values.get("phone", current[1])
-            if current[2] == "active" and not (email or phone):
+            if values.get("status", current[2]) == "active" and not (email or phone):
                 return JsonResponse({"detail": "An active contact must have an email address or phone number."}, status=400)
             assignments = ",".join(f"{field}=%s" for field in values)
             cursor.execute(
