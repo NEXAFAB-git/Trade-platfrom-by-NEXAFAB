@@ -43,16 +43,16 @@ class ProviderRegistryTests(unittest.TestCase):
         }
         selected = select_trade_statistics_provider(
             environ=env,
-            filters={"reporter_code": 826, "period_frequency": "monthly"},
+            filters={"reporter_code": 826, "partner_code": 756, "period_frequency": "monthly"},
         )
         self.assertEqual(selected["code"], "hmrc_uk_trade_info")
         self.assertIsNone(select_trade_statistics_provider(
             environ=env,
-            filters={"reporter_code": 840, "period_frequency": "monthly"},
+            filters={"reporter_code": 840, "partner_code": 756, "period_frequency": "monthly"},
         ))
         self.assertIsNone(select_trade_statistics_provider(
             environ=env,
-            filters={"reporter_code": 826, "period_frequency": "annual"},
+            filters={"reporter_code": 826, "partner_code": 756, "period_frequency": "annual"},
         ))
 
     def test_eurostat_only_routes_monthly_eu_reporter_iso_searches(self):
