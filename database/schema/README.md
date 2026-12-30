@@ -38,5 +38,11 @@ The runner applies ordered SQL files, records SHA-256 checksums in `impex_schema
 - `0010_product_catalog_supplier_marketplace.sql` — normalized product categories and versioned HS codes, supplier profiles, listing publication controls and optional Saleor external references.
 - `0011_importer_entity.sql` — business-level importer/supplier role capability records, importer profiles and importer sourcing requirements.
 - `0012_landed_cost_engine.sql` — business-scoped, versioned landed-cost estimates and immutable input/result snapshots with FX and component provenance.
+- `0013_trade_intelligence_statistics.sql` — versioned trade-statistic search records, source provenance and imported statistical observations.
+- `0014_trade_country_reference.sql` — normalized country and trade-partner reference data.
+- `0015_trade_orders_and_events.sql` — accepted quotation order groups, immutable order snapshots and append-only order events.
+- `0016_shipment_tracking.sql` — shipment records, containers, append-only milestones and provider webhook idempotency.
+- `0017_supplier_quote_revisions.sql` — immutable supplier quotation revisions and negotiation history.
+- `0018_supplier_discovery_candidates.sql` — external supplier source registry, candidate evidence, qualification state and append-only candidate events.
 
 Importer profile and sourcing API contracts are documented in `docs/IMPEX_IMPORTER_ENTITY.md`.
