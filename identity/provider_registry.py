@@ -32,11 +32,11 @@ class ProviderSpec:
 PROVIDERS = (
     ProviderSpec(
         code="hmrc_uk_trade_info", name="HMRC UK Trade Info",
-        domain="trade_statistics", priority=10, readiness="planned",
+        domain="trade_statistics", priority=10, readiness="implemented",
         data_use_status="dataset_review_required",
         coverage="UK-reported aggregate trade with partner countries",
         granularity="monthly",
-        capabilities=("hs_code", "trade_direction", "partner_country", "date_range"),
+        capabilities=("hs_code", "trade_direction", "reporter_country", "partner_country", "date_range", "monthly", "suppression_metadata", "net_weight"),
         enable_env="IMPEX_PROVIDER_HMRC_ENABLED",
         evidence_env="IMPEX_PROVIDER_HMRC_DATA_USE_EVIDENCE",
         notes="Use aggregate OTS/RTS only; exclude trader-level records and preserve suppression and partner-country semantics.",
@@ -216,10 +216,14 @@ def is_provider_active(code: str, environ: Mapping[str, str] | None = None) -> b
     return bool(spec and provider_status(spec, environ)["eligible"])
 
 
-def select_trade_statistics_provider(requested_code: str | None = None, environ: Mapping[str, str] | None = None) -> dict | None:
-    """Select one implemented, enabled and reviewed trade-statistics provider.
+def select_trade_statistics_provider(
+    requested_code: str | None = None,
+    environ: Mapping[str, str] | None = None,
+    filters: Mapping[str, object] | None = None,
+) -> dict | None:
+    """Select an eligible adapter whose reporter scope and period granularity fit.
 
-    Automatic mode chooses the highest-priority eligible provider. Explicit
+    Automatic mode chooses the highest-priority compatible provider. Explicit
     selection never silently falls back to a different source.
     """
     candidates = [item for item in PROVIDERS if item.domain == "trade_statistics"]
@@ -227,6 +231,13 @@ def select_trade_statistics_provider(requested_code: str | None = None, environ:
         candidates = [item for item in candidates if item.code == requested_code]
     for spec in sorted(candidates, key=lambda item: (item.priority, item.code)):
         status = provider_status(spec, environ)
-        if status["eligible"] and spec.readiness == "implemented":
-            return status
+        if not status["eligible"] or spec.readiness != "implemented":
+            continue
+        if spec.code == "hmrc_uk_trade_info":
+            if not filters or filters.get("reporter_code") != 826 or filters.get("period_frequency") != "monthly":
+                continue
+        elif spec.code == "un_comtrade":
+            if filters and filters.get("period_frequency") != "annual":
+                continue
+        return status
     return None

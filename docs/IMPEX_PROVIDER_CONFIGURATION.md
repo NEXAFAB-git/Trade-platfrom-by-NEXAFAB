@@ -30,7 +30,7 @@ The review reference is an operator-controlled pointer to evidence; it is not a 
 
 | Provider | Domain | Coverage and granularity | Current state |
 |---|---|---|---|
-| HMRC UK Trade Info | Trade statistics | UK-reported aggregate trade; monthly | Adapter planned; OTS/RTS dataset and OGL eligibility review required |
+| HMRC UK Trade Info | Trade statistics | UK-reported aggregate OTS; monthly | Adapter implemented; disabled until OTS dataset/OGL review is recorded |
 | Eurostat Comext | Trade statistics | EU declaring-country trade; monthly | Adapter planned; commercial-use country/dataset exclusions apply |
 | U.S. Census | Trade statistics | U.S.-reported aggregate trade; monthly | Adapter planned; API key and terms review required |
 | WTO Tariff & Trade Data | Trade statistics / tariffs | 150+ economies; dataset dimensions vary | Adapter planned; written commercial-use and redistribution approval required |
@@ -46,6 +46,15 @@ No provider in this registry is claimed to provide global, complete container tr
 ## Environment configuration
 
 Secrets must remain in the deployment secret manager and must never be committed to Git.
+
+### HMRC UK Trade Info
+
+```dotenv
+IMPEX_PROVIDER_HMRC_ENABLED=false
+IMPEX_PROVIDER_HMRC_DATA_USE_EVIDENCE=
+```
+
+The OTS adapter only queries aggregate OTS rows, never trader-level feeds. It is scoped to UK reporter code 826 and monthly periods. The operator must verify the exact OTS dataset is covered by the Open Government Licence and record the review reference before enabling it. HMRC imports use the source's country-of-dispatch semantics; this is not necessarily country of origin. OTS values are GBP and suppression metadata is preserved.
 
 ### UN Comtrade
 
@@ -67,7 +76,7 @@ IMPEX_PROVIDER_VIZION_ENABLED=false
 
 Enable only after the commercial account, supported carrier coverage, webhook security and data-use terms are reviewed. Manual shipment events remain separate from provider-reported events.
 
-Other trade-statistics adapters remain unavailable until their implementation, response-schema tests, coverage rules and source-specific reuse review are complete. Environment flags cannot make an unimplemented adapter eligible.
+Eurostat Comext, U.S. Census and WTO remain unavailable until their adapters, response-schema tests, country/product coverage rules and source-specific reuse reviews are complete. Environment flags cannot make an unimplemented adapter eligible.
 
 ## Routing contract
 
