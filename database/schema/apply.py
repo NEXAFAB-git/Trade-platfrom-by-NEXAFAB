@@ -60,7 +60,7 @@ def psql_environment() -> dict[str, str]:
     for key, values in query.items():
         if len(values) != 1:
             raise RuntimeError(f"PostgreSQL URL option '{key}' must appear only once.")
-        env[_URL_ENV_OPTIONS[key]] = unquote(values[0])
+        env[_URL_ENV_OPTIONS[key]] = values[0]
     return env
 
 
