@@ -20,6 +20,9 @@ on:
       - "docs/IMPEX_BUSINESS_CONTACTS.md"
       - "docs/IMPEX_EXPORTER_CONFIGURATION.md"
       - "docs/IMPEX_SUPPLIER_DISCOVERY.md"
+      - "docs/IMPEX_EXTERNAL_SUPPLIER_DISCOVERY.md"
+      - "docs/IMPEX_TRADE_INTELLIGENCE.md"
+      - "docs/IMPEX_PROVIDER_CONFIGURATION.md"
       - "database/schema/README.md"
       - ".github/workflows/impex-schema-ci.yml"
   pull_request:
@@ -111,13 +114,15 @@ jobs:
           main_ledger=$(psql -h 127.0.0.1 -U postgres -d impex_main -Atc "SELECT concat_ws(chr(124), version, checksum) FROM impex_schema_migrations ORDER BY version")
           spike_ledger=$(psql -h 127.0.0.1 -U postgres -d impex_spike -Atc "SELECT concat_ws(chr(124), version, checksum) FROM impex_schema_migrations ORDER BY version")
           test "$main_ledger" = "$spike_ledger"
-          test "$(psql -h 127.0.0.1 -U postgres -d impex_main -Atc "SELECT count(*) FROM impex_schema_migrations")" = "14"
+          expected_migrations=$(find database/schema/migrations -maxdepth 1 -type f -name '*.sql' | wc -l)
+          actual_migrations=$(psql -h 127.0.0.1 -U postgres -d impex_main -Atc "SELECT count(*) FROM impex_schema_migrations")
+          test "$actual_migrations" = "$expected_migrations"
 
       - name: Verify canonical tables and indexes
         env:
           PGPASSWORD: postgres
         run: |
-          psql -h 127.0.0.1 -U postgres -d impex_main -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.impex_user'), to_regclass('public.impex_buyer_business'), to_regclass('public.impex_buyer_membership'), to_regclass('public.impex_buyer_invitation'), to_regclass('public.impex_buyer_member_counter'), to_regclass('public.impex_user_credentials'), to_regclass('public.impex_auth_session'), to_regclass('public.impex_auth_token'), to_regclass('public.impex_audit_event'), to_regclass('public.impex_importer_profile'), to_regclass('public.impex_importer_sourcing_requirement'), to_regclass('public.impex_business_trade_role'), to_regclass('public.impex_business_contact'), to_regclass('public.impex_business_contact_assignment'), to_regclass('public.impex_exporter_credential'), to_regclass('public.impex_supplier_qualification');"
+          psql -h 127.0.0.1 -U postgres -d impex_main -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.impex_user'), to_regclass('public.impex_buyer_business'), to_regclass('public.impex_buyer_membership'), to_regclass('public.impex_buyer_invitation'), to_regclass('public.impex_buyer_member_counter'), to_regclass('public.impex_user_credentials'), to_regclass('public.impex_auth_session'), to_regclass('public.impex_auth_token'), to_regclass('public.impex_audit_event'), to_regclass('public.impex_importer_profile'), to_regclass('public.impex_importer_sourcing_requirement'), to_regclass('public.impex_business_trade_role'), to_regclass('public.impex_business_contact'), to_regclass('public.impex_business_contact_assignment'), to_regclass('public.impex_exporter_credential'), to_regclass('public.impex_supplier_qualification'), to_regclass('public.impex_trade_intelligence_search'), to_regclass('public.impex_trade_statistic_record'), to_regclass('public.impex_trade_country_reference'), to_regclass('public.impex_supplier_source_registry'), to_regclass('public.impex_supplier_candidate'), to_regclass('public.impex_supplier_candidate_event');"
           psql -h 127.0.0.1 -U postgres -d impex_main -v ON_ERROR_STOP=1 -c "SELECT table_name, column_name, data_type, is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name LIKE 'impex_%' ORDER BY table_name, ordinal_position;"
           psql -h 127.0.0.1 -U postgres -d impex_main -v ON_ERROR_STOP=1 -c "SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname='public' AND tablename LIKE 'impex_%' ORDER BY tablename, indexname;"
 
@@ -139,7 +144,7 @@ jobs:
       - name: Install IMPEX backend dependencies
         run: pip install -r requirements.txt
 
-      - name: Run authentication and importer integration tests
+      - name: Run complete backend integration tests
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/impex_auth_test
           DJANGO_SECRET_KEY: ci-only-secret-key-not-for-production
@@ -150,4 +155,4 @@ jobs:
           IMPEX_PUBLIC_BASE_URL: http://localhost:3000
         run: |
           python manage.py check
-          python -m unittest identity.tests identity.invitation_tests identity.company_verification_tests identity.catalog_tests identity.importer_tests identity.contact_tests identity.exporter_tests identity.discovery_tests -v
+          python -m unittest identity.tests identity.invitation_tests identity.company_verification_tests identity.catalog_tests identity.importer_tests identity.contact_tests identity.exporter_tests identity.discovery_tests identity.supplier_candidate_tests identity.provider_registry_tests identity.hmrc_tests identity.eurostat_tests identity.census_tests identity.trade_intelligence_tests -v
