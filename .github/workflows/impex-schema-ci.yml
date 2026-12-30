@@ -158,5 +158,10 @@ jobs:
           python manage.py check
           python -m unittest impex.health_tests identity.tests identity.invitation_tests identity.company_verification_tests identity.catalog_tests identity.importer_tests identity.rfq_tests identity.landed_cost_tests identity.fx_tests identity.supplier_discovery_tests identity.trade_intelligence_tests identity.vizion_tests identity.supplier_candidate_tests -v
 
+      - name: Validate local Compose configuration
+        run: |
+          cp .env.example .env
+          POSTGRES_PASSWORD=ci-local-only docker compose config --quiet
+
       - name: Build non-root IMPEX API image
         run: docker build --pull --tag impex-api:ci .
