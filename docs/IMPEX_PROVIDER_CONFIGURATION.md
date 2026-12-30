@@ -31,7 +31,7 @@ The review reference is an operator-controlled pointer to evidence; it is not a 
 | Provider | Domain | Coverage and granularity | Current state |
 |---|---|---|---|
 | HMRC UK Trade Info | Trade statistics | UK-reported aggregate OTS; monthly | Adapter implemented; disabled until OTS dataset/OGL review is recorded |
-| Eurostat Comext | Trade statistics | EU declaring-country trade; monthly | Adapter planned; commercial-use country/dataset exclusions apply |
+| Eurostat Comext | Trade statistics | EU-27 reporting economies; monthly | Adapter implemented; disabled until dataset/reporter commercial-reuse review is recorded |
 | U.S. Census | Trade statistics | U.S.-reported aggregate trade; monthly | Adapter planned; API key and terms review required |
 | WTO Tariff & Trade Data | Trade statistics / tariffs | 150+ economies; dataset dimensions vary | Adapter planned; written commercial-use and redistribution approval required |
 | UN Comtrade | Trade statistics | Approx. 200 reporting economies/areas; current IMPEX adapter is annual | Implemented but blocked by default pending written UNSD redistribution permission |
@@ -46,6 +46,15 @@ No provider in this registry is claimed to provide global, complete container tr
 ## Environment configuration
 
 Secrets must remain in the deployment secret manager and must never be committed to Git.
+
+### Eurostat Comext
+
+```dotenv
+IMPEX_PROVIDER_EUROSTAT_ENABLED=false
+IMPEX_PROVIDER_EUROSTAT_DATA_USE_EVIDENCE=
+```
+
+The adapter queries the filtered monthly DS-045409 dataset for EU-27 reporters only. Reporter and partner inputs must be ISO alpha-2 codes. Trade values are stored in EUR; Comext quantity values in 100 kg are converted to kg. Commercial reuse restrictions are dataset- and reporter-dependent, so the operator must review the exact series before enabling it. A free public API does not remove those restrictions.
 
 ### HMRC UK Trade Info
 
@@ -76,7 +85,7 @@ IMPEX_PROVIDER_VIZION_ENABLED=false
 
 Enable only after the commercial account, supported carrier coverage, webhook security and data-use terms are reviewed. Manual shipment events remain separate from provider-reported events.
 
-Eurostat Comext, U.S. Census and WTO remain unavailable until their adapters, response-schema tests, country/product coverage rules and source-specific reuse reviews are complete. Environment flags cannot make an unimplemented adapter eligible.
+U.S. Census and WTO remain unavailable until their adapters, response-schema tests, country/product coverage rules and source-specific reuse reviews are complete. Environment flags cannot make an unimplemented adapter eligible.
 
 ## Routing contract
 
