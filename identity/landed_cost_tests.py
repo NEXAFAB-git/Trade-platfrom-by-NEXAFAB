@@ -177,10 +177,22 @@ class LandedCostTests(unittest.TestCase):
         self.assertEqual(components[1]["specific_duty_base_currency_amount"],"4.500000")
         self.assertEqual(components[1]["specific_fx"]["source"],"test FX")
 
+    def test_tax_components_are_not_misreported_as_customs_duty(self):
+        from .landed_cost import _calculate_tariff_duty
+        rows=[
+            ("VAT","Import VAT","import_tax","ad_valorem",Decimal("20"),None,None,None,
+             "Tax rate requires jurisdiction-specific tax base",{}),
+        ]
+        duty,components,missing=_calculate_tariff_duty(
+            rows,Decimal("1000"),Decimal("1"),"piece",None,None,{})
+        self.assertIsNone(duty)
+        self.assertIn("tariff_component_import_tax_jurisdiction_rule",missing)
+        self.assertIsNone(components[0]["calculated_amount"])
+
     def test_official_tariff_missing_weight_returns_partial_duty(self):
         from .landed_cost import _calculate_tariff_duty
         rows=[
-            ("WEIGHT","Weight duty","specific",None,Decimal("0.5"),"USD","kg_net",
+            ("WEIGHT","Weight duty","customs_duty","specific",None,Decimal("0.5"),"USD","kg_net",
              "Net weight required",{}),
         ]
         rates={"USD":{"rate":Decimal("0.9"),"source":"test FX","effective_date":date(2026,12,28),
