@@ -31,6 +31,11 @@ CREATE TABLE IF NOT EXISTS impex_exporter_credential (
   valid_from date NULL,
   valid_until date NULL,
   evidence_url text NULL,
+  evidence_storage_key text NULL UNIQUE,
+  evidence_filename text NULL,
+  evidence_content_type text NULL CHECK (evidence_content_type IS NULL OR evidence_content_type IN ('application/pdf','image/jpeg','image/png')),
+  evidence_byte_size bigint NULL CHECK (evidence_byte_size IS NULL OR (evidence_byte_size > 0 AND evidence_byte_size <= 10485760)),
+  evidence_sha256 text NULL,
   verification_status text NOT NULL DEFAULT 'declared'
     CHECK (verification_status IN ('declared','pending_review','verified','rejected','expired')),
   verification_note text NULL,
