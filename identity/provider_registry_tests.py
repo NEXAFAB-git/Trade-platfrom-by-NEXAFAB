@@ -55,6 +55,29 @@ class ProviderRegistryTests(unittest.TestCase):
             filters={"reporter_code": 826, "period_frequency": "annual"},
         ))
 
+    def test_eurostat_only_routes_monthly_eu_reporter_iso_searches(self):
+        env = {
+            "IMPEX_PROVIDER_EUROSTAT_ENABLED": "true",
+            "IMPEX_PROVIDER_EUROSTAT_DATA_USE_EVIDENCE": "eu-dataset-review-2026-01",
+        }
+        selected = select_trade_statistics_provider(
+            environ=env,
+            filters={"reporter_code": "DE", "partner_code": "PK", "period_frequency": "monthly"},
+        )
+        self.assertEqual(selected["code"], "eurostat_comext")
+        self.assertIsNone(select_trade_statistics_provider(
+            environ=env,
+            filters={"reporter_code": "US", "partner_code": "PK", "period_frequency": "monthly"},
+        ))
+        self.assertIsNone(select_trade_statistics_provider(
+            environ=env,
+            filters={"reporter_code": "DE", "partner_code": "PK", "period_frequency": "annual"},
+        ))
+        self.assertIsNone(select_trade_statistics_provider(
+            environ=env,
+            filters={"reporter_code": 276, "partner_code": 586, "period_frequency": "monthly"},
+        ))
+
     def test_unimplemented_sources_are_never_selected(self):
         env = {
             "IMPEX_PROVIDER_HMRC_ENABLED": "true",
