@@ -122,6 +122,8 @@ class ExporterConfigurationTests(unittest.TestCase):
         self.assertEqual(self.outsider.get(evidence_path).status_code,404)
     def test_invalid_exporter_data_and_tenant_access_are_rejected(self):
         path=f"/api/businesses/{self.business_id}/exporter-profile"
+        self.assertEqual(self.client.get("/api/catalog/exporters").json()["pagination"]["total"],0)
+        self.assertEqual(self.client.get("/api/catalog/suppliers?type=exporter").json()["pagination"]["total"],0)
         bad_terms=self.request(self.client,"put",path,{"preferred_trade_terms":["FOOB"]})
         self.assertEqual(bad_terms.status_code,400)
         bad_market=self.request(self.client,"put",path,{"export_markets":["Switzerland"]})
