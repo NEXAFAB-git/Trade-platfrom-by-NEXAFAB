@@ -27,7 +27,7 @@ class TradeIntelligenceValidationTests(unittest.TestCase):
             "hs_code":"6302","periods":["2024","2023"]})
         self.assertEqual(result,{
             "reporter_code":586,"partner_code":756,"flow_code":"X",
-            "hs_code":"6302","periods":["2024","2023"]})
+            "hs_code":"6302","periods":["2024","2023"],"period_frequency":"annual"})
 
     def test_normalizes_monthly_periods_without_mixing_frequencies(self):
         result=_normalize_search({
