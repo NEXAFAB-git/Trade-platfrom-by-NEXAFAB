@@ -19,6 +19,7 @@ on:
       - "docs/IMPEX_IMPORTER_ENTITY.md"
       - "docs/IMPEX_BUSINESS_CONTACTS.md"
       - "docs/IMPEX_EXPORTER_CONFIGURATION.md"
+      - "docs/IMPEX_EXPORTER_CONFIGURATION.md"
       - "database/schema/README.md"
       - ".github/workflows/impex-schema-ci.yml"
   pull_request:
