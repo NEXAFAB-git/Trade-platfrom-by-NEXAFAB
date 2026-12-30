@@ -47,4 +47,5 @@ CREATE TABLE IF NOT EXISTS impex_exporter_credential (
   CHECK (evidence_url IS NULL OR evidence_url ~* '^https://')
 );
 CREATE INDEX IF NOT EXISTS idx_impex_exporter_credential_business
-  ON impex_exporter_credential(business_id,verification_status,credential_type,valid_until)\n  WHERE deleted_at IS NULL;
+  ON impex_exporter_credential(business_id,verification_status,credential_type,valid_until)
+  WHERE deleted_at IS NULL;
