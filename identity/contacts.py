@@ -88,8 +88,24 @@ def contact_collection(request, business_id):
     if error:
         return error
     if request.method == "GET":
+        is_manager = context["role"] in {"owner", "procurement_manager"}
+        member_query = CONTACT_SELECT.replace(
+            "WHERE a.contact_id=c.id AND a.business_id=c.business_id",
+            "WHERE a.contact_id=c.id AND a.business_id=c.business_id AND (%s OR a.visibility<>'internal')",
+        )
+        member_query += """ WHERE c.business_id=%s
+            AND (%s OR NOT EXISTS (
+              SELECT 1 FROM impex_business_contact_assignment ai
+              WHERE ai.contact_id=c.id AND ai.business_id=c.business_id
+                AND ai.visibility='internal' AND ai.status='active'
+            ) OR EXISTS (
+              SELECT 1 FROM impex_business_contact_assignment ab
+              WHERE ab.contact_id=c.id AND ab.business_id=c.business_id
+                AND ab.visibility IN ('business','public') AND ab.status='active'
+            ))
+            ORDER BY c.full_name,c.id"""
         with connection.cursor() as cursor:
-            cursor.execute(CONTACT_SELECT + " WHERE c.business_id=%s ORDER BY c.full_name,c.id", [business_id])
+            cursor.execute(member_query, [is_manager,business_id,is_manager])
             rows = cursor.fetchall()
         return JsonResponse({"contacts": [_contact(row) for row in rows]})
 
@@ -215,6 +231,12 @@ def contact_role_assignment(request, business_id, contact_id, business_role):
         return JsonResponse({"detail": "is_primary must be boolean and status must be active or inactive."}, status=400)
     with transaction.atomic():
         with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT id FROM impex_buyer_business WHERE id=%s AND status='active' AND deleted_at IS NULL FOR UPDATE",
+                [business_id],
+            )
+            if not cursor.fetchone():
+                return JsonResponse({"detail": "Business not found."}, status=404)
             cursor.execute(
                 "SELECT status FROM impex_business_contact WHERE id=%s AND business_id=%s FOR UPDATE",
                 [contact_id,business_id],
