@@ -43,11 +43,11 @@ PROVIDERS = (
     ),
     ProviderSpec(
         code="eurostat_comext", name="Eurostat Comext",
-        domain="trade_statistics", priority=20, readiness="planned",
+        domain="trade_statistics", priority=20, readiness="implemented",
         data_use_status="conditional_dataset_review_required",
         coverage="EU declaring-country trade; partner and product coverage varies",
         granularity="monthly",
-        capabilities=("hs_code", "trade_direction", "reporter_country", "partner_country", "date_range"),
+        capabilities=("hs_code", "trade_direction", "reporter_country", "partner_country", "date_range", "monthly", "net_weight"),
         enable_env="IMPEX_PROVIDER_EUROSTAT_ENABLED",
         evidence_env="IMPEX_PROVIDER_EUROSTAT_DATA_USE_EVIDENCE",
         notes="Commercial reuse must exclude third-party and country/classification combinations excluded by Eurostat's reuse policy.",
@@ -234,10 +234,32 @@ def select_trade_statistics_provider(
         if not status["eligible"] or spec.readiness != "implemented":
             continue
         if spec.code == "hmrc_uk_trade_info":
-            if not filters or filters.get("reporter_code") != 826 or filters.get("period_frequency") != "monthly":
+            if (
+                not filters
+                or filters.get("reporter_code") != 826
+                or not isinstance(filters.get("partner_code"), int)
+                or filters.get("period_frequency") != "monthly"
+            ):
+                continue
+        elif spec.code == "eurostat_comext":
+            eu_reporters = {
+                "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "EL", "ES",
+                "FI", "FR", "HR", "HU", "IE", "IT", "LT", "LU", "LV", "MT",
+                "NL", "PL", "PT", "RO", "SE", "SI", "SK",
+            }
+            if (
+                not filters
+                or filters.get("period_frequency") != "monthly"
+                or filters.get("reporter_code") not in eu_reporters
+                or not isinstance(filters.get("partner_code"), str)
+            ):
                 continue
         elif spec.code == "un_comtrade":
-            if filters and filters.get("period_frequency") != "annual":
+            if filters and (
+                filters.get("period_frequency") != "annual"
+                or not isinstance(filters.get("reporter_code"), int)
+                or not isinstance(filters.get("partner_code"), int)
+            ):
                 continue
         return status
     return None

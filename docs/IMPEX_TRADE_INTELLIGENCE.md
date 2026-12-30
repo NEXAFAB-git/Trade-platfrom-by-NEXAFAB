@@ -1,15 +1,17 @@
 # IMPEX Trade Intelligence — Trade Statistics
 
 ## Current implementation boundary
-Trade Intelligence now has two source adapters: HMRC UK Trade Info aggregate OTS for UK-reported monthly trade, and UN Comtrade for annual trade. Both are disabled for customer-facing use until their respective data-use prerequisites are recorded and providers are explicitly enabled. The normalized storage contract accepts annual `YYYY` and monthly `YYYY-MM` periods, retains provider-native country codes, classification/revision metadata, suppression status, currency and valuation basis. Eurostat Comext, U.S. Census and WTO remain catalogued candidates; their adapters are not yet implemented. This is not a shipment-tracking feed and does not identify individual containers, vessels, bills of lading or shipment status.
+Trade Intelligence now has three source adapters: HMRC UK Trade Info aggregate OTS for UK-reported monthly trade, Eurostat Comext DS-045409 for EU-27 reporter monthly trade, and UN Comtrade for annual trade. All are disabled for customer-facing use until their respective data-use prerequisites are recorded and providers are explicitly enabled. The normalized storage contract accepts annual `YYYY` and monthly `YYYY-MM` periods, retains provider-native country codes, classification/revision metadata, suppression status, currency and valuation basis. U.S. Census and WTO remain catalogued candidates; their adapters are not yet implemented. Eurostat Comext DS-045409 is implemented for monthly EU-27 reporter queries but remains disabled pending dataset/reporter commercial-reuse review. This is not a shipment-tracking feed and does not identify individual containers, vessels, bills of lading or shipment status.
 
 ## Provider selection and data access
 - Provider capability and activation state are centralized in `identity/provider_registry.py`.
 - `GET /api/businesses/{business_id}/trade-intelligence/sources` returns business-scoped provider capabilities, coverage, granularity and activation status without exposing credentials.
 - Search requests may include an optional `provider` code. Omitting it uses automatic selection; explicit selection never silently falls back.
-- Annual and monthly periods cannot be mixed in one search. Automatic selection chooses HMRC only for UK reporter code 826 with monthly periods; UN Comtrade supports annual periods only. Explicit provider selection never silently falls back.
+- Annual and monthly periods cannot be mixed in one search. Automatic selection chooses HMRC for UK reporter code 826 with numeric partner codes and monthly periods; Eurostat for EU-27 reporter ISO alpha-2 codes with ISO alpha-2 partners and monthly periods; UN Comtrade for numeric country codes and annual periods. Explicit provider selection never silently falls back.
 - HMRC queries use aggregate OTS rows only, are limited to UK reporter code 826, and map partner countries using HMRC's `CountryCodeNumeric`. Import partner semantics are country of dispatch, not necessarily origin; export partner semantics are destination. Values are GBP and suppression index is preserved.
 - HMRC requires `IMPEX_PROVIDER_HMRC_ENABLED=true` plus an operator review reference after confirming OTS dataset reuse under the Open Government Licence.
+- Eurostat Comext accepts ISO alpha-2 reporter/partner codes and monthly periods for EU-27 reporters only. It stores trade value in EUR and converts the source `QUANTITY_IN_100KG` indicator to kilograms. It preserves JSON-stat status flags and source revision metadata.
+- Eurostat requires `IMPEX_PROVIDER_EUROSTAT_ENABLED=true` plus an operator review reference for the selected DS-045409 reporter series. The adapter's EU-27 reporter restriction reduces, but does not replace, the required dataset-specific commercial-use review.
 - UN Comtrade is disabled unless both `IMPEX_PROVIDER_UN_COMTRADE_ENABLED=true` and `IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE` are configured after written UNSD permission covering IMPEX's commercial use and redistribution.
 - `UN_COMTRADE_API_KEY` only authenticates API requests; it does not grant data-use rights.
 - The UN Comtrade public preview is limited to 500 records per request and its annual preview endpoint supports one period and one commodity code per request. The adapter therefore makes one request per selected year and waits between calls to respect the preview fair-use rate.
@@ -34,7 +36,19 @@ Example search body:
 }
 ```
 
-- `origin_country_code` and `destination_country_code` are UN Comtrade numeric country/area codes returned by the reference-countries endpoint. The reference includes names, ISO-2/ISO-3 codes, effective/expiry dates and group flags.
+- Numeric country codes are used for HMRC and UN Comtrade. Eurostat requires ISO alpha-2 codes; both countries must use the same code system in one search.
+Eurostat Comext example (ISO alpha-2 codes, EU-27 reporter):
+```json
+{
+  "origin_country_code": "PK",
+  "destination_country_code": "DE",
+  "trade_direction": "import",
+  "hs_code": "6302",
+  "periods": ["2024-01", "2024-02"],
+  "provider": "eurostat_comext"
+}
+```
+ The reference includes names, ISO-2/ISO-3 codes, effective/expiry dates and group flags.
 - `trade_direction` is `import` or `export`. IMPEX maps origin/destination to the correct Comtrade reporter/partner orientation and flow code (imports: reporter=destination, partner=origin, flow=M; exports: reporter=origin, partner=destination, flow=X).
 - An advanced provider-level mode also accepts explicit `reporter_code`, `partner_code` and any supported `flow_code` for re-export/re-import analysis.
 - `hs_code` accepts `TOTAL` or an HS 2-, 4- or 6-digit code.
