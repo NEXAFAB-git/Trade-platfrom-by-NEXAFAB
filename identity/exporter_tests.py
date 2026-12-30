@@ -155,6 +155,61 @@ class ExporterConfigurationTests(unittest.TestCase):
                                       content_type="image/png")})
         self.assertEqual(invalid.status_code,400,invalid.content)
 
+    def test_credential_mutations_roll_back_when_audit_insert_fails(self):
+        base=f"/api/businesses/{self.business_id}/exporter-credentials"
+        # A credential created before the injected audit failure is the target
+        # for the deactivation rollback assertion.
+        existing=self.request(self.client,"post",base,{
+            "credential_type":"export_license","name":"Existing permit",
+            "issuing_country":"PK"})
+        self.assertEqual(existing.status_code,201,existing.content)
+        existing_id=existing.json()["credential_id"]
+
+        with connection.cursor() as c:
+            c.execute("""
+                CREATE OR REPLACE FUNCTION impex_test_fail_credential_audit()
+                RETURNS trigger AS $
+                BEGIN
+                    IF NEW.action IN (
+                        'business.exporter_credential_declared',
+                        'business.exporter_credential_deactivated'
+                    ) THEN
+                        RAISE EXCEPTION 'injected credential audit failure';
+                    END IF;
+                    RETURN NEW;
+                END;
+                $ LANGUAGE plpgsql
+            """)
+            c.execute("""
+                CREATE TRIGGER impex_test_fail_credential_audit_trigger
+                BEFORE INSERT ON impex_audit_event
+                FOR EACH ROW EXECUTE FUNCTION impex_test_fail_credential_audit()
+            """)
+        try:
+            with self.assertRaises(Exception):
+                self.request(self.client,"post",base,{
+                    "credential_type":"certificate","name":"Must roll back",
+                    "issuing_country":"PK"})
+            with connection.cursor() as c:
+                c.execute(
+                    "SELECT count(*) FROM impex_exporter_credential WHERE business_id=%s AND name='Must roll back' AND deleted_at IS NULL",
+                    [self.business_id],
+                )
+                self.assertEqual(c.fetchone()[0],0)
+
+            with self.assertRaises(Exception):
+                self.request(self.client,"delete",f"{base}/{existing_id}")
+            with connection.cursor() as c:
+                c.execute(
+                    "SELECT deleted_at FROM impex_exporter_credential WHERE id=%s AND business_id=%s",
+                    [existing_id,self.business_id],
+                )
+                self.assertIsNone(c.fetchone()[0])
+        finally:
+            with connection.cursor() as c:
+                c.execute("DROP TRIGGER IF EXISTS impex_test_fail_credential_audit_trigger ON impex_audit_event")
+                c.execute("DROP FUNCTION IF EXISTS impex_test_fail_credential_audit()")
+
     def test_invalid_exporter_data_and_tenant_access_are_rejected(self):
         path=f"/api/businesses/{self.business_id}/exporter-profile"
         self.assertEqual(self.client.get("/api/catalog/exporters").json()["pagination"]["total"],0)
