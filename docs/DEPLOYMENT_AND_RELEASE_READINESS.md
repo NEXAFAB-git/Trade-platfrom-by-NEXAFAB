@@ -54,7 +54,7 @@ The Compose stack is for local development only; it deliberately enables Django 
 5. Check `http://localhost:8000/health/live` for process liveness and `http://localhost:8000/health/ready` for database/schema readiness.
 6. Stop with `docker compose down`. Use `docker compose down -v` only when intentionally deleting the local database and private-document volumes.
 
-The API container runs as UID/GID 10001, has a read-only root filesystem in Compose, drops Linux capabilities, uses a dedicated private-document volume and emits JSON logs to stdout/stderr. Request IDs are returned in `X-Request-ID`; valid caller-supplied IDs are retained, otherwise a random ID is generated. Do not put personal data, credentials or tokens in the request-ID header.
+The API container runs as UID/GID 10001, has a read-only root filesystem in Compose, drops Linux capabilities and uses a dedicated private-document volume. Application logs are JSON and include the request ID, HTTP method, resolved route template, status and duration; raw query strings, request headers and bodies are deliberately excluded. Gunicorn access logging is disabled to avoid leaking query-string tokens. Request IDs are returned in `X-Request-ID`; valid caller-supplied IDs are retained, otherwise a random ID is generated. Do not put personal data, credentials or tokens in the request-ID header.
 
 The runtime lock records the exact versions observed in the successful PostgreSQL CI environment plus the pinned WSGI server. The CI image build validates dependency resolution and container assembly. The base image tag is not digest-pinned yet; pin and scan the approved base-image digest before a production release.
 
