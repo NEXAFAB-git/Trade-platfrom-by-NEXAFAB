@@ -78,10 +78,16 @@ Initial use decision:
 
 ### 3.3 U.S. Census Bureau Data API — conditional candidate for U.S.-reported aggregates
 
-Official terms: https://www.census.gov/data/developers/about/terms-of-service.html
+Official references:
+- International trade datasets: https://www.census.gov/data/developers/data-sets/international-trade.html
+- API terms: https://www.census.gov/data/developers/about/terms-of-service.html
+- HS exports endpoint: https://api.census.gov/data/timeseries/intltrade/exports/hs
+- HS imports endpoint: https://api.census.gov/data/timeseries/intltrade/imports/hs
 
 Evidence:
 - The Census API terms expressly permit developers to build services that search, display, analyze and retrieve Census Bureau data.
+- The monthly international-trade datasets cover January 2010 to present, are updated monthly, and provide import/export series by HS code and trading partner. Historical values are revised annually.
+- All current Census Data API requests require a registered API key; the key is obtained through a free registration process and must remain server-side.
 - Applications using the API should display the Census Bureau's required non-endorsement notice.
 - The terms prohibit using or combining data to identify an individual person, household, business or other entity, and prohibit false representation of source content.
 
