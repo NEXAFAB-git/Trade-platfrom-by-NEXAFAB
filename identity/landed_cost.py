@@ -221,10 +221,16 @@ def landed_cost_collection(request, business_id):
     tariff_schedule_id=tariff_schedule_id.strip() if isinstance(tariff_schedule_id,str) else None
     if tariff_schedule_id and duty_rate is not None:
         return JsonResponse({"detail":"Use either tariff_schedule_id or a user duty_rate_pct, not both."},status=400)
-    try:
-        tariff_as_of=date.fromisoformat(data.get("tariff_as_of")) if data.get("tariff_as_of") else date.today()
-    except (TypeError,ValueError):
+    tariff_as_of_value=data.get("tariff_as_of")
+    if tariff_as_of_value is not None and (
+        not isinstance(tariff_as_of_value,str)
+        or not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}",tariff_as_of_value)
+    ):
         return JsonResponse({"detail":"tariff_as_of must be an ISO date (YYYY-MM-DD)."},status=400)
+    try:
+        tariff_as_of=date.fromisoformat(tariff_as_of_value) if tariff_as_of_value else date.today()
+    except ValueError:
+        return JsonResponse({"detail":"tariff_as_of must be a valid calendar date."},status=400)
     unit=data.get("unit")
     if not isinstance(unit,str) or not unit.strip() or len(unit.strip())>32:
         return JsonResponse({"detail":"unit is required and must be at most 32 characters."},status=400)
