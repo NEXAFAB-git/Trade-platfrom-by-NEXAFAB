@@ -28,7 +28,7 @@ A Business can declare export licenses, trade registrations, certificates and qu
 
 New credentials are always stored as `declared`. A Business member cannot mark their own credential as verified. `verified`, `rejected`, and `pending_review` are reserved for a future controlled review workflow. Deactivation is soft-delete and is audited.
 
-**Evidence limitation:** this milestone stores a source URL as a declaration; it does not upload, privately store, scan, or independently verify an evidence file. A URL and a `declared` credential must never be presented as platform-verified evidence.
+Evidence files can be attached privately through `POST /exporter-credentials/{credential_id}/evidence` and downloaded by authorized Business members through `GET` on the same path. Uploads accept PDF/JPEG/PNG up to 10 MiB, validate file signatures, retain a SHA-256 digest and use the existing private document storage root. Files are never served from a public media URL. A credential and its uploaded file remain `declared` until a controlled reviewer workflow explicitly verifies them; uploading a file is not verification. Production deployment must configure `IMPEX_PRIVATE_DOCUMENT_ROOT` as persistent private storage outside the application/web root and provide malware scanning before accepting customer documents.
 
 ## API
 
@@ -40,6 +40,8 @@ All endpoints are under `/api/businesses/{business_id}`.
 | PUT | `/exporter-profile` | Update destination markets, annual volume band, product capacity and Incoterms |
 | POST | `/exporter-credentials` | Declare an export credential and optional HTTPS evidence URL |
 | DELETE | `/exporter-credentials/{credential_id}` | Deactivate a credential declaration without erasing its record |
+| POST | `/exporter-credentials/{credential_id}/evidence` | Upload private PDF/JPEG/PNG evidence (`file` multipart field, max 10 MiB) |
+| GET | `/exporter-credentials/{credential_id}/evidence` | Download attached evidence after Business membership authorization |
 
 The Supplier profile must exist and be classified as `exporter` before export configuration or credential declarations can be created. All operations are tenant-scoped and audited.
 
