@@ -103,6 +103,7 @@ def fetch_country_reference() -> dict:
         "key": key,
     }
     url = f"{BASE_URL}/exports/hs?{urlencode(params)}"
+    safe_url = f"{BASE_URL}/exports/hs?{urlencode({key: value for key, value in params.items() if key != 'key'})}&key=[REDACTED]"
     rows = _row_dicts(_request_json(url))
     seen = {}
     for row in rows:
@@ -117,7 +118,7 @@ def fetch_country_reference() -> dict:
         }
     return {
         "items": sorted(seen.values(), key=lambda item: (item["name"].casefold(), item["source_country_code"])),
-        "source_url": url,
+        "source_url": safe_url,
         "reference_period": COUNTRY_REFERENCE_PERIOD,
     }
 
@@ -169,7 +170,8 @@ def fetch_trade_records(*, reporter_code: int, partner_code: int, flow_code: str
             "key": key,
         }
         url = f"{BASE_URL}/{endpoint}?{urlencode(params)}"
-        request_urls_by_period[period] = url
+        safe_params = {name: value for name, value in params.items() if name != "key"}
+        request_urls_by_period[period] = f"{BASE_URL}/{endpoint}?{urlencode(safe_params)}&key=[REDACTED]"
         rows = _row_dicts(_request_json(url))
         for row in rows:
             row_period = str(row.get("time") or period)
