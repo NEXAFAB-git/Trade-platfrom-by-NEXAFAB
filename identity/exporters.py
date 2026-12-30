@@ -245,7 +245,8 @@ def public_exporter_search(request):
     except (TypeError,ValueError):
         return JsonResponse({"detail":"page and page_size must be integers."},status=400)
     clauses=["b.status='active'","b.deleted_at IS NULL","b.verification_status='approved'",
-             "s.publication_status='published'","s.supplier_type='exporter'"]
+             "s.publication_status='published'","s.supplier_type='exporter'",
+             "s.export_readiness_status='ready']
     params=[]
     market=request.GET.get("market","").strip()
     if market:
