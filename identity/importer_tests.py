@@ -125,9 +125,19 @@ class ImporterEntityTests(unittest.TestCase):
                  "destination_country":"CH","status":"active"}
         draft_profile=self.request_json(self.client,"post",path,payload)
         self.assertEqual(draft_profile.status_code,409)
+        draft_requirement=self.request_json(
+            self.client,"post",path,{"product_name":"Cotton towels","quantity":"10",
+                                     "unit":"piece","destination_country":"CH"})
+        self.assertEqual(draft_requirement.status_code,201,draft_requirement.content)
+        requirement_id=draft_requirement.json()["requirement"]["id"]
+        detail=f"{path}/{requirement_id}"
+        blocked_activation=self.request_json(self.client,"patch",detail,{"status":"active"})
+        self.assertEqual(blocked_activation.status_code,409)
+        blocked_sharing=self.request_json(self.client,"patch",detail,{"visibility":"shared"})
+        self.assertEqual(blocked_sharing.status_code,409)
         self.request_json(self.client,"put",profile,{"profile_status":"active"})
-        active_profile=self.request_json(self.client,"post",path,payload)
-        self.assertEqual(active_profile.status_code,201,active_profile.content)
+        activated=self.request_json(self.client,"patch",detail,{"status":"active"})
+        self.assertEqual(activated.status_code,200,activated.content)
         self.request_json(self.client,"put",profile,{"profile_status":"suspended"})
         suspended_profile=self.request_json(
             self.client,"post",path,{"product_name":"Cotton towels","quantity":"10",
