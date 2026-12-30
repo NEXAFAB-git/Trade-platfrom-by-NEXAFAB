@@ -1,0 +1,227 @@
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import date
+from urllib.parse import urlparse
+
+from django.db import connection, transaction
+from django.http import JsonResponse
+from django.views.decorators.http import require_http_methods
+
+from .authorization import authorize_request
+from .catalog import _json_body, _json_value
+
+TRADE_TERMS = {"EXW","FCA","CPT","CIP","DAP","DPU","DDP","FAS","FOB","CFR","CIF"}
+CREDENTIAL_TYPES = {"export_license","trade_registration","certificate","quality_certification","other"}
+
+
+def _country_list(value, field):
+    if not isinstance(value, list) or len(value) > 100:
+        return None, f"{field} must be a list of at most 100 ISO country codes."
+    result = []
+    for country in value:
+        if not isinstance(country, str) or len(country.strip()) != 2 or not country.strip().isalpha():
+            return None, f"{field} entries must be two-letter ISO country codes."
+        code = country.strip().upper()
+        if code not in result:
+            result.append(code)
+    return result, None
+
+
+def _trade_terms(value):
+    if not isinstance(value, list) or len(value) > len(TRADE_TERMS):
+        return None, "preferred_trade_terms must be a list of supported Incoterms 2020 codes."
+    result = []
+    for term in value:
+        if not isinstance(term, str) or term.strip().upper() not in TRADE_TERMS:
+            return None, "Trade terms must use Incoterms 2020 codes."
+        code = term.strip().upper()
+        if code not in result:
+            result.append(code)
+    return result, None
+
+
+def _capacity(value, business_id):
+    if not isinstance(value, list) or len(value) > 100:
+        return None, "export_capacity must be a list of at most 100 product capacity records."
+    normalized = []
+    product_ids = []
+    for item in value:
+        if not isinstance(item, dict) or set(item) - {"product_id","annual_quantity","unit","notes"}:
+            return None, "Each capacity record supports product_id, annual_quantity, unit and notes only."
+        product_id = item.get("product_id")
+        quantity = item.get("annual_quantity")
+        unit = item.get("unit")
+        notes = item.get("notes")
+        if not isinstance(product_id, str) or not product_id.strip():
+            return None, "Each capacity record requires a product_id."
+        try:
+            amount = float(quantity)
+        except (TypeError, ValueError):
+            return None, "annual_quantity must be a positive number."
+        if not (amount > 0 and amount < 1e15):
+            return None, "annual_quantity must be greater than zero and within the supported range."
+        if not isinstance(unit, str) or not unit.strip() or len(unit.strip()) > 40:
+            return None, "Each capacity record requires a unit of at most 40 characters."
+        if notes is not None and (not isinstance(notes, str) or len(notes) > 500):
+            return None, "Capacity notes must be at most 500 characters."
+        normalized.append({"product_id":product_id.strip(),"annual_quantity":str(quantity),
+                           "unit":unit.strip(),"notes":notes.strip() if notes else None})
+        product_ids.append(product_id.strip())
+    if product_ids:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT id FROM impex_product WHERE is_active AND id = ANY(%s)", [product_ids])
+            found = {row[0] for row in cursor.fetchall()}
+        if found != set(product_ids):
+            return None, "Every capacity product_id must reference an active catalog product."
+    return normalized, None
+
+
+@require_http_methods(["GET","PUT"])
+def exporter_profile(request, business_id):
+    context, error = authorize_request(request,business_id,"business.read" if request.method=="GET" else "supplier.manage")
+    if error:
+        return error
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """SELECT s.public_name,s.supplier_type,s.publication_status,s.export_markets,
+                      s.annual_export_volume_band,s.export_capacity,s.preferred_trade_terms,
+                      s.export_readiness_status,b.verification_status
+               FROM impex_supplier_profile s
+               JOIN impex_buyer_business b ON b.id=s.business_id
+               WHERE s.business_id=%s""",[business_id],
+        )
+        row=cursor.fetchone()
+    if request.method=="GET":
+        if not row or row[1]!="exporter":
+            return JsonResponse({"detail":"Exporter profile not found."},status=404)
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """SELECT id,credential_type,name,credential_number,issuing_authority,
+                          issuing_country,valid_from,valid_until,evidence_url,
+                          verification_status,verification_note,created_at,updated_at
+                   FROM impex_exporter_credential WHERE business_id=%s
+                   ORDER BY credential_type,name,id""",[business_id],
+            )
+            credentials=cursor.fetchall()
+        return JsonResponse({"exporter":{
+            "business_id":business_id,"public_name":row[0],"publication_status":row[2],
+            "company_verification_status":row[8],"export_markets":_json_value(row[3]),
+            "annual_export_volume_band":row[4],"export_capacity":_json_value(row[5]),
+            "preferred_trade_terms":_json_value(row[6]),"readiness_status":row[7],
+            "credentials":[{"id":c[0],"credential_type":c[1],"name":c[2],
+                "credential_number":c[3],"issuing_authority":c[4],"issuing_country":c[5],
+                "valid_from":c[6].isoformat() if c[6] else None,
+                "valid_until":c[7].isoformat() if c[7] else None,"evidence_url":c[8],
+                "verification_status":c[9],"verification_note":c[10],
+                "created_at":c[11].isoformat(),"updated_at":c[12].isoformat()} for c in credentials]
+        }})
+    data,error=_json_body(request)
+    if error:
+        return error
+    allowed={"export_markets","annual_export_volume_band","export_capacity","preferred_trade_terms"}
+    if not data or set(data)-allowed:
+        return JsonResponse({"detail":"Only export_markets, annual_export_volume_band, export_capacity and preferred_trade_terms are supported."},status=400)
+    if row and row[1]!="exporter":
+        return JsonResponse({"detail":"Set supplier_type='exporter' on the Supplier profile before configuring exports."},status=409)
+    if not row:
+        return JsonResponse({"detail":"Create the Supplier profile and classify it as exporter first."},status=409)
+    values={}
+    if "export_markets" in data:
+        values["export_markets"],err=_country_list(data["export_markets"],"export_markets")
+        if err: return JsonResponse({"detail":err},status=400)
+    if "annual_export_volume_band" in data:
+        band=data["annual_export_volume_band"]
+        if band is not None and (not isinstance(band,str) or len(band)>80):
+            return JsonResponse({"detail":"annual_export_volume_band must be at most 80 characters or null."},status=400)
+        values["annual_export_volume_band"]=band.strip() if isinstance(band,str) and band.strip() else None
+    if "export_capacity" in data:
+        values["export_capacity"],err=_capacity(data["export_capacity"],business_id)
+        if err: return JsonResponse({"detail":err},status=400)
+    if "preferred_trade_terms" in data:
+        values["preferred_trade_terms"],err=_trade_terms(data["preferred_trade_terms"])
+        if err: return JsonResponse({"detail":err},status=400)
+    if not values:
+        return JsonResponse({"detail":"No supported exporter configuration fields supplied."},status=400)
+    assignments=", ".join(f"{field}=%s::jsonb" if field in {"export_markets","export_capacity","preferred_trade_terms"} else f"{field}=%s" for field in values)
+    params=[json.dumps(v) if k in {"export_markets","export_capacity","preferred_trade_terms"} else v for k,v in values.items()]
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT export_markets,export_capacity,preferred_trade_terms FROM impex_supplier_profile WHERE business_id=%s FOR UPDATE",[business_id])
+            current=cursor.fetchone()
+            merged={
+                "export_markets":values.get("export_markets",_json_value(current[0])),
+                "export_capacity":values.get("export_capacity",_json_value(current[1])),
+                "preferred_trade_terms":values.get("preferred_trade_terms",_json_value(current[2])),
+            }
+            readiness="ready" if all(merged[k] for k in merged) else "in_progress" if any(merged[k] for k in merged) else "not_configured"
+            cursor.execute(f"UPDATE impex_supplier_profile SET {assignments},export_readiness_status=%s,updated_at=now() WHERE business_id=%s",
+                           [*params,readiness,business_id])
+            cursor.execute(
+                """INSERT INTO impex_audit_event
+                   (id,actor_user_id,business_id,action,target_type,target_id,ip_address,metadata)
+                   VALUES (%s,%s,%s,'business.exporter_configuration_updated','supplier_profile',%s,%s,%s::jsonb)""",
+                [str(uuid.uuid4()),context["actor"]["id"],business_id,business_id,
+                 request.META.get("REMOTE_ADDR"),json.dumps({"updated_fields":sorted(values),"readiness_status":readiness})],
+            )
+    return JsonResponse({"detail":"Exporter configuration saved.","readiness_status":readiness,
+                          "updated_fields":sorted(values)})
+
+
+@require_http_methods(["POST","PATCH","DELETE"])
+def exporter_credential(request,business_id,credential_id=None):
+    context,error=authorize_request(request,business_id,"supplier.manage")
+    if error: return error
+    if request.method=="POST":
+        data,error=_json_body(request,8192)
+        if error: return error
+        allowed={"credential_type","name","credential_number","issuing_authority","issuing_country","valid_from","valid_until","evidence_url"}
+        if set(data)-allowed: return JsonResponse({"detail":"Unsupported credential fields supplied."},status=400)
+        ctype=data.get("credential_type"); name=data.get("name"); country=data.get("issuing_country")
+        if ctype not in CREDENTIAL_TYPES: return JsonResponse({"detail":"Invalid credential_type."},status=400)
+        if not isinstance(name,str) or not name.strip() or len(name.strip())>160: return JsonResponse({"detail":"Credential name is required (max 160 characters)."},status=400)
+        if not isinstance(country,str) or len(country.strip())!=2 or not country.strip().isalpha(): return JsonResponse({"detail":"issuing_country must be a two-letter ISO country code."},status=400)
+        def optional_text(field,limit):
+            value=data.get(field)
+            if value is not None and (not isinstance(value,str) or len(value.strip())>limit): raise ValueError(field)
+            return value.strip() if isinstance(value,str) and value.strip() else None
+        try:
+            number=optional_text("credential_number",120)
+            authority=optional_text("issuing_authority",160)
+            evidence=optional_text("evidence_url",1000)
+        except ValueError as exc: return JsonResponse({"detail":f"{exc.args[0]} has an invalid length."},status=400)
+        if evidence:
+            parsed=urlparse(evidence)
+            if parsed.scheme!="https" or not parsed.netloc or parsed.username or parsed.password:
+                return JsonResponse({"detail":"evidence_url must be a valid HTTPS URL."},status=400)
+        try:
+            start=date.fromisoformat(data["valid_from"]) if data.get("valid_from") else None
+            end=date.fromisoformat(data["valid_until"]) if data.get("valid_until") else None
+        except (TypeError,ValueError): return JsonResponse({"detail":"Credential dates must use YYYY-MM-DD."},status=400)
+        if start and end and end<start: return JsonResponse({"detail":"valid_until cannot be earlier than valid_from."},status=400)
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1 FROM impex_supplier_profile WHERE business_id=%s AND supplier_type='exporter'",[business_id])
+            if not cursor.fetchone(): return JsonResponse({"detail":"Configure an Exporter profile first."},status=409)
+            cid=str(uuid.uuid4())
+            cursor.execute(
+                """INSERT INTO impex_exporter_credential
+                   (id,business_id,credential_type,name,credential_number,issuing_authority,
+                    issuing_country,valid_from,valid_until,evidence_url)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                [cid,business_id,ctype,name.strip(),number,authority,country.upper(),start,end,evidence],
+            )
+            cursor.execute(
+                """INSERT INTO impex_audit_event
+                   (id,actor_user_id,business_id,action,target_type,target_id,ip_address,metadata)
+                   VALUES (%s,%s,%s,'business.exporter_credential_declared','exporter_credential',%s,%s,%s::jsonb)""",
+                [str(uuid.uuid4()),context["actor"]["id"],business_id,cid,request.META.get("REMOTE_ADDR"),
+                 json.dumps({"credential_type":ctype,"issuing_country":country.upper()})],
+            )
+        return JsonResponse({"credential_id":cid,"verification_status":"declared"},status=201)
+    if request.method=="DELETE":
+        with connection.cursor() as cursor:
+            cursor.execute("DELETE FROM impex_exporter_credential WHERE id=%s AND business_id=%s RETURNING id",[credential_id,business_id])
+            if not cursor.fetchone(): return JsonResponse({"detail":"Credential not found."},status=404)
+        return JsonResponse({"detail":"Credential deleted."})
+    return JsonResponse({"detail":"Credential metadata is immutable after creation; delete and recreate to correct a declaration."},status=405)
