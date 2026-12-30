@@ -24,7 +24,7 @@ Required headers: `company_name,country_code,source_record_url`.
 
 Optional supported headers: `province,city,supplier_type,website,public_business_email,manufacturer_claimed,employee_count,year_established,certifications,product_categories,hs_codes,profile_summary,source_record_id,evidence_url`.
 
-List-valued fields use semicolon separators. Personal contact names, personal phone numbers and unsupported columns are rejected. For TDAP HEMS records, use only the company-level email under Company Details; do not copy the separate Contact Particulars person's email. Source URLs must match the source registry's allowed domains; evidence may also point to the candidate's official website. Duplicate source records and websites are skipped.
+List-valued fields use semicolon separators. Personal contact names, personal phone numbers and unsupported columns are rejected. For TDAP HEMS records, use only the company-level email under Company Details; do not copy the separate Contact Particulars person's email. Source URLs must match the source registry's allowed domains; evidence may also point to the candidate's official website. Duplicate source records and matching company-name/website pairs are skipped.
 
 ### Candidate APIs
 - `GET /api/businesses/{business_id}/supplier-discovery/sources`
@@ -32,7 +32,7 @@ List-valued fields use semicolon separators. Personal contact names, personal ph
 - `POST /api/businesses/{business_id}/supplier-candidates/{candidate_id}/review` with `internal_research`, `contact_approved` or `rejected`.
 - `POST /api/businesses/{business_id}/supplier-candidates/{candidate_id}/link` to link an existing supplier business.
 
-Candidate records are private to the buyer business. Results prioritize Punjab-based candidates before other regions when no explicit location filter is supplied. Review actions are append-only. Contact approval is blocked until the source's data-use permission is reviewed. Linking requires an existing active supplier business with approved company verification and a published supplier profile; the candidate and verified supplier website domains must match. IMPEX never auto-creates or publishes an unverified supplier from a directory record.
+Candidate records are private to the buyer business. Results prioritize Punjab-based candidates before other regions when no explicit location filter is supplied. Review actions are append-only. Contact approval is blocked until the source's data-use permission is reviewed. Linking requires an existing active supplier business with an active supplier role, approved company verification and a published supplier profile; the candidate and verified supplier website domains must match. IMPEX never auto-creates or publishes an unverified supplier from a directory record.
 
 ### Qualification and evidence
 - `manufacturer_claimed` is a source-declared claim, not a verified fact.
