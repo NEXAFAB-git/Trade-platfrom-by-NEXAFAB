@@ -12,6 +12,7 @@ import django
 django.setup()
 
 from django.db import connection
+from django.test import Client
 
 from .rfq_tests import RFQWorkflowTests
 from .security import hash_secret
@@ -21,6 +22,7 @@ class ShipmentWebhookIdempotencyTests(unittest.TestCase):
     def setUp(self):
         self.fixture=RFQWorkflowTests()
         self.fixture.setUp()
+        self.webhook_client=Client()
         created=self.fixture.create_rfq()
         if created.status_code!=201:
             self.fail(f"Unable to create RFQ fixture: {created.content}")
@@ -59,7 +61,7 @@ class ShipmentWebhookIdempotencyTests(unittest.TestCase):
                 """INSERT INTO impex_shipment_provider_subscription
                    (id,shipment_id,container_id,provider,external_reference_id,organization_id,
                     callback_token_hash,status)
-                   VALUES (%s,%s,'MSCU1234567','vizion',%s,'org-test','%s','subscribed')""",
+                   VALUES (%s,%s,'MSCU1234567','vizion',%s,'org-test',%s,'subscribed')""",
                 [self.subscription_id,self.shipment_id,self.reference_id,
                  hash_secret(self.callback_token)])
 
@@ -77,7 +79,7 @@ class ShipmentWebhookIdempotencyTests(unittest.TestCase):
                 }]
             }
         }
-        return self.fixture.client.post(
+        return self.webhook_client.post(
             f"/api/webhooks/vizion/{self.callback_token}",
             data=json.dumps(payload),content_type="application/json")
 
