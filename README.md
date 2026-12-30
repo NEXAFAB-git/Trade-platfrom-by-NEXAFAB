@@ -64,6 +64,7 @@ The canonical IMPEX PostgreSQL schema is maintained under database/schema as ord
 - Trade intelligence: docs/IMPEX_TRADE_INTELLIGENCE.md
 - Supplier discovery: docs/IMPEX_SUPPLIER_DISCOVERY.md
 - Reuse audit: docs/REUSE_AUDIT.md
+- Multi-provider configuration and activation policy: docs/IMPEX_PROVIDER_CONFIGURATION.md
 
 ## Engineering principles
 Build in tested milestones, keep domain modules clearly separated, enforce business-level data isolation on the server, preserve source provenance, and use deterministic calculations for cost estimates. Reuse existing projects only after reviewing source code, license, maintenance status and security implications.
