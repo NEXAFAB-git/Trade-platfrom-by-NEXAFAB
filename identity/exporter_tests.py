@@ -62,6 +62,7 @@ class ExporterConfigurationTests(unittest.TestCase):
 
     def tearDown(self):
         with connection.cursor() as c:
+            c.execute("DELETE FROM impex_audit_event WHERE business_id=%s",[self.business_id])
             c.execute("DELETE FROM impex_exporter_credential WHERE business_id=%s",[self.business_id])
             c.execute("DELETE FROM impex_offer_price WHERE supplier_listing_id IN (SELECT id FROM impex_supplier_listing WHERE supplier_business_id=%s)",[self.business_id])
             c.execute("DELETE FROM impex_supplier_listing WHERE supplier_business_id=%s",[self.business_id])
