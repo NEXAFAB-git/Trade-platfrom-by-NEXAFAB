@@ -46,7 +46,7 @@ class TradeIntelligenceValidationTests(unittest.TestCase):
         self.assertEqual(result["origin_country_code"],"PK")
 
     def test_rejects_mixed_numeric_and_iso_country_code_systems(self):
-        with self.assertRaisesRegex(ValueError,"Use numeric country codes for both"):
+        with self.assertRaisesRegex(ValueError,"Use matching country-code systems"):
             _normalize_search({
                 "origin_country_code":586,"destination_country_code":"DE",
                 "trade_direction":"import","hs_code":"6302","periods":["2024-01"]})
@@ -282,6 +282,88 @@ class TradeIntelligenceApiTests(unittest.TestCase):
         self.assertEqual(float(record["net_weight_kg"]),1000.0)
         self.assertEqual(record["source_reporter_code"],"DE")
         self.assertEqual(record["source_partner_code"],"PK")
+
+    def test_census_country_reference_returns_source_native_cty_codes(self):
+        reference={
+            "items":[{
+                "code":"1220","source_country_code":"1220","name":"CANADA",
+                "iso2":None,"iso3":None,"is_reporter":False,"provider":"us_census_trade",
+            }],
+            "source_url":"https://api.census.gov/data/timeseries/intltrade/exports/hs?time=2024-01&key=[REDACTED]",
+        }
+        with patch.dict(os.environ,{
+            "US_CENSUS_API_KEY":"test-secret",
+            "IMPEX_PROVIDER_US_CENSUS_ENABLED":"true",
+            "IMPEX_PROVIDER_US_CENSUS_DATA_USE_EVIDENCE":"test-census-terms-review",
+        }), patch("identity.trade_intelligence.fetch_census_country_reference",return_value=reference), \
+             patch("identity.trade_intelligence.enforce_rate_limit"):
+            response=self.client.get(
+                f"/api/businesses/{self.business_id}/trade-intelligence/reference-countries?provider=us_census_trade")
+        self.assertEqual(response.status_code,200,response.content)
+        self.assertEqual(response.json()["countries"][0]["code"],"1220")
+        self.assertEqual(response.json()["provider"],"us_census_trade")
+
+    def test_census_monthly_search_persists_duty_cif_and_charges_benchmarks(self):
+        payload={
+            "origin_country_code":1220,"destination_country_code":842,
+            "trade_direction":"import","hs_code":"6302","periods":["2024-01"],
+            "provider":"us_census_trade",
+        }
+        provider_result={
+            "records":[{
+                "period":"2024-01","reporterCode":842,"reporterISO":"USA",
+                "partnerCode":None,"partnerISO":None,"sourceReporterCode":"US",
+                "sourcePartnerCode":"1220","sourcePartnerName":"CANADA",
+                "flowCode":"M","cmdCode":"6302","cmdDesc":"Bed linen",
+                "classificationSystem":"HS","primaryValue":"100000",
+                "tradeValueCurrency":"USD","netWgt":None,"qty":"200",
+                "qtyUnitAbbr":"KG","calculatedDuty":"5000","dutiableValue":"95000",
+                "cifValue":"110000","chargesAmount":"1000",
+                "effectiveDutyRatio":"0.0526315789","dutyCurrency":"USD",
+                "cifCurrency":"USD","chargesCurrency":"USD",
+                "dutyMeasureBasis":"Historical aggregate effective duty ratio; not a statutory tariff rate.",
+                "chargesMeasureBasis":"Imports-for-consumption charges; not a freight-only quote.",
+                "suppressionStatus":"unknown","estimationFlag":False,
+                "valuationBasis":"U.S. imports for consumption total value (USD)",
+            }],
+            "metadata":{
+                "provider":"U.S. Census International Trade API",
+                "provider_mode":"imports_hs_monthly","dataset":"timeseries/intltrade/imports/hs",
+                "source_revision":"2026-04-01","periods":["2024-01"],"record_count":1,
+                "truncated":False,
+                "request_urls_by_period":{"2024-01":"https://api.census.gov/data/timeseries/intltrade/imports/hs?time=2024-01&key=[REDACTED]"},
+                "source_url":"https://api.census.gov/data/timeseries/intltrade/imports/hs?time=2024-01&key=[REDACTED]",
+                "required_notice":"This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.",
+            },
+        }
+        with patch.dict(os.environ,{
+            "US_CENSUS_API_KEY":"test-secret",
+            "IMPEX_PROVIDER_US_CENSUS_ENABLED":"true",
+            "IMPEX_PROVIDER_US_CENSUS_DATA_USE_EVIDENCE":"test-census-terms-review",
+        }), patch("identity.trade_intelligence.fetch_census_trade_records",return_value=provider_result) as provider:
+            response=self.client.post(
+                f"/api/businesses/{self.business_id}/trade-intelligence/searches",
+                data=json.dumps(payload),content_type="application/json")
+        self.assertEqual(response.status_code,201,response.content)
+        provider.assert_called_once_with(
+            reporter_code=842,partner_code="1220",flow_code="M",
+            hs_code="6302",periods=["2024-01"])
+        search=response.json()["search"]
+        self.assertEqual(search["provider"],"U.S. Census International Trade API")
+        detail=self.client.get(
+            f"/api/businesses/{self.business_id}/trade-intelligence/searches/{search['id']}")
+        self.assertEqual(detail.status_code,200,detail.content)
+        record=detail.json()["records"][0]
+        self.assertEqual(record["period_frequency"],"monthly")
+        self.assertEqual(record["trade_value_currency"],"USD")
+        self.assertEqual(record["source_partner_code"],"1220")
+        self.assertEqual(record["source_partner_name"],"CANADA")
+        self.assertEqual(record["calculated_duty_amount"],"5000.000000")
+        self.assertEqual(record["dutiable_value"],"95000.000000")
+        self.assertEqual(record["cif_value"],"110000.000000")
+        self.assertEqual(record["charges_amount"],"1000.000000")
+        self.assertAlmostEqual(float(record["effective_duty_ratio"]),5000/95000)
+        self.assertIn("not a statutory tariff rate",record["duty_measure_basis"])
 
     def test_search_is_blocked_without_recorded_commercial_permission(self):
         payload={"origin_country_code":586,"destination_country_code":756,"trade_direction":"export","hs_code":"6302","periods":["2024"]}

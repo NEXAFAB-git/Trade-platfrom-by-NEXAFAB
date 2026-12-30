@@ -21,10 +21,16 @@ from .comtrade import (
 from .hmrc import (
     fetch_trade_records as fetch_hmrc_trade_records,
     HmrcUnavailable, HmrcRateLimited, HmrcQueryError,
+    fetch_country_reference as fetch_hmrc_country_reference,
 )
 from .eurostat import (
     fetch_trade_records as fetch_eurostat_trade_records,
     EurostatUnavailable, EurostatQueryError,
+)
+from .census import (
+    fetch_trade_records as fetch_census_trade_records,
+    CensusUnavailable, CensusRateLimited, CensusAuthenticationError, CensusQueryError,
+    fetch_country_reference as fetch_census_country_reference,
 )
 from .provider_registry import (
     list_provider_statuses, select_trade_statistics_provider, is_provider_active,
@@ -41,9 +47,30 @@ def _country_code(value,field):
     raw=str(value).strip().upper()
     if re.fullmatch(r"[A-Z]{2}",raw):
         return raw
-    if not raw.isdigit() or int(raw)<0 or int(raw)>999:
-        raise ValueError(f"{field} must be a numeric country code or ISO alpha-2 code.")
+    if not raw.isdigit() or int(raw)<0 or int(raw)>9999:
+        raise ValueError(f"{field} must be a numeric country code, four-digit Census CTY_CODE or ISO alpha-2 code.")
+    if len(raw)==4:
+        return raw
     return int(raw)
+
+
+def _country_code_system(value):
+    if isinstance(value,str) and re.fullmatch(r"[A-Z]{2}",value):
+        return "iso2"
+    if isinstance(value,str) and re.fullmatch(r"[0-9]{4}",value):
+        return "census"
+    return "numeric"
+
+
+def _validate_country_code_pair(first,second):
+    systems={_country_code_system(first),_country_code_system(second)}
+    if len(systems)==1:
+        return
+    if systems=={"numeric","census"} and (first==842 or second==842):
+        return
+    raise ValueError(
+        "Use matching country-code systems, except U.S. Census searches may pair reporter 842 with a four-digit CTY_CODE."
+    )
 
 
 def _normalize_search(data):
@@ -53,8 +80,7 @@ def _normalize_search(data):
             raise ValueError("trade_direction must be import or export.")
         origin=_country_code(data.get("origin_country_code"),"origin_country_code")
         destination=_country_code(data.get("destination_country_code"),"destination_country_code")
-        if isinstance(origin,str) != isinstance(destination,str):
-            raise ValueError("Use numeric country codes for both countries, or ISO alpha-2 codes for both.")
+        _validate_country_code_pair(origin,destination)
         if origin==0 or destination==0:
             raise ValueError("Origin and destination must be specific country codes, not World.")
         direction=direction.strip().lower()
@@ -69,8 +95,7 @@ def _normalize_search(data):
         # Advanced provider-level mode is retained for explicit Comtrade flow analysis.
         reporter=_country_code(data.get("reporter_code"),"reporter_code")
         partner=_country_code(data.get("partner_code"),"partner_code")
-        if isinstance(reporter,str) != isinstance(partner,str):
-            raise ValueError("Use numeric country codes for both reporter and partner, or ISO alpha-2 codes for both.")
+        _validate_country_code_pair(reporter,partner)
         flow=data.get("flow_code")
         if not isinstance(flow,str) or flow.strip().upper() not in FLOW_CODES:
             raise ValueError("flow_code must be a supported UN Comtrade trade-flow code.")
@@ -167,9 +192,12 @@ def _persist_search(business_id,actor_id,filters,result):
                         source_partner_code,flow_code,hs_code,classification_system,classification_version,
                         source_dataset,source_revision,commodity_description,trade_value,
                         trade_value_currency,net_weight_kg,quantity,quantity_unit,estimation_flag,
-                        publication_date,source_url,raw_record,retrieved_at,suppression_status,valuation_basis)
+                        publication_date,source_url,raw_record,retrieved_at,suppression_status,valuation_basis,
+                        source_partner_name,calculated_duty_amount,dutiable_value,cif_value,charges_amount,
+                        effective_duty_ratio,duty_currency,cif_currency,charges_currency,
+                        duty_measure_basis,charges_measure_basis)
                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
-                               %s,%s,%s,%s,NULL,%s,%s::jsonb,%s,%s,%s)
+                               %s,%s,%s,%s,NULL,%s,%s::jsonb,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                        ON CONFLICT (search_id,provider,source_record_id) DO NOTHING""",
                     [str(uuid.uuid4()),search_id,provider_name,_source_record_id(record),period,
                      "monthly" if len(period)==7 else "annual",reporter_code,record.get("reporterISO"),
@@ -188,7 +216,12 @@ def _persist_search(business_id,actor_id,filters,result):
                      record.get("legacyEstimationFlag") is True or record.get("isQtyEstimated") is True,
                      metadata.get("request_urls_by_period",{}).get(period,metadata["source_url"]),
                      raw,retrieved_at,record.get("suppressionStatus","unknown"),
-                     record.get("valuationBasis")])
+                     record.get("valuationBasis"),record.get("sourcePartnerName"),
+                     _record_value(record.get("calculatedDuty")),_record_value(record.get("dutiableValue")),
+                     _record_value(record.get("cifValue")),_record_value(record.get("chargesAmount")),
+                     _record_value(record.get("effectiveDutyRatio")),record.get("dutyCurrency"),
+                     record.get("cifCurrency"),record.get("chargesCurrency"),
+                     record.get("dutyMeasureBasis"),record.get("chargesMeasureBasis")])
     return search_id
 
 
@@ -273,12 +306,24 @@ def trade_intelligence_searches(request,business_id):
             result=fetch_eurostat_trade_records(
                 reporter_code=filters["reporter_code"],partner_code=filters["partner_code"],
                 flow_code=filters["flow_code"],hs_code=filters["hs_code"],periods=filters["periods"])
+        elif selected_provider["code"]=="us_census_trade":
+            result=fetch_census_trade_records(
+                reporter_code=filters["reporter_code"],partner_code=filters["partner_code"],
+                flow_code=filters["flow_code"],hs_code=filters["hs_code"],periods=filters["periods"])
         elif selected_provider["code"]=="un_comtrade":
             result=fetch_trade_records(
                 reporter_code=filters["reporter_code"],partner_code=filters["partner_code"],
                 flow_code=filters["flow_code"],hs_code=filters["hs_code"],periods=filters["periods"])
         else:
             return JsonResponse({"detail":"The selected trade-statistics adapter is not available."},status=503)
+    except CensusRateLimited as exc:
+        return JsonResponse({"detail":str(exc),"provider":"U.S. Census","retryable":True},status=429)
+    except CensusAuthenticationError as exc:
+        return JsonResponse({"detail":str(exc),"provider":"U.S. Census"},status=503)
+    except CensusQueryError as exc:
+        return JsonResponse({"detail":str(exc),"provider":"U.S. Census"},status=422)
+    except CensusUnavailable as exc:
+        return JsonResponse({"detail":str(exc),"provider":"U.S. Census","retryable":True},status=503)
     except EurostatQueryError as exc:
         return JsonResponse({"detail":str(exc),"provider":"Eurostat Comext"},status=422)
     except EurostatUnavailable as exc:
@@ -324,7 +369,10 @@ def trade_intelligence_search_detail(request,business_id,search_id):
                       source_reporter_code,source_partner_code,flow_code,hs_code,
                       classification_system,classification_version,source_dataset,source_revision,
                       commodity_description,trade_value,trade_value_currency,net_weight_kg,quantity,
-                      quantity_unit,estimation_flag,source_url,retrieved_at,suppression_status,valuation_basis
+                      quantity_unit,estimation_flag,source_url,retrieved_at,suppression_status,valuation_basis,
+                      source_partner_name,calculated_duty_amount,dutiable_value,cif_value,charges_amount,
+                      effective_duty_ratio,duty_currency,cif_currency,charges_currency,
+                      duty_measure_basis,charges_measure_basis
                FROM impex_trade_statistic_record WHERE search_id=%s
                ORDER BY period DESC,trade_value DESC NULLS LAST,id LIMIT %s OFFSET %s""",
             [search_id,size,(page-1)*size])
@@ -343,7 +391,16 @@ def trade_intelligence_search_detail(request,business_id,search_id):
         "quantity":str(r[18]) if r[18] is not None else None,
         "quantity_unit":r[19],"estimation_flag":r[20],"source_url":r[21],
         "retrieved_at":r[22].isoformat(),"suppression_status":r[23],
-        "valuation_basis":r[24]
+        "valuation_basis":r[24],"source_partner_name":r[25],
+        "calculated_duty_amount":str(r[26]) if r[26] is not None else None,
+        "dutiable_value":str(r[27]) if r[27] is not None else None,
+        "cif_value":str(r[28]) if r[28] is not None else None,
+        "charges_amount":str(r[29]) if r[29] is not None else None,
+        "effective_duty_ratio":str(r[30]) if r[30] is not None else None,
+        "duty_currency":r[31].strip() if r[31] else None,
+        "cif_currency":r[32].strip() if r[32] else None,
+        "charges_currency":r[33].strip() if r[33] else None,
+        "duty_measure_basis":r[34],"charges_measure_basis":r[35]
     } for r in records]
     return JsonResponse({"search":_search_row(row),"records":items,
                          "pagination":{"page":page,"page_size":size,"total":total}})
@@ -373,6 +430,77 @@ def trade_intelligence_country_reference(request,business_id):
     include_groups=request.GET.get("include_groups","false").lower()
     if include_groups not in {"true","false"}:
         return JsonResponse({"detail":"include_groups must be true or false."},status=400)
+    requested_reference_provider=request.GET.get("provider","un_comtrade")
+    if requested_reference_provider in {"hmrc_uk_trade_info","eurostat_comext","us_census_trade"}:
+        if not is_provider_active(requested_reference_provider):
+            return JsonResponse({
+                "detail":"The selected provider is not enabled or its source-use prerequisites are not recorded.",
+                "provider":requested_reference_provider,
+                "status":next((item for item in list_provider_statuses("trade_statistics") if item["code"]==requested_reference_provider),None),
+            },status=503)
+        try:
+            if requested_reference_provider=="hmrc_uk_trade_info":
+                enforce_rate_limit("trade_country_reference_hmrc",request,limit=5,window_seconds=900)
+                reference=fetch_hmrc_country_reference()
+                items=reference["items"]
+                source= "HMRC UK Trade Info Country reference"
+                source_url=reference["source_url"]
+            elif requested_reference_provider=="us_census_trade":
+                enforce_rate_limit("trade_country_reference_census",request,limit=2,window_seconds=86400)
+                reference=fetch_census_country_reference()
+                items=reference["items"]
+                source= "U.S. Census International Trade API CTY_CODE reference"
+                source_url=reference["source_url"]
+            else:
+                import pycountry
+                from .eurostat import EU_REPORTERS
+                items=[{
+                    "code":country.alpha_2,
+                    "source_country_code":country.alpha_2,
+                    "name":country.name,
+                    "iso2":country.alpha_2,
+                    "iso3":country.alpha_3,
+                    "provider":"eurostat_comext",
+                    "is_reporter":country.alpha_2 in EU_REPORTERS,
+                } for country in pycountry.countries]
+                source="ISO 3166 country codes; EU-27 reporter eligibility is identified per country"
+                source_url=None
+            if query:
+                q=query.casefold()
+                items=[item for item in items if q in item["name"].casefold()
+                       or q in str(item.get("code","")).casefold()
+                       or q in str(item.get("source_country_code","")).casefold()
+                       or q in str(item.get("iso2") or "").casefold()
+                       or q in str(item.get("iso3") or "").casefold()]
+            total=len(items)
+            start=(page-1)*size
+            return JsonResponse({
+                "countries":items[start:start+size],
+                "pagination":{"page":page,"page_size":size,"total":total},
+                "source":source,"source_url":source_url,
+                "provider":requested_reference_provider,
+                "refreshed":True,"stale":False,
+            })
+        except RateLimitExceeded as exc:
+            response=JsonResponse({"detail":"Country reference rate limit exceeded."},status=429)
+            response["Retry-After"]=str(exc.retry_after)
+            return response
+        except HmrcRateLimited as exc:
+            return JsonResponse({"detail":str(exc),"provider":"HMRC UK Trade Info"},status=429)
+        except HmrcQueryError as exc:
+            return JsonResponse({"detail":str(exc),"provider":"HMRC UK Trade Info"},status=422)
+        except HmrcUnavailable as exc:
+            return JsonResponse({"detail":str(exc),"provider":"HMRC UK Trade Info"},status=503)
+        except CensusRateLimited as exc:
+            return JsonResponse({"detail":str(exc),"provider":"U.S. Census"},status=429)
+        except CensusAuthenticationError as exc:
+            return JsonResponse({"detail":str(exc),"provider":"U.S. Census"},status=503)
+        except CensusQueryError as exc:
+            return JsonResponse({"detail":str(exc),"provider":"U.S. Census"},status=422)
+        except CensusUnavailable as exc:
+            return JsonResponse({"detail":str(exc),"provider":"U.S. Census"},status=503)
+    elif requested_reference_provider!="un_comtrade":
+        return JsonResponse({"detail":"Unsupported country-reference provider."},status=400)
     with connection.cursor() as cursor:
         cursor.execute("SELECT max(retrieved_at),count(*) FROM impex_trade_country_reference")
         last_retrieved,total_cached=cursor.fetchone()
