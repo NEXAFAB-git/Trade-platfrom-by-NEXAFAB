@@ -204,36 +204,38 @@ def exporter_credential(request,business_id,credential_id=None):
             end=date.fromisoformat(data["valid_until"]) if data.get("valid_until") else None
         except (TypeError,ValueError): return JsonResponse({"detail":"Credential dates must use YYYY-MM-DD."},status=400)
         if start and end and end<start: return JsonResponse({"detail":"valid_until cannot be earlier than valid_from."},status=400)
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT 1 FROM impex_supplier_profile WHERE business_id=%s AND supplier_type='exporter'",[business_id])
-            if not cursor.fetchone(): return JsonResponse({"detail":"Configure an Exporter profile first."},status=409)
-            cid=str(uuid.uuid4())
-            cursor.execute(
-                """INSERT INTO impex_exporter_credential
-                   (id,business_id,credential_type,name,credential_number,issuing_authority,
-                    issuing_country,valid_from,valid_until,evidence_url)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-                [cid,business_id,ctype,name.strip(),number,authority,country.upper(),start,end,evidence],
-            )
-            cursor.execute(
-                """INSERT INTO impex_audit_event
-                   (id,actor_user_id,business_id,action,target_type,target_id,ip_address,metadata)
-                   VALUES (%s,%s,%s,'business.exporter_credential_declared','exporter_credential',%s,%s,%s::jsonb)""",
-                [str(uuid.uuid4()),context["actor"]["id"],business_id,cid,request.META.get("REMOTE_ADDR"),
-                 json.dumps({"credential_type":ctype,"issuing_country":country.upper()})],
-            )
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT 1 FROM impex_supplier_profile WHERE business_id=%s AND supplier_type='exporter'",[business_id])
+                if not cursor.fetchone(): return JsonResponse({"detail":"Configure an Exporter profile first."},status=409)
+                cid=str(uuid.uuid4())
+                cursor.execute(
+                    """INSERT INTO impex_exporter_credential
+                       (id,business_id,credential_type,name,credential_number,issuing_authority,
+                        issuing_country,valid_from,valid_until,evidence_url)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                    [cid,business_id,ctype,name.strip(),number,authority,country.upper(),start,end,evidence],
+                )
+                cursor.execute(
+                    """INSERT INTO impex_audit_event
+                       (id,actor_user_id,business_id,action,target_type,target_id,ip_address,metadata)
+                       VALUES (%s,%s,%s,'business.exporter_credential_declared','exporter_credential',%s,%s,%s::jsonb)""",
+                    [str(uuid.uuid4()),context["actor"]["id"],business_id,cid,request.META.get("REMOTE_ADDR"),
+                     json.dumps({"credential_type":ctype,"issuing_country":country.upper()})],
+                )
         return JsonResponse({"credential_id":cid,"verification_status":"declared"},status=201)
     if request.method=="DELETE":
-        with connection.cursor() as cursor:
-            cursor.execute("UPDATE impex_exporter_credential SET deleted_at=now(),updated_at=now() WHERE id=%s AND business_id=%s AND deleted_at IS NULL RETURNING id",[credential_id,business_id])
-            deleted=cursor.fetchone()
-            if not deleted: return JsonResponse({"detail":"Credential not found."},status=404)
-            cursor.execute(
-                """INSERT INTO impex_audit_event
-                   (id,actor_user_id,business_id,action,target_type,target_id,ip_address,metadata)
-                   VALUES (%s,%s,%s,'business.exporter_credential_deactivated','exporter_credential',%s,%s,'{}'::jsonb)""",
-                [str(uuid.uuid4()),context["actor"]["id"],business_id,credential_id,request.META.get("REMOTE_ADDR")],
-            )
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute("UPDATE impex_exporter_credential SET deleted_at=now(),updated_at=now() WHERE id=%s AND business_id=%s AND deleted_at IS NULL RETURNING id",[credential_id,business_id])
+                deleted=cursor.fetchone()
+                if not deleted: return JsonResponse({"detail":"Credential not found."},status=404)
+                cursor.execute(
+                    """INSERT INTO impex_audit_event
+                       (id,actor_user_id,business_id,action,target_type,target_id,ip_address,metadata)
+                       VALUES (%s,%s,%s,'business.exporter_credential_deactivated','exporter_credential',%s,%s,'{}'::jsonb)""",
+                    [str(uuid.uuid4()),context["actor"]["id"],business_id,credential_id,request.META.get("REMOTE_ADDR")],
+                )
         return JsonResponse({"detail":"Credential deactivated."})
 
 
