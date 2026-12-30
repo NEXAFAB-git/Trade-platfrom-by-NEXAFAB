@@ -323,13 +323,15 @@ def _provider_filter_coverage(provider_status,filters):
         "date_range":"date_range",
     }
     applied=[field for field,capability in capability_fields.items() if capability in capabilities]
+    operational_fields=("container_id","vessel_name","vessel_imo","vessel","shipment_status")
     unsupported={
         field:{
-            "value":value,
+            "value":(filters.get("unsupported_filters") or {}).get(field),
+            "requested":field in (filters.get("unsupported_filters") or {}),
             "applied":False,
             "reason":"This provider supplies aggregate trade statistics, not operational shipment tracking.",
         }
-        for field,value in (filters.get("unsupported_filters") or {}).items()
+        for field in operational_fields
     }
     return {
         "applied_filters":applied,
@@ -371,7 +373,7 @@ def trade_intelligence_searches(request,business_id):
     selection_mode=data.get("selection_mode")
     if selection_mode is None:
         selection_mode="explicit" if requested_provider else "automatic"
-    if selection_mode not in {"automatic","explicit","all_eligible"}:
+    if not isinstance(selection_mode,str) or selection_mode not in {"automatic","explicit","all_eligible"}:
         return JsonResponse({"detail":"selection_mode must be automatic, explicit or all_eligible."},status=400)
     if selection_mode=="explicit" and not requested_provider:
         return JsonResponse({"detail":"provider is required when selection_mode is explicit."},status=400)
