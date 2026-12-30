@@ -125,7 +125,7 @@ def importer_profile(request, business_id):
                  json.dumps(arrays["product_categories"]), volume.strip() if volume else None,
                  json.dumps(arrays["preferred_trade_terms"]), profile_status, profile_status])
             row = cursor.fetchone()
-            role_status = "suspended" if row[8] == "suspended" else "active"
+            role_status = "active" if row[8] == "active" else "suspended" if row[8] == "suspended" else "inactive"
             cursor.execute(
                 """INSERT INTO impex_business_trade_role (id,business_id,role,status)
                    VALUES (%s,%s,'importer',%s)
