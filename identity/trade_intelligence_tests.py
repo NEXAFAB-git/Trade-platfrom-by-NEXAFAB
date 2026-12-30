@@ -283,6 +283,26 @@ class TradeIntelligenceApiTests(unittest.TestCase):
         self.assertEqual(record["source_reporter_code"],"DE")
         self.assertEqual(record["source_partner_code"],"PK")
 
+    def test_census_country_reference_returns_source_native_cty_codes(self):
+        reference={
+            "items":[{
+                "code":"1220","source_country_code":"1220","name":"CANADA",
+                "iso2":None,"iso3":None,"is_reporter":False,"provider":"us_census_trade",
+            }],
+            "source_url":"https://api.census.gov/data/timeseries/intltrade/exports/hs?time=2024-01&key=[REDACTED]",
+        }
+        with patch.dict(os.environ,{
+            "US_CENSUS_API_KEY":"test-secret",
+            "IMPEX_PROVIDER_US_CENSUS_ENABLED":"true",
+            "IMPEX_PROVIDER_US_CENSUS_DATA_USE_EVIDENCE":"test-census-terms-review",
+        }), patch("identity.trade_intelligence.fetch_census_country_reference",return_value=reference), \
+             patch("identity.trade_intelligence.enforce_rate_limit"):
+            response=self.client.get(
+                f"/api/businesses/{self.business_id}/trade-intelligence/reference-countries?provider=us_census_trade")
+        self.assertEqual(response.status_code,200,response.content)
+        self.assertEqual(response.json()["countries"][0]["code"],"1220")
+        self.assertEqual(response.json()["provider"],"us_census_trade")
+
     def test_census_monthly_search_persists_duty_cif_and_charges_benchmarks(self):
         payload={
             "origin_country_code":1220,"destination_country_code":842,
