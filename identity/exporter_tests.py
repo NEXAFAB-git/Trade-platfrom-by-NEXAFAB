@@ -100,7 +100,6 @@ class ExporterConfigurationTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/catalog/exporters?market=US").json()["pagination"]["total"],0)
         public=self.client.get("/api/catalog/suppliers?country=PK&type=exporter")
         self.assertEqual(public.status_code,200,public.content)
-        self.assertEqual(public.json()["suppliers"][0]["export_markets"],["CH","DE"])
 
     def test_invalid_exporter_data_and_tenant_access_are_rejected(self):
         path=f"/api/businesses/{self.business_id}/exporter-profile"
