@@ -72,6 +72,9 @@ class ExporterConfigurationTests(unittest.TestCase):
             c.execute("DELETE FROM impex_importer_profile WHERE business_id=%s",[self.business_id])
             c.execute("DELETE FROM impex_business_trade_role WHERE business_id=%s",[self.business_id])
             c.execute("DELETE FROM impex_supplier_profile WHERE business_id=%s",[self.business_id])
+            # Catalog products created by this test business have a RESTRICT FK
+            # to impex_buyer_business; remove them before deleting the business.
+            c.execute("DELETE FROM impex_product WHERE created_by_business_id=%s",[self.business_id])
             c.execute("DELETE FROM impex_buyer_membership WHERE business_id=%s",[self.business_id])
             c.execute("DELETE FROM impex_buyer_business WHERE id=%s",[self.business_id])
             c.execute("DELETE FROM impex_auth_session WHERE user_id IN (%s,%s)",[self.user_id,self.outsider_id])
