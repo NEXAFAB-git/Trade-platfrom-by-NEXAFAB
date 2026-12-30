@@ -66,8 +66,8 @@ class SupplierDiscoveryTests(unittest.TestCase):
             )
             c.execute(
                 """INSERT INTO impex_supplier_profile
-                   (business_id,public_name,supplier_type,capabilities,certifications,publication_status)
-                   VALUES (%s,'Anatolia Cotton Mills','manufacturer',
+                   (business_id,country_code,public_name,supplier_type,capabilities,certifications,publication_status)
+                   VALUES (%s,'TR','Anatolia Cotton Mills','manufacturer',
                            '["cotton towels","woven home textiles"]'::jsonb,
                            '["OEKO-TEX","ISO 9001"]'::jsonb,'published')""",
                 [self.supplier_id],

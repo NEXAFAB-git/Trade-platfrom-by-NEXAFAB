@@ -244,7 +244,7 @@ def supplier_qualification_collection(request, business_id):
         return JsonResponse({"detail": "Supplier is not currently discoverable for this sourcing requirement."}, status=404)
     status = data.get("status", "shortlisted")
     notes = data.get("notes")
-    if status not in QUALIFICATION_STATUSES:
+    if not isinstance(status, str) or status not in QUALIFICATION_STATUSES:
         return JsonResponse({"detail": "Invalid supplier qualification status."}, status=400)
     if notes is not None and (not isinstance(notes, str) or len(notes) > 4000):
         return JsonResponse({"detail": "notes must be a string of at most 4000 characters or null."}, status=400)
@@ -294,7 +294,7 @@ def supplier_qualification_detail(request, business_id, qualification_id):
         return error
     if not data or set(data) - {"status", "notes"}:
         return JsonResponse({"detail": "Only status and notes may be updated."}, status=400)
-    if "status" in data and data["status"] not in QUALIFICATION_STATUSES:
+    if "status" in data and (not isinstance(data["status"], str) or data["status"] not in QUALIFICATION_STATUSES):
         return JsonResponse({"detail": "Invalid supplier qualification status."}, status=400)
     if "notes" in data and data["notes"] is not None and (
         not isinstance(data["notes"], str) or len(data["notes"]) > 4000
