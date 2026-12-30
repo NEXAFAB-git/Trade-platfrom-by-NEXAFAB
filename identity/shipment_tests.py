@@ -11,7 +11,7 @@ os.environ.setdefault("IMPEX_COOKIE_SECURE","false")
 import django
 django.setup()
 
-from django.db import connection
+from django.db import connection, transaction
 from django.test import Client
 
 from .rfq_tests import RFQWorkflowTests
@@ -20,9 +20,17 @@ from .security import hash_secret
 
 class ShipmentWebhookIdempotencyTests(unittest.TestCase):
     def setUp(self):
+        self._fixture_atomic=transaction.atomic()
+        self._fixture_atomic.__enter__()
+        self.addCleanup(self._rollback_fixture)
         self.fixture=RFQWorkflowTests()
         self.fixture.setUp()
         self.webhook_client=Client()
+
+    def _rollback_fixture(self):
+        if connection.in_atomic_block:
+            connection.set_rollback(True)
+            self._fixture_atomic.__exit__(None,None,None)
         created=self.fixture.create_rfq()
         if created.status_code!=201:
             self.fail(f"Unable to create RFQ fixture: {created.content}")
@@ -64,9 +72,6 @@ class ShipmentWebhookIdempotencyTests(unittest.TestCase):
                    VALUES (%s,%s,'MSCU1234567','vizion',%s,'org-test',%s,'subscribed')""",
                 [self.subscription_id,self.shipment_id,self.reference_id,
                  hash_secret(self.callback_token)])
-
-    def tearDown(self):
-        self.fixture.tearDown()
 
     def _send_webhook(self,update_id):
         payload={
