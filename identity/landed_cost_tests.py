@@ -136,6 +136,39 @@ class LandedCostTests(unittest.TestCase):
         denied=self.outsider.get(f"/api/businesses/{self.business_id}/landed-cost-scenarios/{scenario_id}")
         self.assertEqual(denied.status_code,404)
 
+    def test_official_tariff_specific_and_ad_valorem_components_calculate_with_fx(self):
+        from .landed_cost import _calculate_tariff_duty
+        rows=[
+            ("CUSTOMS","Customs duty","ad_valorem",Decimal("5"),None,None,None,
+             "Official ad-valorem component",{}),
+            ("WEIGHT","Weight duty","specific",None,Decimal("0.5"),"USD","kg_gross",
+             "Official weight-based component",{"basis":"gross weight"}),
+        ]
+        rates={"USD":{"rate":Decimal("0.9"),"source":"test FX","effective_date":date(2026,12,28),
+                      "retrieved_at":datetime.now(timezone.utc)}}
+        duty,components,missing=_calculate_tariff_duty(
+            rows,Decimal("1000"),Decimal("5000"),"piece",Decimal("10"),None,rates)
+        self.assertEqual(duty,Decimal("54.500000"))
+        self.assertEqual(missing,[])
+        self.assertEqual(components[0]["calculated_amount"],"50.000000")
+        self.assertEqual(components[1]["specific_basis"],"10")
+        self.assertEqual(components[1]["specific_duty_base_currency_amount"],"4.500000")
+        self.assertEqual(components[1]["specific_fx"]["source"],"test FX")
+
+    def test_official_tariff_missing_weight_returns_partial_duty(self):
+        from .landed_cost import _calculate_tariff_duty
+        rows=[
+            ("WEIGHT","Weight duty","specific",None,Decimal("0.5"),"USD","kg_net",
+             "Net weight required",{}),
+        ]
+        rates={"USD":{"rate":Decimal("0.9"),"source":"test FX","effective_date":date(2026,12,28),
+                      "retrieved_at":datetime.now(timezone.utc)}}
+        duty,components,missing=_calculate_tariff_duty(
+            rows,Decimal("1000"),Decimal("5000"),"piece",None,None,rates)
+        self.assertIsNone(duty)
+        self.assertIn("net_weight_kg",missing)
+        self.assertEqual(components[0]["calculated_amount"],"0.000000")
+
     def test_invalid_currency_is_rejected_without_saving_scenario(self):
         payload={
             "name":"Invalid currency","product_id":self.product_id,
