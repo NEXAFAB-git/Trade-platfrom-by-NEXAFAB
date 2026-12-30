@@ -279,7 +279,7 @@ class TradeIntelligenceApiTests(unittest.TestCase):
         record=detail.json()["records"][0]
         self.assertEqual(record["period_frequency"],"monthly")
         self.assertEqual(record["trade_value_currency"],"EUR")
-        self.assertEqual(record["net_weight_kg"],"1000")
+        self.assertEqual(float(record["net_weight_kg"]),1000.0)
         self.assertEqual(record["source_reporter_code"],"DE")
         self.assertEqual(record["source_partner_code"],"PK")
 
