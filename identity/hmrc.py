@@ -105,6 +105,36 @@ def _partner_country(partner_code: int) -> dict:
     return matches[0]
 
 
+def fetch_country_reference() -> dict:
+    """Fetch HMRC's own country codes for provider-specific country selection."""
+    url = _odata_url("Country", {
+        "$select": "CountryId,CountryCodeNumeric,CountryCodeAlpha,CountryName",
+        "$top": "1000",
+    })
+    rows, truncated = _fetch_values(url)
+    items = []
+    for row in rows:
+        numeric = str(row.get("CountryCodeNumeric") or "").strip()
+        name = str(row.get("CountryName") or "").strip()
+        if not numeric.isdigit() or not name:
+            continue
+        alpha = str(row.get("CountryCodeAlpha") or "").strip().upper()
+        items.append({
+            "code": int(numeric),
+            "source_country_code": str(row.get("CountryId")),
+            "name": name,
+            "iso2": alpha if len(alpha) == 2 else None,
+            "iso3": alpha if len(alpha) == 3 else None,
+            "provider": "hmrc_uk_trade_info",
+            "is_reporter": int(numeric) == 826,
+        })
+    return {
+        "items": sorted(items, key=lambda item: (item["name"].casefold(), item["code"])),
+        "source_url": url,
+        "truncated": truncated,
+    }
+
+
 def _commodities(hs_code: str) -> tuple[list[dict], str]:
     code = str(hs_code).strip()
     fields = {
