@@ -22,6 +22,10 @@ from .hmrc import (
     fetch_trade_records as fetch_hmrc_trade_records,
     HmrcUnavailable, HmrcRateLimited, HmrcQueryError,
 )
+from .eurostat import (
+    fetch_trade_records as fetch_eurostat_trade_records,
+    EurostatUnavailable, EurostatQueryError,
+)
 from .provider_registry import (
     list_provider_statuses, select_trade_statistics_provider, is_provider_active,
 )
@@ -265,12 +269,20 @@ def trade_intelligence_searches(request,business_id):
             result=fetch_hmrc_trade_records(
                 reporter_code=filters["reporter_code"],partner_code=filters["partner_code"],
                 flow_code=filters["flow_code"],hs_code=filters["hs_code"],periods=filters["periods"])
+        elif selected_provider["code"]=="eurostat_comext":
+            result=fetch_eurostat_trade_records(
+                reporter_code=filters["reporter_code"],partner_code=filters["partner_code"],
+                flow_code=filters["flow_code"],hs_code=filters["hs_code"],periods=filters["periods"])
         elif selected_provider["code"]=="un_comtrade":
             result=fetch_trade_records(
                 reporter_code=filters["reporter_code"],partner_code=filters["partner_code"],
                 flow_code=filters["flow_code"],hs_code=filters["hs_code"],periods=filters["periods"])
         else:
             return JsonResponse({"detail":"The selected trade-statistics adapter is not available."},status=503)
+    except EurostatQueryError as exc:
+        return JsonResponse({"detail":str(exc),"provider":"Eurostat Comext"},status=422)
+    except EurostatUnavailable as exc:
+        return JsonResponse({"detail":str(exc),"provider":"Eurostat Comext","retryable":True},status=503)
     except HmrcRateLimited as exc:
         return JsonResponse({"detail":str(exc),"provider":"HMRC UK Trade Info","retryable":True},status=429)
     except HmrcQueryError as exc:
