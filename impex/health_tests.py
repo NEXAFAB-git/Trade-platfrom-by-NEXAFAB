@@ -1,7 +1,9 @@
 from __future__ import annotations
 
-import json
+import os
 import unittest
+
+os.environ.setdefault('DJANGO_SETTINGS_MODULE','impex.settings')
 
 import django
 django.setup()
