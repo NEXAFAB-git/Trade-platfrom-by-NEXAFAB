@@ -224,7 +224,7 @@ def landed_cost_collection(request, business_id):
     tariff_as_of_value=data.get("tariff_as_of")
     if tariff_as_of_value is not None and (
         not isinstance(tariff_as_of_value,str)
-        or not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}",tariff_as_of_value)
+        or not re.fullmatch(r"\d{4}-\d{2}-\d{2}",tariff_as_of_value)
     ):
         return JsonResponse({"detail":"tariff_as_of must be an ISO date (YYYY-MM-DD)."},status=400)
     try:
