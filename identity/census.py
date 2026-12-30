@@ -66,7 +66,9 @@ def _request_json(url: str):
         raise CensusUnavailable("U.S. Census API is temporarily unavailable.") from exc
     if isinstance(payload, dict) and payload.get("error"):
         raise CensusQueryError(str(payload["error"])[:300])
-    if not isinstance(payload, list) or not payload or not isinstance(payload[0], list):
+    if payload == []:
+        return []
+    if not isinstance(payload, list) or not isinstance(payload[0], list):
         raise CensusUnavailable("U.S. Census API returned an unexpected table response.")
     return payload
 
@@ -127,7 +129,8 @@ def fetch_trade_records(*, reporter_code: int, partner_code: int, flow_code: str
     """Fetch monthly U.S. aggregate HS trade statistics and historical duty benchmarks."""
     if reporter_code != 842:
         raise CensusQueryError("U.S. Census trade data only supports the United States as reporter (842).")
-    if isinstance(partner_code, bool) or not 1000 <= int(partner_code) <= 9999:
+    partner_text = str(partner_code).strip()
+    if isinstance(partner_code, bool) or not re.fullmatch(r"[0-9]{4}", partner_text):
         raise CensusQueryError("U.S. Census partner codes must be four-digit CTY_CODE values.")
     if flow_code not in {"M", "X"}:
         raise CensusQueryError("U.S. Census trade data supports imports (M) and exports (X) only.")
@@ -235,7 +238,7 @@ def fetch_trade_records(*, reporter_code: int, partner_code: int, flow_code: str
                 "chargesCurrency": "USD" if charges is not None else None,
                 "dutyMeasureBasis": duty_basis,
                 "chargesMeasureBasis": charges_basis,
-                "suppressionStatus": "unknown" if summary_level and summary_level != "DET" else "none",
+                "suppressionStatus": "partial" if summary_level == "CGP" else "unknown",
                 "estimationFlag": False,
                 "valuationBasis": valuation_basis,
                 "summaryLevel": summary_level or None,
