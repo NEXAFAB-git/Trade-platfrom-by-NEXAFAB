@@ -26,6 +26,10 @@ from .eurostat import (
     fetch_trade_records as fetch_eurostat_trade_records,
     EurostatUnavailable, EurostatQueryError,
 )
+from .census import (
+    fetch_trade_records as fetch_census_trade_records,
+    CensusUnavailable, CensusRateLimited, CensusAuthenticationError, CensusQueryError,
+)
 from .provider_registry import (
     list_provider_statuses, select_trade_statistics_provider, is_provider_active,
 )
@@ -41,7 +45,7 @@ def _country_code(value,field):
     raw=str(value).strip().upper()
     if re.fullmatch(r"[A-Z]{2}",raw):
         return raw
-    if not raw.isdigit() or int(raw)<0 or int(raw)>999:
+    if not raw.isdigit() or int(raw)<0 or int(raw)>9999:
         raise ValueError(f"{field} must be a numeric country code or ISO alpha-2 code.")
     return int(raw)
 
@@ -279,6 +283,14 @@ def trade_intelligence_searches(request,business_id):
                 flow_code=filters["flow_code"],hs_code=filters["hs_code"],periods=filters["periods"])
         else:
             return JsonResponse({"detail":"The selected trade-statistics adapter is not available."},status=503)
+    except CensusRateLimited as exc:
+        return JsonResponse({"detail":str(exc),"provider":"U.S. Census","retryable":True},status=429)
+    except CensusAuthenticationError as exc:
+        return JsonResponse({"detail":str(exc),"provider":"U.S. Census"},status=503)
+    except CensusQueryError as exc:
+        return JsonResponse({"detail":str(exc),"provider":"U.S. Census"},status=422)
+    except CensusUnavailable as exc:
+        return JsonResponse({"detail":str(exc),"provider":"U.S. Census","retryable":True},status=503)
     except EurostatQueryError as exc:
         return JsonResponse({"detail":str(exc),"provider":"Eurostat Comext"},status=422)
     except EurostatUnavailable as exc:
