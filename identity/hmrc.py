@@ -159,8 +159,12 @@ def fetch_trade_records(*, reporter_code: int, partner_code: int, flow_code: str
     if any(not isinstance(period, str) or not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", period) for period in periods):
         raise HmrcQueryError("HMRC OTS periods must use YYYY-MM monthly format.")
 
+    if len(str(hs_code)) not in {2, 4, 6} or not str(hs_code).isdigit():
+        raise HmrcQueryError("HMRC OTS supports HS2, HS4 or HS6 product codes; TOTAL is not supported.")
     country = _partner_country(partner_code)
+    time.sleep(1.05)
     commodities, description = _commodities(hs_code)
+    time.sleep(1.05)
     commodity_ids = sorted({int(row["CommodityId"]) for row in commodities})
     flow_ids = (1, 3) if flow_code == "M" else (2, 4)
     flow_filter = " or ".join(f"FlowTypeId eq {flow_id}" for flow_id in flow_ids)
