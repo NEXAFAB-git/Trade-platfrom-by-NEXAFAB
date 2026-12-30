@@ -180,6 +180,17 @@ class TradeIntelligenceApiTests(unittest.TestCase):
 
 
 class ComtradeAdapterTests(unittest.TestCase):
+    def test_fetch_fails_closed_without_written_permission_reference(self):
+        with patch.dict(os.environ,{
+            "IMPEX_PROVIDER_UN_COMTRADE_ENABLED":"true",
+            "IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE":"",
+        },clear=False), patch("identity.comtrade._request_json") as request:
+            with self.assertRaises(Exception) as raised:
+                fetch_trade_records(reporter_code=586,partner_code=756,
+                    flow_code="X",hs_code="6302",periods=["2024"])
+        self.assertIn("written redistribution permission",str(raised.exception))
+        request.assert_not_called()
+
     def test_public_preview_fetches_each_year_with_fair_use_delay(self):
         payload={"data":[{"period":"2024","reporterCode":586,"partnerCode":756}],"elapsedTime":"0.1 secs"}
         with patch.dict(os.environ,{
