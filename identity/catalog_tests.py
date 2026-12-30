@@ -67,6 +67,7 @@ class CatalogMarketplaceTests(unittest.TestCase):
             cursor.execute("DELETE FROM impex_offer_price WHERE supplier_listing_id IN (SELECT id FROM impex_supplier_listing WHERE supplier_business_id=%s)", [self.business_id])
             cursor.execute("DELETE FROM impex_supplier_listing WHERE supplier_business_id=%s", [self.business_id])
             cursor.execute("DELETE FROM impex_supplier_profile WHERE business_id=%s", [self.business_id])
+            cursor.execute("DELETE FROM impex_business_trade_role WHERE business_id=%s", [self.business_id])
             cursor.execute("DELETE FROM impex_product WHERE created_by_business_id=%s", [self.business_id])
             cursor.execute("DELETE FROM impex_product_category WHERE id=%s", [self.category_id])
             cursor.execute("DELETE FROM impex_hs_code WHERE id=%s", [self.hs_code_id])
