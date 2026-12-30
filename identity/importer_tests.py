@@ -88,6 +88,35 @@ class ImporterEntityTests(unittest.TestCase):
             c.execute("SELECT status FROM impex_business_trade_role WHERE business_id=%s AND role='importer'",[self.business_id])
             self.assertEqual(c.fetchone()[0],"suspended")
 
+    def test_status_only_profile_update_preserves_existing_configuration(self):
+        path=f"/api/businesses/{self.business_id}/importer-profile"
+        original={
+            "importer_type":"wholesaler",
+            "importing_countries":["CN","TR"],
+            "destination_markets":["PK","AE"],
+            "preferred_origins":["CN"],
+            "product_categories":["Textiles","Electronics"],
+            "annual_import_volume_band":"USD 100k-500k",
+            "preferred_trade_terms":["FOB","CIF"],
+            "profile_status":"active",
+        }
+        created=self.request_json(self.client,"put",path,original)
+        self.assertEqual(created.status_code,200,created.content)
+        updated=self.request_json(self.client,"put",path,{"profile_status":"suspended"})
+        self.assertEqual(updated.status_code,200,updated.content)
+        profile=updated.json()["profile"]
+        for field in (
+            "importer_type","importing_countries","destination_markets",
+            "preferred_origins","product_categories","annual_import_volume_band",
+            "preferred_trade_terms",
+        ):
+            self.assertEqual(profile[field],original[field],field)
+        self.assertEqual(profile["profile_status"],"suspended")
+        cleared=self.request_json(self.client,"put",path,{"annual_import_volume_band":None})
+        self.assertEqual(cleared.status_code,200,cleared.content)
+        self.assertIsNone(cleared.json()["profile"]["annual_import_volume_band"])
+        self.assertEqual(cleared.json()["profile"]["destination_markets"],["PK","AE"])
+
     def test_sourcing_requirement_create_list_patch_and_tenant_isolation(self):
         profile=f"/api/businesses/{self.business_id}/importer-profile"
         self.request_json(self.client,"put",profile,{"importer_type":"trading_company","profile_status":"active"})
