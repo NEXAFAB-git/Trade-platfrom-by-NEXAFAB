@@ -36,7 +36,7 @@ def _domain(url):
 def _date(value,field,optional=False):
     if optional and not value:
         return None
-    if not isinstance(value,str) or not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}",value):
+    if not isinstance(value,str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}",value):
         raise ValueError(f"{field} must be an ISO date (YYYY-MM-DD).")
     try:
         parsed=date.fromisoformat(value)
