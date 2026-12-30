@@ -171,9 +171,12 @@ def _persist_search(business_id,actor_id,filters,result):
                         source_partner_code,flow_code,hs_code,classification_system,classification_version,
                         source_dataset,source_revision,commodity_description,trade_value,
                         trade_value_currency,net_weight_kg,quantity,quantity_unit,estimation_flag,
-                        publication_date,source_url,raw_record,retrieved_at,suppression_status,valuation_basis)
+                        publication_date,source_url,raw_record,retrieved_at,suppression_status,valuation_basis,
+                        source_partner_name,calculated_duty_amount,dutiable_value,cif_value,charges_amount,
+                        effective_duty_ratio,duty_currency,cif_currency,charges_currency,
+                        duty_measure_basis,charges_measure_basis)
                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
-                               %s,%s,%s,%s,NULL,%s,%s::jsonb,%s,%s,%s)
+                               %s,%s,%s,%s,NULL,%s,%s::jsonb,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                        ON CONFLICT (search_id,provider,source_record_id) DO NOTHING""",
                     [str(uuid.uuid4()),search_id,provider_name,_source_record_id(record),period,
                      "monthly" if len(period)==7 else "annual",reporter_code,record.get("reporterISO"),
