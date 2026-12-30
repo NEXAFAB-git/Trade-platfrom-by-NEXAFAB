@@ -1,0 +1,39 @@
+from __future__ import annotations
+
+import json
+import unittest
+
+import django
+django.setup()
+
+from django.test import Client
+
+
+class HealthEndpointTests(unittest.TestCase):
+    def setUp(self):
+        self.client=Client()
+
+    def test_liveness_does_not_depend_on_database(self):
+        response=self.client.get("/health/live")
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.json()["status"],"ok")
+
+    def test_readiness_requires_applied_database_schema(self):
+        response=self.client.get("/health/ready")
+        self.assertEqual(response.status_code,200,response.content)
+        body=response.json()
+        self.assertEqual(body["status"],"ready")
+        self.assertTrue(body["schema_version"].startswith("0018_"))
+
+    def test_safe_request_id_is_returned(self):
+        response=self.client.get("/health/live",HTTP_X_REQUEST_ID="health-check-123")
+        self.assertEqual(response["X-Request-ID"],"health-check-123")
+
+    def test_invalid_request_id_is_replaced(self):
+        response=self.client.get("/health/live",HTTP_X_REQUEST_ID="bad request id")
+        self.assertNotEqual(response["X-Request-ID"],"bad request id")
+        self.assertRegex(response["X-Request-ID"],r"^[0-9a-f]{32}$")
+
+
+if __name__=="__main__":
+    unittest.main()
