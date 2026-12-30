@@ -80,7 +80,8 @@ class CensusAdapterTests(unittest.TestCase):
              patch("identity.census._request_json",return_value=payload):
             result=fetch_country_reference()
         self.assertEqual(result["items"],[{
-            "source_country_code":"1220","name":"CANADA","provider":"us_census_trade"
+            "code":"1220","source_country_code":"1220","name":"CANADA",
+            "iso2":None,"iso3":None,"is_reporter":False,"provider":"us_census_trade"
         }])
         self.assertNotIn("secret-test-key",result["source_url"])
 
