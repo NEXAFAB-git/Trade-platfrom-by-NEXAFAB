@@ -17,6 +17,9 @@ class JsonLogFormatter(logging.Formatter):
             "message":record.getMessage(),
             "request_id":current_request_id(),
         }
+        for field in ("method","route","status_code","duration_ms"):
+            if hasattr(record,field):
+                payload[field]=getattr(record,field)
         if record.exc_info:
             payload["exception"]=self.formatException(record.exc_info)
         return json.dumps(payload,separators=(",",":"),ensure_ascii=False)
