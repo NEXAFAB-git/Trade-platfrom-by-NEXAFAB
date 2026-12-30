@@ -24,7 +24,7 @@ on:
       - "database/schema/README.md"
       - ".github/workflows/impex-schema-ci.yml"
   pull_request:
-    branches: [main, feature/importer-entity, feat/rfq-quote-api, feat/quote-acceptance-orders, feat/landed-cost-base, feat/supplier-discovery-base, feat/supplier-discovery, feat/trade-intelligence-base, feat/trade-intelligence]
+    branches: [main, feature/importer-entity, feat/rfq-quote-api, feat/quote-acceptance-orders, feat/landed-cost-base, feat/supplier-discovery-base, feat/supplier-discovery, feat/trade-intelligence-base, feat/trade-intelligence, feat/multi-provider-source-routing, feat/hmrc-monthly-trade-adapter, feat/eurostat-monthly-trade-adapter, feat/census-monthly-trade-adapter]
     paths:
       - "database/schema/**"
       - "identity/**"
