@@ -20,6 +20,9 @@ def ready(request):
     """Readiness requires a reachable PostgreSQL database and an applied schema ledger."""
     try:
         with connection.cursor() as cursor:
+            cursor.execute("SELECT to_regclass('public.impex_schema_migrations')")
+            if not cursor.fetchone()[0]:
+                return JsonResponse({"status":"not_ready","reason":"schema_not_applied"},status=503)
             cursor.execute(
                 """SELECT version FROM impex_schema_migrations
                    ORDER BY version DESC LIMIT 1""")
