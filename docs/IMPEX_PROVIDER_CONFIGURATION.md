@@ -37,8 +37,8 @@ The review reference is an operator-controlled pointer to evidence; it is not a 
 | UN Comtrade | Trade statistics | Approx. 200 reporting economies/areas; current IMPEX adapter is annual | Implemented but blocked by default pending written UNSD redistribution permission |
 | Pakistan FBR | Tariffs | Pakistan tariff-line schedules | Controlled/manual import; operator source review required |
 | Swiss Tares | Tariffs | Swiss tariff-line schedules | Controlled/manual import; operator source review required |
-| Frankfurter | FX | Supported currency pairs; daily reference rates | Existing adapter enabled |
-| Vizion | Shipment tracking | Provider/carrier-specific container milestones | Optional; requires explicit enablement, account key and public HTTPS webhook base |
+| Frankfurter | FX | Supported currency pairs; daily reference rates | Adapter planned; not included in this mainline milestone |
+| Vizion | Shipment tracking | Provider/carrier-specific container milestones | Adapter planned; not included in this mainline milestone |
 | AISHub | Vessel AIS | Community receiver footprint; AIS position reports | Adapter planned; qualifying receiver and derived-use review required |
 
 No provider in this registry is claimed to provide global, complete container tracking for free. Aggregate trade statistics must never be used as a substitute for operational shipment events.
@@ -87,7 +87,7 @@ IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE=
 
 The adapter refuses requests unless both the explicit enable flag and a permission reference are present. The permission reference must identify written UNSD approval that covers IMPEX's intended commercial use. The API key is optional: without it the adapter uses the restricted public-preview endpoint; with it, it uses the registered API. Neither public preview access nor a subscription key grants redistribution rights.
 
-### Optional shipment tracking
+### Future shipment tracking integration
 
 ```dotenv
 VIZION_API_KEY=
@@ -95,7 +95,7 @@ IMPEX_PUBLIC_BASE_URL=
 IMPEX_PROVIDER_VIZION_ENABLED=false
 ```
 
-Enable only after the commercial account, supported carrier coverage, webhook security and data-use terms are reviewed. Manual shipment events remain separate from provider-reported events.
+These are configuration placeholders only; no Vizion adapter is included in this milestone. Do not treat these settings as an available integration. Manual shipment events remain a separate future domain.
 
 WTO remains unavailable until its adapter, response-schema tests, country/product coverage rules and written commercial-use approval are complete. Environment flags cannot make an unimplemented adapter eligible.
 
