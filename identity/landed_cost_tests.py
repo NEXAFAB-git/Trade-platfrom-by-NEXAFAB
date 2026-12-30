@@ -14,7 +14,7 @@ import django
 django.setup()
 
 from django.conf import settings
-from django.db import connection
+from django.db import connection, transaction
 from django.test import Client
 
 from .security import hash_secret
@@ -176,6 +176,63 @@ class LandedCostTests(unittest.TestCase):
         self.assertEqual(components[1]["specific_basis"],"10")
         self.assertEqual(components[1]["specific_duty_base_currency_amount"],"4.500000")
         self.assertEqual(components[1]["specific_fx"]["source"],"test FX")
+
+    def test_official_tariff_lookup_and_landed_cost_integration(self):
+        tariff_id=str(uuid.uuid4())
+        class RollbackTariffFixture(Exception):
+            pass
+        try:
+            with transaction.atomic():
+                with connection.cursor() as c:
+                    c.execute(
+                        """UPDATE impex_tariff_source_registry
+                           SET data_use_status='public_official',terms_reviewed_at=now(),
+                               terms_reviewed_by='integration-test'
+                           WHERE id='tariff-src-pk-fbr'""")
+                    c.execute(
+                        """INSERT INTO impex_tariff_schedule
+                           (id,source_registry_id,source_version,jurisdiction_country,origin_country,
+                            hs_code,tariff_line_code,description,effective_from,source_url,
+                            legal_reference,data_status,coverage_status)
+                           VALUES (%s,'tariff-src-pk-fbr','2026-27-test','PK','CN',
+                                   '630260','63026000','Cotton towels','2026-07-01',
+                                   'https://fbr.gov.pk/categ/laws/144','Pakistan Customs Tariff FY 2026-27',
+                                   'official','complete_duty_components')""",[tariff_id])
+                    c.execute(
+                        """INSERT INTO impex_tariff_component
+                           (id,tariff_schedule_id,component_code,component_name,component_kind,
+                            rate_type,ad_valorem_pct)
+                           VALUES (%s,%s,'CD','Customs duty','customs_duty','ad_valorem',10)""",
+                        [str(uuid.uuid4()),tariff_id])
+                lookup=self.client.get(
+                    f"/api/businesses/{self.business_id}/tariffs/rates",
+                    {"destination_country":"PK","origin_country":"CN","hs_code":"630260",
+                     "as_of":"2026-12-30"})
+                self.assertEqual(lookup.status_code,200,lookup.content)
+                self.assertEqual(lookup.json()["tariff_rates"][0]["components"][0]["component_kind"],"customs_duty")
+                payload={
+                    "name":"Official tariff estimate","origin_country":"CN","destination_country":"PK",
+                    "quantity":"100","unit":"piece","base_currency":"CHF",
+                    "tariff_schedule_id":tariff_id,"tariff_as_of":"2026-12-30",
+                    "tax_rate_pct":"0","tax_rate_source":"Test tax assumption",
+                    "components":{
+                        "goods_value":{"amount":"1000","currency":"CHF"},
+                        "freight":{"amount":"100","currency":"CHF"},
+                        "insurance":{"amount":"10","currency":"CHF"}
+                    }
+                }
+                with patch("identity.landed_cost.fetch_fx_rate",side_effect=self.rate):
+                    created=self.post_json(
+                        f"/api/businesses/{self.business_id}/landed-cost-scenarios",payload)
+                self.assertEqual(created.status_code,201,created.content)
+                scenario=created.json()["scenario"]
+                self.assertEqual(scenario["tariff_schedule_id"],tariff_id)
+                self.assertEqual(scenario["result"]["import_duty"],"111.000000")
+                self.assertEqual(scenario["result"]["tariff_schedule"]["source_version"],"2026-27-test")
+                self.assertEqual(scenario["completeness_status"],"complete")
+                raise RollbackTariffFixture()
+        except RollbackTariffFixture:
+            pass
 
     def test_tax_components_are_not_misreported_as_customs_duty(self):
         from .landed_cost import _calculate_tariff_duty
