@@ -36,6 +36,21 @@ class TradeIntelligenceValidationTests(unittest.TestCase):
         self.assertEqual(result["period_frequency"],"monthly")
         self.assertEqual(result["periods"],["2024-01","2024-02"])
 
+    def test_normalizes_iso_alpha2_country_codes(self):
+        result=_normalize_search({
+            "origin_country_code":"pk","destination_country_code":"de",
+            "trade_direction":"import","hs_code":"6302","periods":["2024-01"]})
+        self.assertEqual(result["reporter_code"],"DE")
+        self.assertEqual(result["partner_code"],"PK")
+        self.assertEqual(result["flow_code"],"M")
+        self.assertEqual(result["origin_country_code"],"PK")
+
+    def test_rejects_mixed_numeric_and_iso_country_code_systems(self):
+        with self.assertRaisesRegex(ValueError,"Use numeric country codes for both"):
+            _normalize_search({
+                "origin_country_code":586,"destination_country_code":"DE",
+                "trade_direction":"import","hs_code":"6302","periods":["2024-01"]})
+
     def test_rejects_mixed_annual_and_monthly_periods(self):
         with self.assertRaisesRegex(ValueError,"Do not mix annual and monthly"):
             _normalize_search({
@@ -219,6 +234,54 @@ class TradeIntelligenceApiTests(unittest.TestCase):
                 data=json.dumps(payload),content_type="application/json")
         self.assertEqual(response.status_code,503,response.content)
         provider.assert_not_called()
+
+    def test_eurostat_monthly_search_routes_and_persists_eur_and_weight(self):
+        payload={
+            "origin_country_code":"PK","destination_country_code":"DE",
+            "trade_direction":"import","hs_code":"6302","periods":["2024-01"],
+            "provider":"eurostat_comext",
+        }
+        provider_result={
+            "records":[{
+                "period":"2024-01","reporterCode":None,"reporterISO":None,
+                "partnerCode":None,"partnerISO":None,"sourceReporterCode":"DE",
+                "sourcePartnerCode":"PK","flowCode":"M","cmdCode":"6302",
+                "cmdDesc":"Bed linen","classificationSystem":"HS",
+                "primaryValue":"12345.5","tradeValueCurrency":"EUR",
+                "netWgt":"1000","qty":None,"qtyUnitAbbr":None,
+                "suppressionStatus":"none","estimationFlag":False,
+                "valuationBasis":"Eurostat Comext trade value (EUR)",
+            }],
+            "metadata":{
+                "provider":"Eurostat Comext","provider_mode":"DS-045409_monthly",
+                "dataset":"DS-045409","source_revision":"2026-11-13",
+                "periods":["2024-01"],"record_count":1,"truncated":False,
+                "request_urls_by_period":{"2024-01":"https://ec.europa.eu/eurostat/api/comext/sample"},
+                "source_url":"https://ec.europa.eu/eurostat/api/comext/sample",
+            },
+        }
+        with patch.dict(os.environ,{
+            "IMPEX_PROVIDER_EUROSTAT_ENABLED":"true",
+            "IMPEX_PROVIDER_EUROSTAT_DATA_USE_EVIDENCE":"test-eu-dataset-review",
+        }), patch("identity.trade_intelligence.fetch_eurostat_trade_records",return_value=provider_result) as provider:
+            response=self.client.post(
+                f"/api/businesses/{self.business_id}/trade-intelligence/searches",
+                data=json.dumps(payload),content_type="application/json")
+        self.assertEqual(response.status_code,201,response.content)
+        provider.assert_called_once_with(
+            reporter_code="DE",partner_code="PK",flow_code="M",
+            hs_code="6302",periods=["2024-01"])
+        search=response.json()["search"]
+        self.assertEqual(search["provider"],"Eurostat Comext")
+        detail=self.client.get(
+            f"/api/businesses/{self.business_id}/trade-intelligence/searches/{search['id']}")
+        self.assertEqual(detail.status_code,200,detail.content)
+        record=detail.json()["records"][0]
+        self.assertEqual(record["period_frequency"],"monthly")
+        self.assertEqual(record["trade_value_currency"],"EUR")
+        self.assertEqual(record["net_weight_kg"],"1000")
+        self.assertEqual(record["source_reporter_code"],"DE")
+        self.assertEqual(record["source_partner_code"],"PK")
 
     def test_search_is_blocked_without_recorded_commercial_permission(self):
         payload={"origin_country_code":586,"destination_country_code":756,"trade_direction":"export","hs_code":"6302","periods":["2024"]}
