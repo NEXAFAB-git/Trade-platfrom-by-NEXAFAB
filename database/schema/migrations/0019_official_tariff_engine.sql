@@ -22,11 +22,11 @@ INSERT INTO impex_tariff_source_registry
 VALUES
  ('tariff-src-ch-tares','ch_tares_duty_rates','Swiss Federal Customs Tares Duty Rates','CH',
   'https://www.bazg.admin.ch/en/tares-free-data-delivery-on-customers-request',
-  '["bazg.admin.ch"]'::jsonb,'attribution_required',
+  '["bazg.admin.ch"]'::jsonb,'not_reviewed',
   'https://www.bazg.admin.ch/en/tares-free-data-delivery-on-customers-request',
   'Official regularly updated Excel tariff files. The authority states the data files are non-binding; legal texts govern. Reuse must follow applicable licence provisions and cite the source.'),
  ('tariff-src-pk-fbr','pk_fbr_customs_tariff_2026_27','Pakistan FBR Customs Tariff FY 2026-27','PK',
-  'https://fbr.gov.pk/categ/laws/144','["fbr.gov.pk","download1.fbr.gov.pk"]'::jsonb,'public_official',
+  'https://fbr.gov.pk/categ/laws/144','["fbr.gov.pk","download1.fbr.gov.pk"]'::jsonb,'not_reviewed',
   'https://fbr.gov.pk/categ/laws/144',
   'Official Pakistan Customs Tariff and related schedules/SROs. Rates must be loaded by effective date and tariff line; additional customs and regulatory duties may be notified separately.')
 ON CONFLICT (code) DO NOTHING;
