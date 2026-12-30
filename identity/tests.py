@@ -5,6 +5,7 @@ import os
 import re
 import unittest
 import uuid
+from unittest.mock import patch
 from urllib.parse import urlparse, parse_qs
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "impex.settings")
