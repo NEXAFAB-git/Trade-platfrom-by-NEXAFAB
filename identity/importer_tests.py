@@ -172,6 +172,14 @@ class ImporterEntityTests(unittest.TestCase):
         self.request_json(self.client,"put",f"/api/businesses/{self.business_id}/importer-profile",{})
         invalid=self.request_json(self.client,"post",path,{"product_name":"Cotton towels","quantity":"0","unit":"piece","destination_country":"CH"})
         self.assertEqual(invalid.status_code,400)
+        blank_product=self.request_json(
+            self.client,"post",path,{"product_name":"Cotton towels","quantity":"1","unit":"piece",
+                                     "destination_country":"CH","product_id":""})
+        self.assertEqual(blank_product.status_code,400)
+        blank_hs_code=self.request_json(
+            self.client,"post",path,{"product_name":"Cotton towels","quantity":"1","unit":"piece",
+                                     "destination_country":"CH","hs_code_id":""})
+        self.assertEqual(blank_hs_code.status_code,400)
 
 
 if __name__ == "__main__":
