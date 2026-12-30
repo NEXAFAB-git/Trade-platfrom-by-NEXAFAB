@@ -259,8 +259,9 @@ def select_trade_statistics_provider(
             if (
                 not filters
                 or filters.get("reporter_code") != 842
-                or not isinstance(filters.get("partner_code"), int)
-                or not 1000 <= filters.get("partner_code") <= 9999
+                or not isinstance(filters.get("partner_code"), str)
+                or len(filters.get("partner_code")) != 4
+                or not filters.get("partner_code").isdigit()
                 or filters.get("period_frequency") != "monthly"
             ):
                 continue
