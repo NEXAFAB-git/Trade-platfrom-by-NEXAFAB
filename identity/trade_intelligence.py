@@ -33,7 +33,8 @@ from .census import (
     fetch_country_reference as fetch_census_country_reference,
 )
 from .provider_registry import (
-    list_provider_statuses, select_trade_statistics_provider, is_provider_active,
+    list_provider_statuses, select_trade_statistics_provider,
+    select_trade_statistics_providers, is_provider_active,
 )
 
 FLOW_CODES={"M","X","RX","RM","MIP","XIP","MOP","XOP","MIF","XIF","DX","FM"}
@@ -139,6 +140,11 @@ def _normalize_search(data):
         **normalized_countries,
         "reporter_code":reporter,"partner_code":partner,"flow_code":flow,
         "hs_code":hs,"periods":normalized,"period_frequency":frequency,
+        "unsupported_filters":{
+            key:data.get(key) for key in (
+                "container_id","vessel_name","vessel_imo","vessel","shipment_status"
+            ) if data.get(key) not in (None,"")
+        },
     }
 
 def _record_value(value):
@@ -245,7 +251,7 @@ def trade_intelligence_sources(request,business_id):
         return error
     return JsonResponse({
         "providers":list_provider_statuses(),
-        "selection":{"default":"automatic","supported":["automatic","explicit"]},
+        "selection":{"default":"automatic","supported":["automatic","explicit","all_eligible"]},
         "notes":[
             "Provider availability is capability- and licence-gated.",
             "A provider with an unimplemented adapter is never selected.",
