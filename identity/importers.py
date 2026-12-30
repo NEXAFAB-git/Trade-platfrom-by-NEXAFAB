@@ -87,20 +87,17 @@ def importer_profile(request, business_id):
     volume = data.get("annual_import_volume_band")
     if volume is not None and (not isinstance(volume, str) or len(volume.strip()) > 80):
         return JsonResponse({"detail": "annual_import_volume_band must be a string of at most 80 characters."}, status=400)
+    profile_status = data.get("profile_status")
+    if profile_status is not None and profile_status not in {"draft", "active", "suspended"}:
+        return JsonResponse({"detail": "Invalid importer profile_status."}, status=400)
     with transaction.atomic():
         with connection.cursor() as cursor:
-            cursor.execute(
-                """INSERT INTO impex_business_trade_role (id,business_id,role,status)
-                   VALUES (%s,%s,'importer','active')
-                   ON CONFLICT (business_id,role) DO UPDATE
-                   SET status='active', updated_at=now()""",
-                [str(uuid.uuid4()), business_id])
             cursor.execute(
                 """INSERT INTO impex_importer_profile
                    (business_id,importer_type,importing_countries,destination_markets,
                     preferred_origins,product_categories,annual_import_volume_band,
                     preferred_trade_terms,profile_status)
-                   VALUES (%s,%s,%s::jsonb,%s::jsonb,%s::jsonb,%s::jsonb,%s,%s::jsonb,'draft')
+                   VALUES (%s,%s,%s::jsonb,%s::jsonb,%s::jsonb,%s::jsonb,%s,%s::jsonb,COALESCE(%s,'draft'))
                    ON CONFLICT (business_id) DO UPDATE SET
                     importer_type=EXCLUDED.importer_type,
                     importing_countries=EXCLUDED.importing_countries,
@@ -109,6 +106,7 @@ def importer_profile(request, business_id):
                     product_categories=EXCLUDED.product_categories,
                     annual_import_volume_band=EXCLUDED.annual_import_volume_band,
                     preferred_trade_terms=EXCLUDED.preferred_trade_terms,
+                    profile_status=COALESCE(%s,impex_importer_profile.profile_status),
                     updated_at=now()
                    RETURNING business_id, importer_type, importing_countries, destination_markets,
                     preferred_origins, product_categories, annual_import_volume_band,
@@ -116,14 +114,22 @@ def importer_profile(request, business_id):
                 [business_id, importer_type, json.dumps(arrays["importing_countries"]),
                  json.dumps(arrays["destination_markets"]), json.dumps(arrays["preferred_origins"]),
                  json.dumps(arrays["product_categories"]), volume.strip() if volume else None,
-                 json.dumps(arrays["preferred_trade_terms"])])
+                 json.dumps(arrays["preferred_trade_terms"]), profile_status, profile_status])
             row = cursor.fetchone()
+            role_status = "suspended" if row[8] == "suspended" else "active"
+            cursor.execute(
+                """INSERT INTO impex_business_trade_role (id,business_id,role,status)
+                   VALUES (%s,%s,'importer',%s)
+                   ON CONFLICT (business_id,role) DO UPDATE
+                   SET status=EXCLUDED.status, updated_at=now()""",
+                [str(uuid.uuid4()), business_id, role_status])
             cursor.execute(
                 """INSERT INTO impex_audit_event
                    (id,actor_user_id,business_id,action,target_type,target_id,ip_address,metadata)
                    VALUES (%s,%s,%s,'business.importer_profile_saved','importer_profile',%s,%s,%s::jsonb)""",
                 [str(uuid.uuid4()), context["actor"]["id"], business_id, business_id,
-                 request.META.get("REMOTE_ADDR"), json.dumps({"importer_type": importer_type})])
+                 request.META.get("REMOTE_ADDR"),
+                 json.dumps({"importer_type": importer_type, "profile_status": row[8]})])
     return JsonResponse({"profile": _profile(row)}, status=200)
 
 
