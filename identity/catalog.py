@@ -191,20 +191,42 @@ def hs_code_collection(request):
     ], "pagination": {"page": page, "page_size": size, "total": total}})
 
 
-def _verified_supplier(business_id):
+def _supplier_profile_row(business_id, public_only=True):
+    visibility = "AND b.verification_status='approved' AND s.publication_status='published'" if public_only else ""
     with connection.cursor() as cursor:
         cursor.execute(
-            """SELECT b.id,b.name,b.legal_name,b.country_code,b.verification_status,
-                      s.public_name,s.description,s.supplier_type,s.website,s.contact_email,
-                      s.contact_phone,s.address_line1,s.city,s.region,s.postal_code,
-                      s.capabilities,s.certifications,s.publication_status
-               FROM impex_buyer_business b
-               JOIN impex_supplier_profile s ON s.business_id=b.id
-               WHERE b.id=%s AND b.status='active' AND b.deleted_at IS NULL
-                 AND b.verification_status='approved' AND s.publication_status='published'""",
+            f"""SELECT b.id,b.name,b.legal_name,b.country_code,b.verification_status,
+                       s.public_name,s.description,s.supplier_type,s.website,
+                       CASE WHEN s.supplier_type='exporter' AND EXISTS (
+                         SELECT 1 FROM impex_business_contact_assignment ax
+                         WHERE ax.business_id=s.business_id AND ax.business_role='exporter'
+                       ) THEN pc.email ELSE s.contact_email END,
+                       CASE WHEN s.supplier_type='exporter' AND EXISTS (
+                         SELECT 1 FROM impex_business_contact_assignment ax
+                         WHERE ax.business_id=s.business_id AND ax.business_role='exporter'
+                       ) THEN pc.phone ELSE s.contact_phone END,
+                       s.address_line1,s.city,s.region,s.postal_code,
+                       s.capabilities,s.certifications,s.publication_status
+                FROM impex_buyer_business b
+                JOIN impex_supplier_profile s ON s.business_id=b.id
+                LEFT JOIN LATERAL (
+                  SELECT c.id,c.email,c.phone
+                  FROM impex_business_contact_assignment a
+                  JOIN impex_business_contact c
+                    ON c.id=a.contact_id AND c.business_id=a.business_id
+                  WHERE a.business_id=s.business_id AND a.business_role='exporter'
+                    AND a.visibility='public' AND a.is_primary=true
+                    AND a.status='active' AND c.status='active'
+                  ORDER BY a.updated_at DESC,a.id LIMIT 1
+                ) pc ON s.supplier_type='exporter'
+                WHERE b.id=%s AND b.status='active' AND b.deleted_at IS NULL {visibility}""",
             [business_id],
         )
         return cursor.fetchone()
+
+
+def _verified_supplier(business_id):
+    return _supplier_profile_row(business_id, public_only=True)
 
 
 @require_http_methods(["GET", "PUT"])
@@ -212,7 +234,12 @@ def supplier_profile(request, business_id):
     if request.method == "GET":
         row = _verified_supplier(business_id)
         if not row:
-            return JsonResponse({"detail": "Published verified supplier not found."}, status=404)
+            context, error = authorize_request(request, business_id, "business.read")
+            if error:
+                return JsonResponse({"detail": "Published verified supplier not found."}, status=404)
+            row = _supplier_profile_row(business_id, public_only=False)
+        if not row:
+            return JsonResponse({"detail": "Supplier profile not found."}, status=404)
         return JsonResponse({"supplier": {
             "business_id": row[0], "name": row[5] or row[1], "legal_name": row[2],
             "country_code": row[3], "verification_status": row[4], "description": row[6],
@@ -238,7 +265,7 @@ def supplier_profile(request, business_id):
                 return JsonResponse({"detail": f"{field} must be at most {limit} characters."}, status=400)
             values[field] = value.strip() if isinstance(value, str) and value.strip() else None
     if "supplier_type" in data:
-        if data["supplier_type"] not in {"manufacturer", "trader", "distributor", "exporter", "service_provider"}:
+        if not isinstance(data["supplier_type"], str) or data["supplier_type"] not in {"manufacturer", "trader", "distributor", "exporter", "service_provider"}:
             return JsonResponse({"detail": "Invalid supplier_type."}, status=400)
         values["supplier_type"] = data["supplier_type"]
     for field in ("capabilities", "certifications"):
@@ -247,29 +274,46 @@ def supplier_profile(request, business_id):
                 return JsonResponse({"detail": f"{field} must be a list of at most 50 short strings."}, status=400)
             values[field] = json.dumps(data[field])
     publication = data.get("publication_status")
-    if publication is not None and publication not in {"draft", "published", "suspended"}:
+    if publication is not None and (
+        not isinstance(publication, str) or publication not in {"draft", "published", "suspended"}
+    ):
         return JsonResponse({"detail": "Invalid publication_status."}, status=400)
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT country_code,verification_status FROM impex_buyer_business WHERE id=%s AND status='active' AND deleted_at IS NULL", [business_id])
-        business = cursor.fetchone()
-        if not business:
-            return JsonResponse({"detail": "Business not found."}, status=404)
-        if publication == "published" and business[1] != "approved":
-            return JsonResponse({"detail": "Company verification must be approved before supplier publication."}, status=409)
-        if publication:
-            values["publication_status"] = publication
-        if not values:
-            return JsonResponse({"detail": "No supported supplier profile fields supplied."}, status=400)
-        columns = ["business_id", "country_code", *values.keys()]
-        placeholders = ["%s", "%s", *(["%s::jsonb" if k in {"capabilities", "certifications"} else "%s" for k in values])]
-        updates = ", ".join(f"{k}=EXCLUDED.{k}" for k in values)
-        cursor.execute(
-            f"""INSERT INTO impex_supplier_profile ({','.join(columns)})
-                VALUES ({','.join(placeholders)})
-                ON CONFLICT (business_id) DO UPDATE SET {updates},updated_at=now()""",
-            [business_id, business[0], *values.values()],
-        )
-    return JsonResponse({"detail": "Supplier profile saved.", "publication_status": publication or "draft"})
+    if publication:
+        values["publication_status"] = publication
+    if not values:
+        return JsonResponse({"detail": "No supported supplier profile fields supplied."}, status=400)
+    columns = ["business_id", "country_code", *values.keys()]
+    placeholders = ["%s", "%s", *(["%s::jsonb" if k in {"capabilities", "certifications"} else "%s" for k in values])]
+    updates = ", ".join(f"{k}=EXCLUDED.{k}" for k in values)
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT country_code,verification_status FROM impex_buyer_business WHERE id=%s AND status='active' AND deleted_at IS NULL FOR UPDATE", [business_id])
+            business = cursor.fetchone()
+            if not business:
+                return JsonResponse({"detail": "Business not found."}, status=404)
+            if publication == "published" and business[1] != "approved":
+                return JsonResponse({"detail": "Company verification must be approved before supplier publication."}, status=409)
+            cursor.execute(
+                f"""INSERT INTO impex_supplier_profile ({','.join(columns)})
+                    VALUES ({','.join(placeholders)})
+                    ON CONFLICT (business_id) DO UPDATE SET {updates},updated_at=now()""",
+                [business_id, business[0], *values.values()],
+            )
+            cursor.execute(
+                """INSERT INTO impex_business_trade_role (id,business_id,role,status)
+                   SELECT %s,business_id,'supplier',
+                          CASE WHEN publication_status='published' THEN 'active' WHEN publication_status='suspended' THEN 'suspended' ELSE 'inactive' END
+                   FROM impex_supplier_profile WHERE business_id=%s
+                   ON CONFLICT (business_id,role) DO UPDATE
+                   SET status=EXCLUDED.status,updated_at=now()""",
+                [str(uuid.uuid4()), business_id],
+            )
+            cursor.execute(
+                "SELECT publication_status FROM impex_supplier_profile WHERE business_id=%s",
+                [business_id],
+            )
+            saved_publication = cursor.fetchone()[0]
+    return JsonResponse({"detail": "Supplier profile saved.", "publication_status": saved_publication})
 
 
 @require_http_methods(["GET", "POST"])
@@ -312,7 +356,7 @@ def supplier_listing_collection(request, business_id):
     if lead is not None and (not isinstance(lead, int) or lead < 0 or lead > 3650):
         return JsonResponse({"detail": "lead_time_days must be an integer from 0 to 3650."}, status=400)
     publication = data.get("publication_status", "draft")
-    if publication not in {"draft", "published"}:
+    if not isinstance(publication, str) or publication not in {"draft", "published"}:
         return JsonResponse({"detail": "New listings must be draft or published."}, status=400)
     with connection.cursor() as cursor:
         cursor.execute("SELECT 1 FROM impex_product WHERE id=%s AND is_active", [product_id])
@@ -337,8 +381,12 @@ def supplier_listing_collection(request, business_id):
     except (InvalidOperation, TypeError, ValueError):
         return JsonResponse({"detail": "Offer price and minimum quantity must be valid decimals."}, status=400)
     currency, unit = price.get("currency"), price.get("unit")
-    if not amount.is_finite() or amount < 0 or not minimum.is_finite() or minimum <= 0:
-        return JsonResponse({"detail": "unit_price must be non-negative and min_quantity positive."}, status=400)
+    maximum = Decimal("999999999999.999999")
+    if (
+        not amount.is_finite() or amount < 0 or amount > maximum
+        or not minimum.is_finite() or minimum <= 0 or minimum > maximum
+    ):
+        return JsonResponse({"detail": "unit_price and min_quantity must fit the supported numeric range."}, status=400)
     if not isinstance(currency, str) or len(currency) != 3 or not currency.isalpha() or not isinstance(unit, str) or not unit.strip() or len(unit) > 40:
         return JsonResponse({"detail": "A three-letter currency and unit basis are required."}, status=400)
     from datetime import date
@@ -377,7 +425,8 @@ def public_supplier_search(request):
     if page is None:
         return JsonResponse({"detail": "page and page_size must be integers."}, status=400)
     clauses = ["b.status='active'", "b.deleted_at IS NULL", "b.verification_status='approved'",
-               "s.publication_status='published'"]
+               "s.publication_status='published'",
+               "(s.supplier_type<>'exporter' OR s.export_readiness_status='ready')"]
     params = []
     for key, column in (("country", "s.country_code"), ("type", "s.supplier_type")):
         value = request.GET.get(key, "").strip()
@@ -473,7 +522,9 @@ def supplier_listing_detail(request, business_id, listing_id):
             return JsonResponse({"detail": "lead_time_days must be an integer from 0 to 3650."}, status=400)
         values["lead_time_days"] = lead
     publication = data.get("publication_status")
-    if publication is not None and publication not in {"draft", "published", "paused", "removed"}:
+    if publication is not None and (
+        not isinstance(publication, str) or publication not in {"draft", "published", "paused", "removed"}
+    ):
         return JsonResponse({"detail": "Invalid publication_status."}, status=400)
     with connection.cursor() as cursor:
         cursor.execute(
@@ -540,8 +591,12 @@ def supplier_listing_offer_collection(request, business_id, listing_id):
     except (InvalidOperation, TypeError, ValueError):
         return JsonResponse({"detail": "unit_price and min_quantity must be valid decimals."}, status=400)
     currency, unit = data.get("currency"), data.get("unit")
-    if not amount.is_finite() or amount < 0 or not minimum.is_finite() or minimum <= 0:
-        return JsonResponse({"detail": "unit_price must be non-negative and min_quantity positive."}, status=400)
+    maximum = Decimal("999999999999.999999")
+    if (
+        not amount.is_finite() or amount < 0 or amount > maximum
+        or not minimum.is_finite() or minimum <= 0 or minimum > maximum
+    ):
+        return JsonResponse({"detail": "unit_price and min_quantity must fit the supported numeric range."}, status=400)
     if not isinstance(currency, str) or len(currency) != 3 or not currency.isalpha() or not isinstance(unit, str) or not unit.strip() or len(unit) > 40:
         return JsonResponse({"detail": "A three-letter currency and unit basis are required."}, status=400)
     from datetime import date

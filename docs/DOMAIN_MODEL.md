@@ -33,6 +33,9 @@ Connects users to businesses.
 
 A user may belong to more than one business unless a later product rule explicitly restricts this. All private business data must be authorized through an active membership. Frontend filtering is not a security boundary.
 
+### BusinessContact and BusinessContactAssignment
+A Business owns one shared contact directory. A contact is a person/business point of contact, not a login identity and not a separate company. Role assignments independently connect a contact to the Importer or Exporter capability and store responsibility, visibility, primary selection and active/inactive state. One contact may serve both roles; each role may publish a different primary contact. Deactivation preserves historical references. Public visibility is evaluated server-side and does not follow merely from the existence of a contact record.
+
 ## 2. Marketplace
 ### Product
 A normalized product concept with name, description, category, and optional HS-code references. Do not assume every product has one universally correct HS code; classification may require review.

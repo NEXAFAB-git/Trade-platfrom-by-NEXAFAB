@@ -67,6 +67,7 @@ class CatalogMarketplaceTests(unittest.TestCase):
             cursor.execute("DELETE FROM impex_offer_price WHERE supplier_listing_id IN (SELECT id FROM impex_supplier_listing WHERE supplier_business_id=%s)", [self.business_id])
             cursor.execute("DELETE FROM impex_supplier_listing WHERE supplier_business_id=%s", [self.business_id])
             cursor.execute("DELETE FROM impex_supplier_profile WHERE business_id=%s", [self.business_id])
+            cursor.execute("DELETE FROM impex_business_trade_role WHERE business_id=%s", [self.business_id])
             cursor.execute("DELETE FROM impex_product WHERE created_by_business_id=%s", [self.business_id])
             cursor.execute("DELETE FROM impex_product_category WHERE id=%s", [self.category_id])
             cursor.execute("DELETE FROM impex_hs_code WHERE id=%s", [self.hs_code_id])
@@ -103,6 +104,18 @@ class CatalogMarketplaceTests(unittest.TestCase):
         self.assertEqual(product["attributes"]["gsm"], 500)
 
     def test_supplier_cannot_publish_before_company_verification(self):
+        malformed_type = self.client.put(
+            f"/api/businesses/{self.business_id}/supplier-profile",
+            data=json.dumps({"supplier_type": []}),
+            content_type="application/json", REMOTE_ADDR=self.ip,
+        )
+        self.assertEqual(malformed_type.status_code, 400)
+        malformed_publication = self.client.put(
+            f"/api/businesses/{self.business_id}/supplier-profile",
+            data=json.dumps({"publication_status": []}),
+            content_type="application/json", REMOTE_ADDR=self.ip,
+        )
+        self.assertEqual(malformed_publication.status_code, 400)
         response = self.client.put(
             f"/api/businesses/{self.business_id}/supplier-profile",
             data=json.dumps({"public_name": "Test Supplier", "publication_status": "published"}),
@@ -124,11 +137,23 @@ class CatalogMarketplaceTests(unittest.TestCase):
             content_type="application/json", REMOTE_ADDR=self.ip,
         )
         self.assertEqual(profile.status_code, 200, profile.content)
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT status FROM impex_business_trade_role WHERE business_id=%s AND role='supplier'",
+                [self.business_id],
+            )
+            self.assertEqual(cursor.fetchone()[0], "active")
         product = self.post_json("/api/catalog/products", {
             "business_id": self.business_id, "name": "500 GSM Cotton Towel",
             "category_id": self.category_id, "hs_code_id": self.hs_code_id,
         })
         self.assertEqual(product.status_code, 201, product.content)
+        invalid_listing = self.post_json(f"/api/businesses/{self.business_id}/supplier-listings", {
+            "product_id": product.json()["product_id"], "sku": "TOWEL-OVERFLOW",
+            "offer_price": {"currency": "USD", "unit_price": "1000000000000",
+                            "unit": "piece", "min_quantity": "1"},
+        })
+        self.assertEqual(invalid_listing.status_code, 400, invalid_listing.content)
         listing = self.post_json(f"/api/businesses/{self.business_id}/supplier-listings", {
             "product_id": product.json()["product_id"], "sku": "TOWEL-500-WHT",
             "origin_country": "PK", "lead_time_days": 14,
@@ -143,6 +168,11 @@ class CatalogMarketplaceTests(unittest.TestCase):
             {"currency": "USD", "unit_price": "2.50", "unit": "piece", "min_quantity": "1000"},
         )
         self.assertEqual(added_offer.status_code, 201, added_offer.content)
+        invalid_offer = self.post_json(
+            f"/api/businesses/{self.business_id}/supplier-listings/{listing_id}/offers",
+            {"currency": "USD", "unit_price": "1000000000000", "unit": "piece", "min_quantity": "1"},
+        )
+        self.assertEqual(invalid_offer.status_code, 400, invalid_offer.content)
         offers = self.client.get(f"/api/businesses/{self.business_id}/supplier-listings/{listing_id}/offers")
         self.assertEqual(offers.status_code, 200, offers.content)
         self.assertEqual(len(offers.json()["offers"]), 2)
@@ -159,6 +189,19 @@ class CatalogMarketplaceTests(unittest.TestCase):
         self.assertEqual(public_listings.status_code, 200, public_listings.content)
         self.assertEqual(public_listings.json()["listings"][0]["offer_price"]["currency"], "USD")
         self.assertEqual(public_listings.json()["listings"][0]["offer_price"]["min_quantity"], "1000.000000")
+        suspended = self.client.put(
+            f"/api/businesses/{self.business_id}/supplier-profile",
+            data=json.dumps({"publication_status": "suspended"}),
+            content_type="application/json", REMOTE_ADDR=self.ip,
+        )
+        self.assertEqual(suspended.status_code, 200, suspended.content)
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT status FROM impex_business_trade_role WHERE business_id=%s AND role='supplier'",
+                [self.business_id],
+            )
+            self.assertEqual(cursor.fetchone()[0], "suspended")
+        self.assertEqual(self.client.get("/api/catalog/suppliers?country=PK").json()["suppliers"], [])
 
     def test_anonymous_user_cannot_create_product(self):
         anonymous = Client()

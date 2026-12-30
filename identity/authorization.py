@@ -7,7 +7,7 @@ ROLE_PERMISSIONS = {
     "owner": {
         "business.read", "members.read", "members.manage",
         "invitations.create", "invitations.revoke",
-        "procurement.read", "procurement.write",
+        "procurement.read", "procurement.write", "importer.lifecycle.manage",
         "finance.read", "finance.write", "business.settings.manage", "supplier.manage",
     },
     "procurement_manager": {
