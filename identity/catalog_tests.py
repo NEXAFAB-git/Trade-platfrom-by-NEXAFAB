@@ -147,6 +147,12 @@ class CatalogMarketplaceTests(unittest.TestCase):
             "category_id": self.category_id, "hs_code_id": self.hs_code_id,
         })
         self.assertEqual(product.status_code, 201, product.content)
+        invalid_listing = self.post_json(f"/api/businesses/{self.business_id}/supplier-listings", {
+            "product_id": product.json()["product_id"], "sku": "TOWEL-OVERFLOW",
+            "offer_price": {"currency": "USD", "unit_price": "1000000000000",
+                            "unit": "piece", "min_quantity": "1"},
+        })
+        self.assertEqual(invalid_listing.status_code, 400, invalid_listing.content)
         listing = self.post_json(f"/api/businesses/{self.business_id}/supplier-listings", {
             "product_id": product.json()["product_id"], "sku": "TOWEL-500-WHT",
             "origin_country": "PK", "lead_time_days": 14,
@@ -161,6 +167,11 @@ class CatalogMarketplaceTests(unittest.TestCase):
             {"currency": "USD", "unit_price": "2.50", "unit": "piece", "min_quantity": "1000"},
         )
         self.assertEqual(added_offer.status_code, 201, added_offer.content)
+        invalid_offer = self.post_json(
+            f"/api/businesses/{self.business_id}/supplier-listings/{listing_id}/offers",
+            {"currency": "USD", "unit_price": "1000000000000", "unit": "piece", "min_quantity": "1"},
+        )
+        self.assertEqual(invalid_offer.status_code, 400, invalid_offer.content)
         offers = self.client.get(f"/api/businesses/{self.business_id}/supplier-listings/{listing_id}/offers")
         self.assertEqual(offers.status_code, 200, offers.content)
         self.assertEqual(len(offers.json()["offers"]), 2)
