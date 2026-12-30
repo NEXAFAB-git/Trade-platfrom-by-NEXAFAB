@@ -46,12 +46,24 @@ def _country_list(value, field):
     return [country.upper() for country in countries]
 
 
+def _json_value(value, default):
+    """Normalize JSONB values returned by the configured database driver."""
+    if value is None:
+        return default
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except (TypeError, ValueError):
+            return default
+    return value
+
+
 def _profile(row):
     return {
         "business_id": row[0], "importer_type": row[1],
-        "importing_countries": row[2], "destination_markets": row[3],
-        "preferred_origins": row[4], "product_categories": row[5],
-        "annual_import_volume_band": row[6], "preferred_trade_terms": row[7],
+        "importing_countries": _json_value(row[2], []), "destination_markets": _json_value(row[3], []),
+        "preferred_origins": _json_value(row[4], []), "product_categories": _json_value(row[5], []),
+        "annual_import_volume_band": row[6], "preferred_trade_terms": _json_value(row[7], []),
         "profile_status": row[8], "created_at": row[9].isoformat(),
         "updated_at": row[10].isoformat(),
     }
@@ -97,12 +109,12 @@ def importer_profile(request, business_id):
             current = cursor.fetchone()
             current_values = {
                 "importer_type": current[1] if current else "trading_company",
-                "importing_countries": current[2] if current else [],
-                "destination_markets": current[3] if current else [],
-                "preferred_origins": current[4] if current else [],
-                "product_categories": current[5] if current else [],
+                "importing_countries": _json_value(current[2], []) if current else [],
+                "destination_markets": _json_value(current[3], []) if current else [],
+                "preferred_origins": _json_value(current[4], []) if current else [],
+                "product_categories": _json_value(current[5], []) if current else [],
                 "annual_import_volume_band": current[6] if current else None,
-                "preferred_trade_terms": current[7] if current else [],
+                "preferred_trade_terms": _json_value(current[7], []) if current else [],
                 "profile_status": current[8] if current else "draft",
             }
             values = {key: data[key] if key in data else current_values[key] for key in allowed_fields}
