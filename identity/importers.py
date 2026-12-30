@@ -344,8 +344,6 @@ def sourcing_requirement_detail(request, business_id, requirement_id):
                 [business_id],
             )
             profile = cursor.fetchone()
-            target_status = data.get("status", current[14])
-            target_visibility = data.get("visibility", current[15])
             activating = data.get("status") == "active" and current[14] != "active"
             sharing = data.get("visibility") == "shared" and current[15] != "shared"
             if not profile or (profile[0] != "active" and (activating or sharing)):
