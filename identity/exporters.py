@@ -1,17 +1,20 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
+from pathlib import Path
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlparse
 
 from django.db import connection, transaction
-from django.http import JsonResponse
+from django.http import FileResponse, JsonResponse
 from django.views.decorators.http import require_http_methods
 
 from .authorization import authorize_request
 from .catalog import _json_body, _json_value
+from .company_verification import MAX_DOCUMENT_BYTES, _private_storage
 
 TRADE_TERMS = {"EXW","FCA","CPT","CIP","DAP","DPU","DDP","FAS","FOB","CFR","CIF"}
 CREDENTIAL_TYPES = {"export_license","trade_registration","certificate","quality_certification","other"}
@@ -277,3 +280,79 @@ def public_exporter_search(request):
          "city":r[4],"website":r[5],"export_markets":_json_value(r[6]),
          "annual_export_volume_band":r[7]} for r in rows
     ],"pagination":{"page":page,"page_size":size,"total":total}})
+
+
+@require_http_methods(["GET","POST"])
+def exporter_credential_evidence(request,business_id,credential_id):
+    context,error=authorize_request(request,business_id,"supplier.manage")
+    if error: return error
+    if request.method=="GET":
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """SELECT evidence_storage_key,evidence_filename,evidence_content_type
+                   FROM impex_exporter_credential
+                   WHERE id=%s AND business_id=%s AND deleted_at IS NULL""",
+                [credential_id,business_id],
+            )
+            row=cursor.fetchone()
+        if not row: return JsonResponse({"detail":"Exporter credential not found."},status=404)
+        if not row[0]: return JsonResponse({"detail":"No private evidence file is attached."},status=404)
+        try:
+            file_obj=_private_storage().open(row[0],"rb")
+        except (OSError,RuntimeError):
+            return JsonResponse({"detail":"Private evidence storage is unavailable."},status=503)
+        safe_name="".join(ch if ch.isalnum() or ch in " ._-" else "_" for ch in row[1])[:255]
+        response=FileResponse(file_obj,content_type=row[2])
+        response["Content-Disposition"]=f'attachment; filename="{safe_name}"'
+        response["X-Content-Type-Options"]="nosniff"
+        response["Cache-Control"]="private, no-store"
+        return response
+    uploaded=request.FILES.get("file")
+    if not uploaded or uploaded.size<=0 or uploaded.size>MAX_DOCUMENT_BYTES:
+        return JsonResponse({"detail":"Attach a PDF, JPEG or PNG file between 1 byte and 10 MB."},status=400)
+    original_name=Path((uploaded.name or "evidence").replace("\\\\","/")).name[:255]
+    original_name="".join(ch if ch.isalnum() or ch in " ._-" else "_" for ch in original_name)[:255]
+    head=uploaded.read(16); uploaded.seek(0)
+    signatures={"application/pdf":head.startswith(b"%PDF-"),
+                "image/jpeg":head.startswith(b"\\xff\\xd8\\xff"),
+                "image/png":head.startswith(b"\\x89PNG\\r\\n\\x1a\\n")}
+    content_type=next((mime for mime,valid in signatures.items() if valid),None)
+    if not content_type: return JsonResponse({"detail":"Only valid PDF, JPEG and PNG evidence files are accepted."},status=400)
+    digest=hashlib.sha256()
+    for chunk in uploaded.chunks(): digest.update(chunk)
+    uploaded.seek(0)
+    try:
+        storage=_private_storage()
+        storage_key=storage.save(f"exporter-credentials/{business_id}/{credential_id}/{uuid.uuid4().hex}",uploaded)
+    except (OSError,RuntimeError):
+        return JsonResponse({"detail":"Private evidence storage is unavailable."},status=503)
+    try:
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """UPDATE impex_exporter_credential
+                       SET evidence_storage_key=%s,evidence_filename=%s,evidence_content_type=%s,
+                           evidence_byte_size=%s,evidence_sha256=%s,updated_at=now()
+                       WHERE id=%s AND business_id=%s AND deleted_at IS NULL
+                         AND evidence_storage_key IS NULL RETURNING id""",
+                    [storage_key,original_name,content_type,uploaded.size,digest.hexdigest(),
+                     credential_id,business_id],
+                )
+                if not cursor.fetchone():
+                    raise ValueError("Credential missing or evidence already attached.")
+                cursor.execute(
+                    """INSERT INTO impex_audit_event
+                       (id,actor_user_id,business_id,action,target_type,target_id,ip_address,metadata)
+                       VALUES (%s,%s,%s,'business.exporter_evidence_uploaded','exporter_credential',%s,%s,%s::jsonb)""",
+                    [str(uuid.uuid4()),context["actor"]["id"],business_id,credential_id,
+                     request.META.get("REMOTE_ADDR"),json.dumps({"filename":original_name,
+                     "content_type":content_type,"size_bytes":uploaded.size,"sha256":digest.hexdigest()})],
+                )
+    except ValueError as exc:
+        storage.delete(storage_key)
+        return JsonResponse({"detail":str(exc)},status=409)
+    except Exception:
+        storage.delete(storage_key)
+        raise
+    return JsonResponse({"detail":"Private credential evidence uploaded.","filename":original_name,
+                         "content_type":content_type,"size_bytes":uploaded.size},status=201)
