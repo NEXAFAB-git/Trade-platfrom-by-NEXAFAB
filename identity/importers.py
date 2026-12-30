@@ -78,35 +78,59 @@ def importer_profile(request, business_id):
     data, error = _json_body(request, 16384)
     if error:
         return error
-    importer_type = data.get("importer_type", "trading_company")
-    if not isinstance(importer_type, str) or importer_type not in IMPORTER_TYPES:
-        return JsonResponse({"detail": "Unsupported importer_type."}, status=400)
-    try:
-        arrays = {
-            "importing_countries": _country_list(data.get("importing_countries", []), "importing_countries"),
-            "destination_markets": _country_list(data.get("destination_markets", []), "destination_markets"),
-            "preferred_origins": _country_list(data.get("preferred_origins", []), "preferred_origins"),
-            "product_categories": _string_list(data.get("product_categories", []), "product_categories"),
-            "preferred_trade_terms": _string_list(data.get("preferred_trade_terms", []), "preferred_trade_terms"),
-        }
-    except ValueError as exc:
-        return JsonResponse({"detail": str(exc)}, status=400)
-    volume = data.get("annual_import_volume_band")
-    if volume is not None and (not isinstance(volume, str) or len(volume.strip()) > 80):
-        return JsonResponse({"detail": "annual_import_volume_band must be a string of at most 80 characters."}, status=400)
-    profile_status = data.get("profile_status")
-    if profile_status is not None and (
-        not isinstance(profile_status, str) or profile_status not in {"draft", "active", "suspended"}
-    ):
-        return JsonResponse({"detail": "Invalid importer profile_status."}, status=400)
+    allowed_fields = {
+        "importer_type", "importing_countries", "destination_markets",
+        "preferred_origins", "product_categories", "annual_import_volume_band",
+        "preferred_trade_terms", "profile_status",
+    }
+    if set(data) - allowed_fields:
+        return JsonResponse({"detail": "Unsupported importer profile fields."}, status=400)
     with transaction.atomic():
         with connection.cursor() as cursor:
+            cursor.execute(
+                """SELECT business_id, importer_type, importing_countries, destination_markets,
+                          preferred_origins, product_categories, annual_import_volume_band,
+                          preferred_trade_terms, profile_status, created_at, updated_at
+                   FROM impex_importer_profile WHERE business_id=%s FOR UPDATE""",
+                [business_id],
+            )
+            current = cursor.fetchone()
+            current_values = {
+                "importer_type": current[1] if current else "trading_company",
+                "importing_countries": current[2] if current else [],
+                "destination_markets": current[3] if current else [],
+                "preferred_origins": current[4] if current else [],
+                "product_categories": current[5] if current else [],
+                "annual_import_volume_band": current[6] if current else None,
+                "preferred_trade_terms": current[7] if current else [],
+                "profile_status": current[8] if current else "draft",
+            }
+            values = {key: data[key] if key in data else current_values[key] for key in allowed_fields}
+            importer_type = values["importer_type"]
+            if not isinstance(importer_type, str) or importer_type not in IMPORTER_TYPES:
+                return JsonResponse({"detail": "Unsupported importer_type."}, status=400)
+            try:
+                arrays = {
+                    "importing_countries": _country_list(values["importing_countries"], "importing_countries"),
+                    "destination_markets": _country_list(values["destination_markets"], "destination_markets"),
+                    "preferred_origins": _country_list(values["preferred_origins"], "preferred_origins"),
+                    "product_categories": _string_list(values["product_categories"], "product_categories"),
+                    "preferred_trade_terms": _string_list(values["preferred_trade_terms"], "preferred_trade_terms"),
+                }
+            except ValueError as exc:
+                return JsonResponse({"detail": str(exc)}, status=400)
+            volume = values["annual_import_volume_band"]
+            if volume is not None and (not isinstance(volume, str) or len(volume.strip()) > 80):
+                return JsonResponse({"detail": "annual_import_volume_band must be a string of at most 80 characters."}, status=400)
+            profile_status = values["profile_status"]
+            if not isinstance(profile_status, str) or profile_status not in {"draft", "active", "suspended"}:
+                return JsonResponse({"detail": "Invalid importer profile_status."}, status=400)
             cursor.execute(
                 """INSERT INTO impex_importer_profile
                    (business_id,importer_type,importing_countries,destination_markets,
                     preferred_origins,product_categories,annual_import_volume_band,
                     preferred_trade_terms,profile_status)
-                   VALUES (%s,%s,%s::jsonb,%s::jsonb,%s::jsonb,%s::jsonb,%s,%s::jsonb,COALESCE(%s,'draft'))
+                   VALUES (%s,%s,%s::jsonb,%s::jsonb,%s::jsonb,%s::jsonb,%s,%s::jsonb,%s)
                    ON CONFLICT (business_id) DO UPDATE SET
                     importer_type=EXCLUDED.importer_type,
                     importing_countries=EXCLUDED.importing_countries,
@@ -115,7 +139,7 @@ def importer_profile(request, business_id):
                     product_categories=EXCLUDED.product_categories,
                     annual_import_volume_band=EXCLUDED.annual_import_volume_band,
                     preferred_trade_terms=EXCLUDED.preferred_trade_terms,
-                    profile_status=COALESCE(%s,impex_importer_profile.profile_status),
+                    profile_status=EXCLUDED.profile_status,
                     updated_at=now()
                    RETURNING business_id, importer_type, importing_countries, destination_markets,
                     preferred_origins, product_categories, annual_import_volume_band,
@@ -123,7 +147,7 @@ def importer_profile(request, business_id):
                 [business_id, importer_type, json.dumps(arrays["importing_countries"]),
                  json.dumps(arrays["destination_markets"]), json.dumps(arrays["preferred_origins"]),
                  json.dumps(arrays["product_categories"]), volume.strip() if volume else None,
-                 json.dumps(arrays["preferred_trade_terms"]), profile_status, profile_status])
+                 json.dumps(arrays["preferred_trade_terms"]), profile_status])
             row = cursor.fetchone()
             role_status = "active" if row[8] == "active" else "suspended" if row[8] == "suspended" else "inactive"
             cursor.execute(
