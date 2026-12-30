@@ -261,6 +261,83 @@ def trade_intelligence_sources(request,business_id):
     })
 
 
+def _run_trade_statistics_provider(provider_code,filters):
+    arguments={
+        "reporter_code":filters["reporter_code"],
+        "partner_code":filters["partner_code"],
+        "flow_code":filters["flow_code"],
+        "hs_code":filters["hs_code"],
+        "periods":filters["periods"],
+    }
+    if provider_code=="hmrc_uk_trade_info":
+        return fetch_hmrc_trade_records(**arguments)
+    if provider_code=="eurostat_comext":
+        return fetch_eurostat_trade_records(**arguments)
+    if provider_code=="us_census_trade":
+        return fetch_census_trade_records(**arguments)
+    if provider_code=="un_comtrade":
+        return fetch_trade_records(**arguments)
+    raise ValueError("The selected trade-statistics adapter is not available.")
+
+
+def _provider_failure(provider_code,exc):
+    names={
+        "hmrc_uk_trade_info":"HMRC UK Trade Info",
+        "eurostat_comext":"Eurostat Comext",
+        "us_census_trade":"U.S. Census",
+        "un_comtrade":"UN Comtrade",
+    }
+    if isinstance(exc,(HmrcRateLimited,ComtradeRateLimited,CensusRateLimited)):
+        status=429
+        retryable=True
+    elif isinstance(exc,(HmrcQueryError,EurostatQueryError,CensusQueryError,ComtradeQueryError)):
+        status=422
+        retryable=False
+    elif isinstance(exc,(HmrcUnavailable,EurostatUnavailable,CensusUnavailable,ComtradeUnavailable)):
+        status=503
+        retryable=True
+    elif isinstance(exc,CensusAuthenticationError):
+        status=503
+        retryable=False
+    elif isinstance(exc,ComtradeAuthenticationError):
+        status=503
+        retryable=False
+    else:
+        raise exc
+    return {
+        "provider_code":provider_code,
+        "provider":names.get(provider_code,provider_code),
+        "status":status,
+        "retryable":retryable,
+        "detail":str(exc),
+    }
+
+
+def _provider_filter_coverage(provider_status,filters):
+    capabilities=set(provider_status.get("capabilities",[]))
+    capability_fields={
+        "hs_code":"hs_code",
+        "trade_direction":"trade_direction",
+        "reporter_country":"reporter_country",
+        "partner_country":"partner_country",
+        "date_range":"date_range",
+    }
+    applied=[field for field,capability in capability_fields.items() if capability in capabilities]
+    unsupported={
+        field:{
+            "value":value,
+            "applied":False,
+            "reason":"This provider supplies aggregate trade statistics, not operational shipment tracking.",
+        }
+        for field,value in (filters.get("unsupported_filters") or {}).items()
+    }
+    return {
+        "applied_filters":applied,
+        "not_applied_filters":unsupported,
+        "provider_capabilities":sorted(capabilities),
+    }
+
+
 @require_http_methods(["GET","POST"])
 def trade_intelligence_searches(request,business_id):
     permission="procurement.read"
