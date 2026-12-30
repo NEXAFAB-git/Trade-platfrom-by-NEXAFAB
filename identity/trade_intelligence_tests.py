@@ -97,7 +97,10 @@ class TradeIntelligenceApiTests(unittest.TestCase):
                         "truncated":False,"elapsed_time":["0.1 secs"],
                         "source_url":"https://comtrade.un.org/data/"}
         }
-        with patch("identity.trade_intelligence.fetch_trade_records",return_value=provider_result) as provider:
+        with patch.dict(os.environ,{
+            "IMPEX_PROVIDER_UN_COMTRADE_ENABLED":"true",
+            "IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE":"test-approval-record",
+        }), patch("identity.trade_intelligence.fetch_trade_records",return_value=provider_result) as provider:
             response=self.client.post(
                 f"/api/businesses/{self.business_id}/trade-intelligence/searches",
                 data=json.dumps(payload),content_type="application/json")
@@ -127,7 +130,10 @@ class TradeIntelligenceApiTests(unittest.TestCase):
             ],
             "metadata":{"source_url":"https://comtradeapi.un.org/files/v1/app/reference/Reporters.json"}
         }
-        with patch("identity.trade_intelligence.fetch_reporter_reference",return_value=reference) as fetch:
+        with patch.dict(os.environ,{
+            "IMPEX_PROVIDER_UN_COMTRADE_ENABLED":"true",
+            "IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE":"test-approval-record",
+        }), patch("identity.trade_intelligence.fetch_reporter_reference",return_value=reference) as fetch:
             first=self.client.get(f"/api/businesses/{self.business_id}/trade-intelligence/reference-countries")
             second=self.client.get(f"/api/businesses/{self.business_id}/trade-intelligence/reference-countries",{"q":"pak"})
         self.assertEqual(first.status_code,200,first.content)
@@ -137,6 +143,30 @@ class TradeIntelligenceApiTests(unittest.TestCase):
         self.assertEqual(second.json()["countries"][0]["code"],586)
         self.assertEqual(second.json()["countries"][0]["iso3"],"PAK")
         fetch.assert_called_once()
+
+    
+    def test_search_is_blocked_without_recorded_commercial_permission(self):
+        payload={"origin_country_code":586,"destination_country_code":756,"trade_direction":"export","hs_code":"6302","periods":["2024"]}
+        with patch.dict(os.environ,{
+            "IMPEX_PROVIDER_UN_COMTRADE_ENABLED":"",
+            "IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE":"",
+        }), patch("identity.trade_intelligence.fetch_trade_records") as provider:
+            response=self.client.post(
+                f"/api/businesses/{self.business_id}/trade-intelligence/searches",
+                data=json.dumps(payload),content_type="application/json")
+        self.assertEqual(response.status_code,503,response.content)
+        provider.assert_not_called()
+
+    def test_provider_catalog_is_business_scoped_and_reports_capability_state(self):
+        response=self.client.get(f"/api/businesses/{self.business_id}/trade-intelligence/sources")
+        self.assertEqual(response.status_code,200,response.content)
+        items=response.json()["providers"]
+        comtrade=next(item for item in items if item["code"]=="un_comtrade")
+        hmrc=next(item for item in items if item["code"]=="hmrc_uk_trade_info")
+        self.assertEqual(comtrade["state"],"permission_or_source_review_required")
+        self.assertFalse(comtrade["eligible"])
+        self.assertEqual(hmrc["state"],"adapter_not_implemented")
+        self.assertIn("trade_direction",hmrc["capabilities"])
 
     def test_invalid_search_is_rejected_before_provider_call(self):
         payload={"reporter_code":"PK","partner_code":756,"flow_code":"X","hs_code":"6302","periods":["2024"]}
