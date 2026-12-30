@@ -18,6 +18,10 @@ from .comtrade import (
     fetch_trade_records, ComtradeUnavailable, ComtradeRateLimited,
     ComtradeAuthenticationError, ComtradeQueryError, fetch_reporter_reference,
 )
+from .hmrc import (
+    fetch_trade_records as fetch_hmrc_trade_records,
+    HmrcUnavailable, HmrcRateLimited, HmrcQueryError,
+)
 from .provider_registry import (
     list_provider_statuses, select_trade_statistics_provider, is_provider_active,
 )
@@ -140,8 +144,8 @@ def _persist_search(business_id,actor_id,filters,result):
                 partner_source_code=record.get("sourcePartnerCode",record.get("partnerCode"))
                 def numeric_code(value):
                     return int(value) if value is not None and str(value).isdigit() else None
-                reporter_code=numeric_code(reporter_source_code)
-                partner_code=numeric_code(partner_source_code)
+                reporter_code=numeric_code(record.get("reporterCode"))
+                partner_code=numeric_code(record.get("partnerCode"))
                 raw=json.dumps(record,default=str,separators=(",",":"))
                 cursor.execute(
                     """INSERT INTO impex_trade_statistic_record
@@ -234,21 +238,13 @@ def trade_intelligence_searches(request,business_id):
         not isinstance(requested_provider,str) or len(requested_provider)>64
     ):
         return JsonResponse({"detail":"provider must be a supported provider code."},status=400)
-    selected_provider=select_trade_statistics_provider(requested_provider)
+    selected_provider=select_trade_statistics_provider(requested_provider,filters=filters)
     if not selected_provider:
         return JsonResponse({
             "detail":"No commercially eligible, implemented trade-statistics provider is currently enabled for this query.",
             "requested_provider":requested_provider,
             "providers":list_provider_statuses("trade_statistics"),
         },status=503)
-    if filters["period_frequency"]=="monthly":
-        return JsonResponse({
-            "detail":"Monthly periods are accepted by the normalized search contract, but no monthly adapter is enabled yet.",
-            "period_frequency":"monthly",
-            "providers":list_provider_statuses("trade_statistics"),
-        },status=503)
-    if selected_provider["code"]!="un_comtrade":
-        return JsonResponse({"detail":"The selected trade-statistics adapter is not available."},status=503)
     try:
         enforce_rate_limit("trade_intelligence_search",request,limit=5,window_seconds=900)
     except RateLimitExceeded as exc:
@@ -256,9 +252,22 @@ def trade_intelligence_searches(request,business_id):
         response["Retry-After"]=str(exc.retry_after)
         return response
     try:
-        result=fetch_trade_records(
-            reporter_code=filters["reporter_code"],partner_code=filters["partner_code"],
-            flow_code=filters["flow_code"],hs_code=filters["hs_code"],periods=filters["periods"])
+        if selected_provider["code"]=="hmrc_uk_trade_info":
+            result=fetch_hmrc_trade_records(
+                reporter_code=filters["reporter_code"],partner_code=filters["partner_code"],
+                flow_code=filters["flow_code"],hs_code=filters["hs_code"],periods=filters["periods"])
+        elif selected_provider["code"]=="un_comtrade":
+            result=fetch_trade_records(
+                reporter_code=filters["reporter_code"],partner_code=filters["partner_code"],
+                flow_code=filters["flow_code"],hs_code=filters["hs_code"],periods=filters["periods"])
+        else:
+            return JsonResponse({"detail":"The selected trade-statistics adapter is not available."},status=503)
+    except HmrcRateLimited as exc:
+        return JsonResponse({"detail":str(exc),"provider":"HMRC UK Trade Info","retryable":True},status=429)
+    except HmrcQueryError as exc:
+        return JsonResponse({"detail":str(exc),"provider":"HMRC UK Trade Info"},status=422)
+    except HmrcUnavailable as exc:
+        return JsonResponse({"detail":str(exc),"provider":"HMRC UK Trade Info","retryable":True},status=503)
     except ComtradeRateLimited as exc:
         return JsonResponse({"detail":str(exc),"provider":"UN Comtrade","retryable":True},status=429)
     except ComtradeAuthenticationError:
