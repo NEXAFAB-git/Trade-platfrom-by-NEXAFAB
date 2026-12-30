@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import unittest
+from unittest.mock import patch
 
 os.environ.setdefault('DJANGO_SETTINGS_MODULE','impex.settings')
 
@@ -26,6 +27,13 @@ class HealthEndpointTests(unittest.TestCase):
         body=response.json()
         self.assertEqual(body["status"],"ready")
         self.assertTrue(body["schema_version"].startswith("0018_"))
+
+    def test_readiness_fails_closed_when_schema_ledger_is_missing(self):
+        with patch("impex.health.connection.cursor") as cursor:
+            cursor.return_value.__enter__.return_value.fetchone.return_value=(None,)
+            response=self.client.get("/health/ready")
+        self.assertEqual(response.status_code,503)
+        self.assertEqual(response.json()["reason"],"schema_not_applied")
 
     def test_safe_request_id_is_returned(self):
         response=self.client.get("/health/live",HTTP_X_REQUEST_ID="health-check-123")
