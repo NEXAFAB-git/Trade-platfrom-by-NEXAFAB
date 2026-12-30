@@ -256,6 +256,8 @@ def trade_intelligence_sources(request,business_id):
         "notes":[
             "Provider availability is capability- and licence-gated.",
             "A provider with an unimplemented adapter is never selected.",
+            "All-eligible mode queries every compatible active source and preserves source identity.",
+            "Container, vessel and shipment-status filters are not applied by aggregate trade-statistics sources; coverage warnings are returned.",
             "A missing filter capability is reported; it is never silently treated as applied.",
         ],
     })
