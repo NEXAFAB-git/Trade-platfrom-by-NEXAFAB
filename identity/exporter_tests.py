@@ -4,6 +4,7 @@ import json
 import os
 import unittest
 import uuid
+import tempfile
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "impex.settings")
 os.environ.setdefault("IMPEX_COOKIE_SECURE", "false")
@@ -11,6 +12,7 @@ import django
 django.setup()
 
 from django.conf import settings
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.test import Client
 from .security import hash_secret
@@ -23,6 +25,8 @@ class ExporterConfigurationTests(unittest.TestCase):
         self.user_id=str(uuid.uuid4())
         self.outsider_id=str(uuid.uuid4())
         self.business_id=str(uuid.uuid4())
+        self.private_root=tempfile.TemporaryDirectory(prefix="impex-exporter-evidence-")
+        os.environ["IMPEX_PRIVATE_DOCUMENT_ROOT"]=self.private_root.name
         self.session="exporter-session-"+uuid.uuid4().hex
         self.outsider_session="exporter-outsider-"+uuid.uuid4().hex
         with connection.cursor() as c:
@@ -71,6 +75,8 @@ class ExporterConfigurationTests(unittest.TestCase):
             c.execute("DELETE FROM impex_buyer_business WHERE id=%s",[self.business_id])
             c.execute("DELETE FROM impex_auth_session WHERE user_id IN (%s,%s)",[self.user_id,self.outsider_id])
             c.execute("DELETE FROM impex_user WHERE id IN (%s,%s)",[self.user_id,self.outsider_id])
+        os.environ.pop("IMPEX_PRIVATE_DOCUMENT_ROOT",None)
+        self.private_root.cleanup()
 
     def request(self,client,method,path,payload=None):
         return getattr(client,method)(path,data=json.dumps(payload or {}),content_type="application/json")
@@ -101,6 +107,18 @@ class ExporterConfigurationTests(unittest.TestCase):
         public=self.client.get("/api/catalog/suppliers?country=PK&type=exporter")
         self.assertEqual(public.status_code,200,public.content)
 
+    def test_exporter_credential_evidence_is_private_and_downloadable_to_authorized_members(self):
+        base=f"/api/businesses/{self.business_id}/exporter-credentials"
+        created=self.request(self.client,"post",base,{"credential_type":"export_license","name":"Export Permit","issuing_country":"PK"})
+        self.assertEqual(created.status_code,201,created.content)
+        credential_id=created.json()["credential_id"]
+        evidence_path=f"{base}/{credential_id}/evidence"
+        upload=self.client.post(evidence_path,{"file":SimpleUploadedFile("permit.pdf",b"%PDF-1.4 private permit",content_type="application/pdf")})
+        self.assertEqual(upload.status_code,201,upload.content)
+        downloaded=self.client.get(evidence_path)
+        self.assertEqual(downloaded.status_code,200)
+        self.assertEqual(b"".join(downloaded.streaming_content),b"%PDF-1.4 private permit")
+        self.assertEqual(self.outsider.get(evidence_path).status_code,404)
     def test_invalid_exporter_data_and_tenant_access_are_rejected(self):
         path=f"/api/businesses/{self.business_id}/exporter-profile"
         bad_terms=self.request(self.client,"put",path,{"preferred_trade_terms":["FOOB"]})
