@@ -26,7 +26,7 @@ class HealthEndpointTests(unittest.TestCase):
         self.assertEqual(response.status_code,200,response.content)
         body=response.json()
         self.assertEqual(body["status"],"ready")
-        self.assertRegex(body["schema_version"],r"^\\d{4}_[a-z0-9_]+$")
+        self.assertRegex(body["schema_version"],r"^\d{4}_[a-z0-9_]+$")
 
     def test_readiness_fails_closed_when_schema_ledger_is_missing(self):
         with patch("impex.health.connection.cursor") as cursor:
