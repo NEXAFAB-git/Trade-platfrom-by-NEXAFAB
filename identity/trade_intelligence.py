@@ -32,9 +32,14 @@ MAX_MONTHLY_PERIODS=24
 
 
 def _country_code(value,field):
-    if isinstance(value,bool) or not str(value).isdigit() or int(value)<0 or int(value)>999:
-        raise ValueError(f"{field} must be a valid UN Comtrade numeric country code.")
-    return int(value)
+    if isinstance(value,bool):
+        raise ValueError(f"{field} must be a numeric country code or ISO alpha-2 code.")
+    raw=str(value).strip().upper()
+    if re.fullmatch(r"[A-Z]{2}",raw):
+        return raw
+    if not raw.isdigit() or int(raw)<0 or int(raw)>999:
+        raise ValueError(f"{field} must be a numeric country code or ISO alpha-2 code.")
+    return int(raw)
 
 
 def _normalize_search(data):
@@ -44,6 +49,8 @@ def _normalize_search(data):
             raise ValueError("trade_direction must be import or export.")
         origin=_country_code(data.get("origin_country_code"),"origin_country_code")
         destination=_country_code(data.get("destination_country_code"),"destination_country_code")
+        if isinstance(origin,str) != isinstance(destination,str):
+            raise ValueError("Use numeric country codes for both countries, or ISO alpha-2 codes for both.")
         if origin==0 or destination==0:
             raise ValueError("Origin and destination must be specific country codes, not World.")
         direction=direction.strip().lower()
@@ -58,6 +65,8 @@ def _normalize_search(data):
         # Advanced provider-level mode is retained for explicit Comtrade flow analysis.
         reporter=_country_code(data.get("reporter_code"),"reporter_code")
         partner=_country_code(data.get("partner_code"),"partner_code")
+        if isinstance(reporter,str) != isinstance(partner,str):
+            raise ValueError("Use numeric country codes for both reporter and partner, or ISO alpha-2 codes for both.")
         flow=data.get("flow_code")
         if not isinstance(flow,str) or flow.strip().upper() not in FLOW_CODES:
             raise ValueError("flow_code must be a supported UN Comtrade trade-flow code.")
