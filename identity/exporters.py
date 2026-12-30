@@ -315,8 +315,8 @@ def exporter_credential_evidence(request,business_id,credential_id):
     original_name="".join(ch if ch.isalnum() or ch in " ._-" else "_" for ch in original_name)[:255]
     head=uploaded.read(16); uploaded.seek(0)
     signatures={"application/pdf":head.startswith(b"%PDF-"),
-                "image/jpeg":head.startswith(b"\\xff\\xd8\\xff"),
-                "image/png":head.startswith(b"\\x89PNG\\r\\n\\x1a\\n")}
+                "image/jpeg":head.startswith(b"\xff\xd8\xff"),
+                "image/png":head.startswith(b"\x89PNG\r\n\x1a\n")}
     content_type=next((mime for mime,valid in signatures.items() if valid),None)
     if not content_type: return JsonResponse({"detail":"Only valid PDF, JPEG and PNG evidence files are accepted."},status=400)
     digest=hashlib.sha256()
