@@ -40,5 +40,10 @@ The runner applies ordered SQL files, records SHA-256 checksums in `impex_schema
 - `0012_business_contacts.sql` — shared business contact directory, independent importer/exporter assignments, public-contact controls, legacy exporter contact backfill and role lifecycle reconciliation.
 - `0013_exporter_configuration.sql` — exporter destination markets, annual capacity, Incoterms preferences, readiness state, and declared export credentials.
 - `0014_supplier_discovery_qualification.sql` — buyer-private, requirement-linked supplier qualification pipeline with match snapshots and auditability.
+- `0015_trade_intelligence_statistics.sql` — business-scoped Trade Intelligence searches and source-provenanced annual trade observations.
+- `0016_trade_country_reference.sql` — cached UN Comtrade reporter/partner country and area reference.
+- `0017_trade_statistics_monthly_provider_contract.sql` — monthly periods, provider-native country codes, source revisions and suppression metadata.
+- `0018_trade_duty_benchmarks.sql` — optional historical duty, CIF and charges benchmarks; not statutory tariff rates.
+- `0019_supplier_discovery_candidates.sql` — buyer-private external supplier candidates, source registry and append-only review events.
 
-Supplier Discovery API and matching behavior are documented in `docs/IMPEX_SUPPLIER_DISCOVERY.md`.
+Supplier Discovery and qualification are documented in `docs/IMPEX_SUPPLIER_DISCOVERY.md`; external directory intake is documented in `docs/IMPEX_EXTERNAL_SUPPLIER_DISCOVERY.md`; Trade Intelligence is documented in `docs/IMPEX_TRADE_INTELLIGENCE.md` and `docs/IMPEX_PROVIDER_CONFIGURATION.md`.
