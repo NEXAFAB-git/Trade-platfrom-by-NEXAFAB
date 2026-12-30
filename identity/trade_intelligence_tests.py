@@ -102,7 +102,7 @@ class TradeIntelligenceApiTests(unittest.TestCase):
             "records":[{
                 "period":"2024","reporterCode":586,"reporterISO":None,"partnerCode":756,
                 "partnerISO":"CHE","flowCode":"X","cmdCode":"6302","cmdDesc":"Bed linen",
-                "primaryValue":123456.78,"netWgt":2500,"qty":1000,"qtyUnitAbbr":"kg",
+                "primaryValue":123456.78,"tradeValueCurrency":"USD","netWgt":2500,"qty":1000,"qtyUnitAbbr":"kg",
                 "legacyEstimationFlag":False,"datasetCode":123456
             }],
             "metadata":{"provider":"UN Comtrade","provider_mode":"public_preview",

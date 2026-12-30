@@ -1,12 +1,13 @@
 # IMPEX Trade Intelligence — Trade Statistics
 
 ## Current implementation boundary
-The current statistics adapter can query annual merchandise trade data through UN Comtrade, but it is blocked for customer-facing use by default pending written UNSD redistribution permission. HMRC, Eurostat, U.S. Census and WTO are catalogued as future candidates; their adapters are not yet implemented. This is not a shipment-tracking feed and does not identify individual containers, vessels, bills of lading or shipment status.
+The current statistics adapter can query annual merchandise trade data through UN Comtrade, but it is blocked for customer-facing use by default pending written UNSD redistribution permission. The normalized storage contract now accepts annual `YYYY` and monthly `YYYY-MM` periods, retains provider-native country codes, classification/revision metadata, suppression status, currency and valuation basis. Monthly API searches return an explicit unavailable response until a monthly adapter is implemented and enabled. HMRC, Eurostat, U.S. Census and WTO are catalogued as future candidates; their adapters are not yet implemented. This is not a shipment-tracking feed and does not identify individual containers, vessels, bills of lading or shipment status.
 
 ## Provider selection and data access
 - Provider capability and activation state are centralized in `identity/provider_registry.py`.
 - `GET /api/businesses/{business_id}/trade-intelligence/sources` returns business-scoped provider capabilities, coverage, granularity and activation status without exposing credentials.
 - Search requests may include an optional `provider` code. Omitting it uses automatic selection; explicit selection never silently falls back.
+- Annual and monthly periods cannot be mixed in one search. The current UN Comtrade adapter remains annual-only; monthly persistence is prepared for the upcoming HMRC, Eurostat and U.S. Census adapters.
 - UN Comtrade is disabled unless both `IMPEX_PROVIDER_UN_COMTRADE_ENABLED=true` and `IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE` are configured after written UNSD permission covering IMPEX's commercial use and redistribution.
 - `UN_COMTRADE_API_KEY` only authenticates API requests; it does not grant data-use rights.
 - The public preview is limited to 500 records per request and its annual preview endpoint supports one period and one commodity code per request. The adapter therefore makes one request per selected year and waits between calls to respect the preview fair-use rate.
