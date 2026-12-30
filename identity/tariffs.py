@@ -101,16 +101,16 @@ def tariff_rate_lookup(request,business_id):
         for r in rows:
             key=r[0]
             cursor.execute(
-                """SELECT component_code,component_name,rate_type,ad_valorem_pct,
+                """SELECT component_code,component_name,component_kind,rate_type,ad_valorem_pct,
                           specific_amount,specific_currency,specific_unit,source_notes,calculation_basis
                    FROM impex_tariff_component WHERE tariff_schedule_id=%s
                    ORDER BY component_code""",[key])
             components=[{
-                "code":c[0],"name":c[1],"rate_type":c[2],
-                "ad_valorem_pct":str(c[3]) if c[3] is not None else None,
-                "specific_amount":str(c[4]) if c[4] is not None else None,
-                "specific_currency":c[5].strip() if c[5] else None,
-                "specific_unit":c[6],"source_notes":c[7],"calculation_basis":c[8]
+                "code":c[0],"name":c[1],"component_kind":c[2],"rate_type":c[3],
+                "ad_valorem_pct":str(c[4]) if c[4] is not None else None,
+                "specific_amount":str(c[5]) if c[5] is not None else None,
+                "specific_currency":c[6].strip() if c[6] else None,
+                "specific_unit":c[7],"source_notes":c[8],"calculation_basis":c[9]
             } for c in cursor.fetchall()]
             grouped[key]={
                 "id":r[0],"source_version":r[1],"jurisdiction_country":r[2].strip(),
