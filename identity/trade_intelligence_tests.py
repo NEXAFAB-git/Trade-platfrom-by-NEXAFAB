@@ -98,6 +98,7 @@ class TradeIntelligenceApiTests(unittest.TestCase):
                         "source_url":"https://comtrade.un.org/data/"}
         }
         with patch.dict(os.environ,{
+            "UN_COMTRADE_API_KEY":"test-key",
             "IMPEX_PROVIDER_UN_COMTRADE_ENABLED":"true",
             "IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE":"test-approval-record",
         }), patch("identity.trade_intelligence.fetch_trade_records",return_value=provider_result) as provider:
@@ -131,6 +132,7 @@ class TradeIntelligenceApiTests(unittest.TestCase):
             "metadata":{"source_url":"https://comtradeapi.un.org/files/v1/app/reference/Reporters.json"}
         }
         with patch.dict(os.environ,{
+            "UN_COMTRADE_API_KEY":"test-key",
             "IMPEX_PROVIDER_UN_COMTRADE_ENABLED":"true",
             "IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE":"test-approval-record",
         }), patch("identity.trade_intelligence.fetch_reporter_reference",return_value=reference) as fetch:
@@ -182,6 +184,7 @@ class TradeIntelligenceApiTests(unittest.TestCase):
 class ComtradeAdapterTests(unittest.TestCase):
     def test_fetch_fails_closed_without_written_permission_reference(self):
         with patch.dict(os.environ,{
+            "UN_COMTRADE_API_KEY":"test-key",
             "IMPEX_PROVIDER_UN_COMTRADE_ENABLED":"true",
             "IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE":"",
         },clear=False), patch("identity.comtrade._request_json") as request:
