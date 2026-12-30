@@ -122,6 +122,27 @@ class BusinessContactTests(unittest.TestCase):
         self.assertEqual(inactive.json()["contact"]["status"],"inactive")
         self.assertEqual(len(self.client.get(base).json()["contacts"]),1)
 
+    def test_importer_and_exporter_lifecycles_are_independent(self):
+        importer=f"/api/businesses/{self.business_id}/importer-profile"
+        supplier=f"/api/businesses/{self.business_id}/supplier-profile"
+        self.request_json(self.client,"put",importer,{"profile_status":"suspended"})
+        with connection.cursor() as c:
+            c.execute("SELECT status FROM impex_business_trade_role WHERE business_id=%s AND role='supplier'",[self.business_id])
+            self.assertEqual(c.fetchone()[0],"active")
+        self.request_json(self.client,"put",importer,{"profile_status":"active"})
+        self.request_json(self.client,"put",supplier,{"publication_status":"suspended"})
+        with connection.cursor() as c:
+            c.execute("SELECT status FROM impex_business_trade_role WHERE business_id=%s AND role='importer'",[self.business_id])
+            self.assertEqual(c.fetchone()[0],"active")
+
+    def test_authorized_member_can_read_unpublished_supplier_profile(self):
+        supplier=f"/api/businesses/{self.business_id}/supplier-profile"
+        self.request_json(self.client,"put",supplier,{"publication_status":"draft"})
+        own=self.client.get(supplier)
+        self.assertEqual(own.status_code,200,own.content)
+        self.assertEqual(own.json()["supplier"]["publication_status"],"draft")
+        self.assertEqual(self.outsider.get(supplier).status_code,404)
+
     def test_invalid_contact_and_role_assignment_inputs_are_rejected(self):
         base=f"/api/businesses/{self.business_id}/contacts"
         bad=self.request_json(self.client,"post",base,{"full_name":"No Contact Details"})
