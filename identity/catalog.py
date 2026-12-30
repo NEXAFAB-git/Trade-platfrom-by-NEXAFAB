@@ -238,7 +238,7 @@ def supplier_profile(request, business_id):
                 return JsonResponse({"detail": f"{field} must be at most {limit} characters."}, status=400)
             values[field] = value.strip() if isinstance(value, str) and value.strip() else None
     if "supplier_type" in data:
-        if data["supplier_type"] not in {"manufacturer", "trader", "distributor", "exporter", "service_provider"}:
+        if not isinstance(data["supplier_type"], str) or data["supplier_type"] not in {"manufacturer", "trader", "distributor", "exporter", "service_provider"}:
             return JsonResponse({"detail": "Invalid supplier_type."}, status=400)
         values["supplier_type"] = data["supplier_type"]
     for field in ("capabilities", "certifications"):
@@ -247,7 +247,9 @@ def supplier_profile(request, business_id):
                 return JsonResponse({"detail": f"{field} must be a list of at most 50 short strings."}, status=400)
             values[field] = json.dumps(data[field])
     publication = data.get("publication_status")
-    if publication is not None and publication not in {"draft", "published", "suspended"}:
+    if publication is not None and (
+        not isinstance(publication, str) or publication not in {"draft", "published", "suspended"}
+    ):
         return JsonResponse({"detail": "Invalid publication_status."}, status=400)
     if publication:
         values["publication_status"] = publication
@@ -327,7 +329,7 @@ def supplier_listing_collection(request, business_id):
     if lead is not None and (not isinstance(lead, int) or lead < 0 or lead > 3650):
         return JsonResponse({"detail": "lead_time_days must be an integer from 0 to 3650."}, status=400)
     publication = data.get("publication_status", "draft")
-    if publication not in {"draft", "published"}:
+    if not isinstance(publication, str) or publication not in {"draft", "published"}:
         return JsonResponse({"detail": "New listings must be draft or published."}, status=400)
     with connection.cursor() as cursor:
         cursor.execute("SELECT 1 FROM impex_product WHERE id=%s AND is_active", [product_id])
@@ -488,7 +490,9 @@ def supplier_listing_detail(request, business_id, listing_id):
             return JsonResponse({"detail": "lead_time_days must be an integer from 0 to 3650."}, status=400)
         values["lead_time_days"] = lead
     publication = data.get("publication_status")
-    if publication is not None and publication not in {"draft", "published", "paused", "removed"}:
+    if publication is not None and (
+        not isinstance(publication, str) or publication not in {"draft", "published", "paused", "removed"}
+    ):
         return JsonResponse({"detail": "Invalid publication_status."}, status=400)
     with connection.cursor() as cursor:
         cursor.execute(
