@@ -21,6 +21,7 @@ from .comtrade import (
 from .hmrc import (
     fetch_trade_records as fetch_hmrc_trade_records,
     HmrcUnavailable, HmrcRateLimited, HmrcQueryError,
+    fetch_country_reference as fetch_hmrc_country_reference,
 )
 from .eurostat import (
     fetch_trade_records as fetch_eurostat_trade_records,
@@ -29,6 +30,7 @@ from .eurostat import (
 from .census import (
     fetch_trade_records as fetch_census_trade_records,
     CensusUnavailable, CensusRateLimited, CensusAuthenticationError, CensusQueryError,
+    fetch_country_reference as fetch_census_country_reference,
 )
 from .provider_registry import (
     list_provider_statuses, select_trade_statistics_provider, is_provider_active,
@@ -409,6 +411,77 @@ def trade_intelligence_country_reference(request,business_id):
     include_groups=request.GET.get("include_groups","false").lower()
     if include_groups not in {"true","false"}:
         return JsonResponse({"detail":"include_groups must be true or false."},status=400)
+    requested_reference_provider=request.GET.get("provider","un_comtrade")
+    if requested_reference_provider in {"hmrc_uk_trade_info","eurostat_comext","us_census_trade"}:
+        if not is_provider_active(requested_reference_provider):
+            return JsonResponse({
+                "detail":"The selected provider is not enabled or its source-use prerequisites are not recorded.",
+                "provider":requested_reference_provider,
+                "status":next((item for item in list_provider_statuses("trade_statistics") if item["code"]==requested_reference_provider),None),
+            },status=503)
+        try:
+            if requested_reference_provider=="hmrc_uk_trade_info":
+                enforce_rate_limit("trade_country_reference_hmrc",request,limit=5,window_seconds=900)
+                reference=fetch_hmrc_country_reference()
+                items=reference["items"]
+                source= "HMRC UK Trade Info Country reference"
+                source_url=reference["source_url"]
+            elif requested_reference_provider=="us_census_trade":
+                enforce_rate_limit("trade_country_reference_census",request,limit=2,window_seconds=86400)
+                reference=fetch_census_country_reference()
+                items=reference["items"]
+                source= "U.S. Census International Trade API CTY_CODE reference"
+                source_url=reference["source_url"]
+            else:
+                import pycountry
+                from .eurostat import EU_REPORTERS
+                items=[{
+                    "code":country.alpha_2,
+                    "source_country_code":country.alpha_2,
+                    "name":country.name,
+                    "iso2":country.alpha_2,
+                    "iso3":country.alpha_3,
+                    "provider":"eurostat_comext",
+                    "is_reporter":country.alpha_2 in EU_REPORTERS,
+                } for country in pycountry.countries]
+                source="ISO 3166 country codes; EU-27 reporter eligibility is identified per country"
+                source_url=None
+            if query:
+                q=query.casefold()
+                items=[item for item in items if q in item["name"].casefold()
+                       or q in str(item.get("code","")).casefold()
+                       or q in str(item.get("source_country_code","")).casefold()
+                       or q in str(item.get("iso2") or "").casefold()
+                       or q in str(item.get("iso3") or "").casefold()]
+            total=len(items)
+            start=(page-1)*size
+            return JsonResponse({
+                "countries":items[start:start+size],
+                "pagination":{"page":page,"page_size":size,"total":total},
+                "source":source,"source_url":source_url,
+                "provider":requested_reference_provider,
+                "refreshed":True,"stale":False,
+            })
+        except RateLimitExceeded as exc:
+            response=JsonResponse({"detail":"Country reference rate limit exceeded."},status=429)
+            response["Retry-After"]=str(exc.retry_after)
+            return response
+        except HmrcRateLimited as exc:
+            return JsonResponse({"detail":str(exc),"provider":"HMRC UK Trade Info"},status=429)
+        except HmrcQueryError as exc:
+            return JsonResponse({"detail":str(exc),"provider":"HMRC UK Trade Info"},status=422)
+        except HmrcUnavailable as exc:
+            return JsonResponse({"detail":str(exc),"provider":"HMRC UK Trade Info"},status=503)
+        except CensusRateLimited as exc:
+            return JsonResponse({"detail":str(exc),"provider":"U.S. Census"},status=429)
+        except CensusAuthenticationError as exc:
+            return JsonResponse({"detail":str(exc),"provider":"U.S. Census"},status=503)
+        except CensusQueryError as exc:
+            return JsonResponse({"detail":str(exc),"provider":"U.S. Census"},status=422)
+        except CensusUnavailable as exc:
+            return JsonResponse({"detail":str(exc),"provider":"U.S. Census"},status=503)
+    elif requested_reference_provider!="un_comtrade":
+        return JsonResponse({"detail":"Unsupported country-reference provider."},status=400)
     with connection.cursor() as cursor:
         cursor.execute("SELECT max(retrieved_at),count(*) FROM impex_trade_country_reference")
         last_retrieved,total_cached=cursor.fetchone()
