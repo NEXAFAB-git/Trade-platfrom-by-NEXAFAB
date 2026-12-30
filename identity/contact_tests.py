@@ -86,6 +86,14 @@ class BusinessContactTests(unittest.TestCase):
             "full_name":"Bilal Ahmed","email":"bilal@example.test"})
         self.assertEqual(second.status_code,201,second.content)
         second_id=second.json()["contact"]["id"]
+        shared=self.request_json(self.client,"post",base,{
+            "full_name":"Omar Shared","email":"omar@example.test"})
+        self.assertEqual(shared.status_code,201,shared.content)
+        shared_id=shared.json()["contact"]["id"]
+        self.assertEqual(self.request_json(self.client,"put",f"{base}/{shared_id}/roles/importer",{
+            "responsibility":"Shared trade operations","visibility":"business"}).status_code,200)
+        self.assertEqual(self.request_json(self.client,"put",f"{base}/{shared_id}/roles/exporter",{
+            "responsibility":"Shared trade operations","visibility":"business"}).status_code,200)
         importer=f"{base}/{contact_id}/roles/importer"
         exporter=f"{base}/{second_id}/roles/exporter"
         self.assertEqual(self.request_json(self.client,"put",importer,{
@@ -93,7 +101,7 @@ class BusinessContactTests(unittest.TestCase):
         self.assertEqual(self.request_json(self.client,"put",exporter,{
             "responsibility":"Export sales enquiries","visibility":"public","is_primary":True}).status_code,200)
         listed=self.client.get(base).json()["contacts"]
-        self.assertEqual(len(listed),2)
+        self.assertEqual(len(listed),3)
         self.assertEqual({a["role"] for a in listed[0]["role_assignments"]}|{a["role"] for a in listed[1]["role_assignments"]},
                          {"importer","exporter"})
         public=self.client.get(f"/api/businesses/{self.business_id}/supplier-profile")
