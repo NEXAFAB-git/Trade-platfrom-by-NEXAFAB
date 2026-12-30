@@ -25,7 +25,10 @@ class ProviderRegistryTests(unittest.TestCase):
             "UN_COMTRADE_API_KEY": "test-key",
         }
         self.assertTrue(is_provider_active("un_comtrade", approved_env))
-        selected = select_trade_statistics_provider(environ=approved_env)
+        selected = select_trade_statistics_provider(
+            environ=approved_env,
+            filters={"reporter_code": 586, "partner_code": 756, "period_frequency": "annual"},
+        )
         self.assertEqual(selected["code"], "un_comtrade")
         self.assertEqual(selected["state"], "active_after_recorded_review")
 
