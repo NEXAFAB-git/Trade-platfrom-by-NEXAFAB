@@ -161,9 +161,9 @@ class LandedCostTests(unittest.TestCase):
     def test_official_tariff_specific_and_ad_valorem_components_calculate_with_fx(self):
         from .landed_cost import _calculate_tariff_duty
         rows=[
-            ("CUSTOMS","Customs duty","ad_valorem",Decimal("5"),None,None,None,
+            ("CUSTOMS","Customs duty","customs_duty","ad_valorem",Decimal("5"),None,None,None,
              "Official ad-valorem component",{}),
-            ("WEIGHT","Weight duty","specific",None,Decimal("0.5"),"USD","kg_gross",
+            ("WEIGHT","Weight duty","customs_duty","specific",None,Decimal("0.5"),"USD","kg_gross",
              "Official weight-based component",{"basis":"gross weight"}),
         ]
         rates={"USD":{"rate":Decimal("0.9"),"source":"test FX","effective_date":date(2026,12,28),
