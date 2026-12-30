@@ -290,23 +290,30 @@ def trade_intelligence_search_detail(request,business_id,search_id):
         cursor.execute("SELECT count(*) FROM impex_trade_statistic_record WHERE search_id=%s",[search_id])
         total=cursor.fetchone()[0]
         cursor.execute(
-            """SELECT period,reporter_code,reporter_iso,partner_code,partner_iso,flow_code,
-                      hs_code,commodity_description,trade_value,trade_value_currency,
-                      net_weight_kg,quantity,quantity_unit,estimation_flag,source_url,retrieved_at
+            """SELECT period,period_frequency,reporter_code,reporter_iso,partner_code,partner_iso,
+                      source_reporter_code,source_partner_code,flow_code,hs_code,
+                      classification_system,classification_version,source_dataset,source_revision,
+                      commodity_description,trade_value,trade_value_currency,net_weight_kg,quantity,
+                      quantity_unit,estimation_flag,source_url,retrieved_at,suppression_status,valuation_basis
                FROM impex_trade_statistic_record WHERE search_id=%s
                ORDER BY period DESC,trade_value DESC NULLS LAST,id LIMIT %s OFFSET %s""",
             [search_id,size,(page-1)*size])
         records=cursor.fetchall()
     items=[{
-        "period":r[0],"reporter_code":r[1],"reporter_iso":r[2].strip() if r[2] else None,
-        "partner_code":r[3],"partner_iso":r[4].strip() if r[4] else None,
-        "flow_code":r[5],"hs_code":r[6],"commodity_description":r[7],
-        "trade_value":str(r[8]) if r[8] is not None else None,
-        "trade_value_currency":r[9].strip() if r[9] else None,
-        "net_weight_kg":str(r[10]) if r[10] is not None else None,
-        "quantity":str(r[11]) if r[11] is not None else None,
-        "quantity_unit":r[12],"estimation_flag":r[13],"source_url":r[14],
-        "retrieved_at":r[15].isoformat()
+        "period":r[0],"period_frequency":r[1],
+        "reporter_code":r[2],"reporter_iso":r[3].strip() if r[3] else None,
+        "partner_code":r[4],"partner_iso":r[5].strip() if r[5] else None,
+        "source_reporter_code":r[6],"source_partner_code":r[7],
+        "flow_code":r[8],"hs_code":r[9],"classification_system":r[10],
+        "classification_version":r[11],"source_dataset":r[12],"source_revision":r[13],
+        "commodity_description":r[14],
+        "trade_value":str(r[15]) if r[15] is not None else None,
+        "trade_value_currency":r[16].strip() if r[16] else None,
+        "net_weight_kg":str(r[17]) if r[17] is not None else None,
+        "quantity":str(r[18]) if r[18] is not None else None,
+        "quantity_unit":r[19],"estimation_flag":r[20],"source_url":r[21],
+        "retrieved_at":r[22].isoformat(),"suppression_status":r[23],
+        "valuation_basis":r[24]
     } for r in records]
     return JsonResponse({"search":_search_row(row),"records":items,
                          "pagination":{"page":page,"page_size":size,"total":total}})
