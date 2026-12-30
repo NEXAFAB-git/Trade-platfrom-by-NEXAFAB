@@ -346,7 +346,7 @@ class TradeIntelligenceApiTests(unittest.TestCase):
                 data=json.dumps(payload),content_type="application/json")
         self.assertEqual(response.status_code,201,response.content)
         provider.assert_called_once_with(
-            reporter_code=842,partner_code=1220,flow_code="M",
+            reporter_code=842,partner_code="1220",flow_code="M",
             hs_code="6302",periods=["2024-01"])
         search=response.json()["search"]
         self.assertEqual(search["provider"],"U.S. Census International Trade API")
