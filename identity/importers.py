@@ -39,6 +39,13 @@ def _string_list(value, field, max_items=50, max_length=100):
     return result
 
 
+def _country_list(value, field):
+    countries = _string_list(value, field, max_length=2)
+    if any(len(country) != 2 or not country.isalpha() for country in countries):
+        raise ValueError(f"{field} must contain only two-letter country codes.")
+    return [country.upper() for country in countries]
+
+
 def _profile(row):
     return {
         "business_id": row[0], "importer_type": row[1],
@@ -76,9 +83,9 @@ def importer_profile(request, business_id):
         return JsonResponse({"detail": "Unsupported importer_type."}, status=400)
     try:
         arrays = {
-            "importing_countries": _string_list(data.get("importing_countries", []), "importing_countries"),
-            "destination_markets": _string_list(data.get("destination_markets", []), "destination_markets"),
-            "preferred_origins": _string_list(data.get("preferred_origins", []), "preferred_origins"),
+            "importing_countries": _country_list(data.get("importing_countries", []), "importing_countries"),
+            "destination_markets": _country_list(data.get("destination_markets", []), "destination_markets"),
+            "preferred_origins": _country_list(data.get("preferred_origins", []), "preferred_origins"),
             "product_categories": _string_list(data.get("product_categories", []), "product_categories"),
             "preferred_trade_terms": _string_list(data.get("preferred_trade_terms", []), "preferred_trade_terms"),
         }
@@ -216,7 +223,7 @@ def sourcing_requirement_collection(request, business_id):
     if not isinstance(specs, dict) or len(json.dumps(specs)) > 12000:
         return JsonResponse({"detail": "specifications must be a JSON object up to 12 KB."}, status=400)
     try:
-        origins = _string_list(data.get("origin_countries", []), "origin_countries")
+        origins = _country_list(data.get("origin_countries", []), "origin_countries")
         certs = _string_list(data.get("required_certifications", []), "required_certifications")
     except ValueError as exc:
         return JsonResponse({"detail": str(exc)}, status=400)
