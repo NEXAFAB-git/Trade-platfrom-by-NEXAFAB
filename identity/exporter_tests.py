@@ -1,0 +1,130 @@
+from __future__ import annotations
+
+import json
+import os
+import unittest
+import uuid
+
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "impex.settings")
+os.environ.setdefault("IMPEX_COOKIE_SECURE", "false")
+import django
+django.setup()
+
+from django.conf import settings
+from django.db import connection
+from django.test import Client
+from .security import hash_secret
+
+
+class ExporterConfigurationTests(unittest.TestCase):
+    def setUp(self):
+        self.client=Client()
+        self.outsider=Client()
+        self.user_id=str(uuid.uuid4())
+        self.outsider_id=str(uuid.uuid4())
+        self.business_id=str(uuid.uuid4())
+        self.session="exporter-session-"+uuid.uuid4().hex
+        self.outsider_session="exporter-outsider-"+uuid.uuid4().hex
+        with connection.cursor() as c:
+            c.execute(
+                """INSERT INTO impex_user (id,email,status,email_verified_at)
+                   VALUES (%s,%s,'active',now()),(%s,%s,'active',now())""",
+                [self.user_id,f"exporter-{uuid.uuid4().hex}@example.test",
+                 self.outsider_id,f"exporter-outsider-{uuid.uuid4().hex}@example.test"],
+            )
+            c.execute(
+                """INSERT INTO impex_auth_session (id,user_id,token_hash,expires_at)
+                   VALUES (%s,%s,%s,now()+interval '1 day'),(%s,%s,%s,now()+interval '1 day')""",
+                [str(uuid.uuid4()),self.user_id,hash_secret(self.session),
+                 str(uuid.uuid4()),self.outsider_id,hash_secret(self.outsider_session)],
+            )
+            c.execute(
+                """INSERT INTO impex_buyer_business
+                   (id,name,country_code,status,verification_status,created_by_actor_id)
+                   VALUES (%s,'Exporter Test Co','PK','active','approved',%s)""",
+                [self.business_id,self.user_id],
+            )
+            c.execute(
+                """INSERT INTO impex_buyer_membership
+                   (id,business_id,actor_id,role,status,member_number)
+                   VALUES (%s,%s,%s,'owner','active','MEM-000001')""",
+                [str(uuid.uuid4()),self.business_id,self.user_id],
+            )
+        self.client.cookies[settings.SESSION_COOKIE_NAME]=self.session
+        self.outsider.cookies[settings.SESSION_COOKIE_NAME]=self.outsider_session
+        self.request(self.client,"put",f"/api/businesses/{self.business_id}/supplier-profile",
+                     {"supplier_type":"exporter","publication_status":"published",
+                      "public_name":"Punjab Textile Exporters"})
+
+    def tearDown(self):
+        with connection.cursor() as c:
+            c.execute("DELETE FROM impex_exporter_credential WHERE business_id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_offer_price WHERE supplier_listing_id IN (SELECT id FROM impex_supplier_listing WHERE supplier_business_id=%s)",[self.business_id])
+            c.execute("DELETE FROM impex_supplier_listing WHERE supplier_business_id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_business_contact_assignment WHERE business_id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_business_contact WHERE business_id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_importer_sourcing_requirement WHERE importer_business_id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_importer_profile WHERE business_id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_business_trade_role WHERE business_id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_supplier_profile WHERE business_id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_buyer_membership WHERE business_id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_buyer_business WHERE id=%s",[self.business_id])
+            c.execute("DELETE FROM impex_auth_session WHERE user_id IN (%s,%s)",[self.user_id,self.outsider_id])
+            c.execute("DELETE FROM impex_user WHERE id IN (%s,%s)",[self.user_id,self.outsider_id])
+
+    def request(self,client,method,path,payload=None):
+        return getattr(client,method)(path,data=json.dumps(payload or {}),content_type="application/json")
+
+    def test_exporter_configuration_capacity_terms_and_public_markets(self):
+        product=self.request(self.client,"post","/api/catalog/products",{
+            "business_id":self.business_id,"name":"Cotton Bath Towel","hs_code_id":None,
+            "attributes":{"gsm":500}})
+        self.assertEqual(product.status_code,201,product.content)
+        product_id=product.json()["product_id"]
+        config=self.request(self.client,"put",f"/api/businesses/{self.business_id}/exporter-profile",{
+            "export_markets":["CH","DE","ch"],
+            "annual_export_volume_band":"10,000–50,000 pieces",
+            "export_capacity":[{"product_id":product_id,"annual_quantity":"125000.500000","unit":"piece"}],
+            "preferred_trade_terms":["FOB","CIF"]})
+        self.assertEqual(config.status_code,200,config.content)
+        self.assertEqual(config.json()["readiness_status"],"ready")
+        profile=self.client.get(f"/api/businesses/{self.business_id}/exporter-profile")
+        self.assertEqual(profile.status_code,200,profile.content)
+        exporter=profile.json()["exporter"]
+        self.assertEqual(exporter["export_markets"],["CH","DE"])
+        self.assertEqual(exporter["export_capacity"][0]["annual_quantity"],"125000.500000")
+        self.assertEqual(exporter["preferred_trade_terms"],["FOB","CIF"])
+        public=self.client.get("/api/catalog/suppliers?country=PK&type=exporter")
+        self.assertEqual(public.status_code,200,public.content)
+        self.assertEqual(public.json()["suppliers"][0]["export_markets"],["CH","DE"])
+
+    def test_invalid_exporter_data_and_tenant_access_are_rejected(self):
+        path=f"/api/businesses/{self.business_id}/exporter-profile"
+        bad_terms=self.request(self.client,"put",path,{"preferred_trade_terms":["FOOB"]})
+        self.assertEqual(bad_terms.status_code,400)
+        bad_market=self.request(self.client,"put",path,{"export_markets":["Switzerland"]})
+        self.assertEqual(bad_market.status_code,400)
+        self.assertEqual(self.outsider.get(path).status_code,404)
+        self.assertEqual(self.request(self.outsider,"put",path,{"export_markets":["CH"]}).status_code,404)
+
+    def test_credentials_are_declared_not_self_verified_and_can_be_deactivated(self):
+        path=f"/api/businesses/{self.business_id}/exporter-credentials"
+        created=self.request(self.client,"post",path,{
+            "credential_type":"export_license","name":"Export Registration",
+            "credential_number":"EXP-12345","issuing_country":"PK",
+            "valid_from":"2026-01-01","valid_until":"2028-01-01",
+            "evidence_url":"https://example.test/evidence/EXP-12345"})
+        self.assertEqual(created.status_code,201,created.content)
+        credential_id=created.json()["credential_id"]
+        self.assertEqual(created.json()["verification_status"],"declared")
+        self.assertEqual(self.outsider.get(f"/api/businesses/{self.business_id}/exporter-profile").status_code,404)
+        self.assertEqual(self.request(self.client,"delete",f"{path}/{credential_id}").status_code,200)
+        self.assertEqual(self.client.get(f"/api/businesses/{self.business_id}/exporter-profile").json()["exporter"]["credentials"],[])
+        invalid=self.request(self.client,"post",path,{
+            "credential_type":"export_license","name":"Bad Evidence",
+            "issuing_country":"PK","evidence_url":"http://example.test/file"})
+        self.assertEqual(invalid.status_code,400)
+
+
+if __name__=="__main__":
+    unittest.main()
