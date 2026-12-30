@@ -36,6 +36,25 @@ class ProviderRegistryTests(unittest.TestCase):
         }
         self.assertFalse(is_provider_active("un_comtrade", env))
 
+    def test_hmrc_only_routes_uk_reporter_monthly_searches(self):
+        env = {
+            "IMPEX_PROVIDER_HMRC_ENABLED": "true",
+            "IMPEX_PROVIDER_HMRC_DATA_USE_EVIDENCE": "ogl-review-2026-01",
+        }
+        selected = select_trade_statistics_provider(
+            environ=env,
+            filters={"reporter_code": 826, "period_frequency": "monthly"},
+        )
+        self.assertEqual(selected["code"], "hmrc_uk_trade_info")
+        self.assertIsNone(select_trade_statistics_provider(
+            environ=env,
+            filters={"reporter_code": 840, "period_frequency": "monthly"},
+        ))
+        self.assertIsNone(select_trade_statistics_provider(
+            environ=env,
+            filters={"reporter_code": 826, "period_frequency": "annual"},
+        ))
+
     def test_unimplemented_sources_are_never_selected(self):
         env = {
             "IMPEX_PROVIDER_HMRC_ENABLED": "true",
