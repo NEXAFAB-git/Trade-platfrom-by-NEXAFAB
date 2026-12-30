@@ -492,6 +492,7 @@ class TradeIntelligenceApiTests(unittest.TestCase):
         self.assertEqual(hmrc["state"],"permission_or_source_review_required")
         self.assertEqual(hmrc["readiness"],"implemented")
         self.assertIn("monthly",hmrc["capabilities"])
+        self.assertIn("all_eligible",response.json()["selection"]["supported"])
 
     def test_invalid_search_is_rejected_before_provider_call(self):
         payload={"reporter_code":"PK","partner_code":756,"flow_code":"X","hs_code":"6302","periods":["2024"]}
