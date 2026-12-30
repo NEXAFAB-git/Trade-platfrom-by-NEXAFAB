@@ -55,7 +55,7 @@ IMPEX_PROVIDER_UN_COMTRADE_ENABLED=false
 IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE=
 ```
 
-The adapter refuses requests unless both the explicit enable flag and a permission reference are present. The permission reference must identify written UNSD approval that covers IMPEX's intended commercial use. A free preview endpoint or API subscription key does not grant redistribution rights.
+The adapter refuses requests unless both the explicit enable flag and a permission reference are present. The permission reference must identify written UNSD approval that covers IMPEX's intended commercial use. The API key is optional: without it the adapter uses the restricted public-preview endpoint; with it, it uses the registered API. Neither public preview access nor a subscription key grants redistribution rights.
 
 ### Optional shipment tracking
 

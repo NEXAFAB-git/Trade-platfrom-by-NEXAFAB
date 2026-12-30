@@ -84,7 +84,7 @@ PROVIDERS = (
         granularity="annual in the current IMPEX adapter",
         capabilities=("hs_code", "trade_direction", "reporter_country", "partner_country", "date_range"),
         enable_env="IMPEX_PROVIDER_UN_COMTRADE_ENABLED",
-        credential_env=("UN_COMTRADE_API_KEY",),
+        # API key is optional: without it the adapter uses the restricted public-preview endpoint.
         evidence_env="IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE",
         notes="Disabled by default. Activate only after UNSD's written permission covers IMPEX's commercial display, storage and redistribution use.",
     ),
