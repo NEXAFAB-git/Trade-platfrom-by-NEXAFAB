@@ -28,50 +28,12 @@ class ShipmentWebhookIdempotencyTests(unittest.TestCase):
         self.webhook_client=Client()
 
     def _rollback_fixture(self):
+        # The fixture setup and test run inside one outer transaction.
+        # Roll it back only after the test; never issue API calls after rollback,
+        # because the fixture's user/session rows no longer exist.
         if connection.in_atomic_block:
             connection.set_rollback(True)
-            self._fixture_atomic.__exit__(None,None,None)
-        created=self.fixture.create_rfq()
-        if created.status_code!=201:
-            self.fail(f"Unable to create RFQ fixture: {created.content}")
-        rfq_id=created.json()["rfq"]["id"]
-        item_id=created.json()["rfq"]["items"][0]["id"]
-        quote=self.fixture.post_json(self.fixture.supplier,
-            f"/api/businesses/{self.fixture.supplier_id}/rfqs/{rfq_id}/quotes",{
-                "items":[{
-                    "rfq_item_id":item_id,"supplier_listing_id":self.fixture.listing_id,
-                    "offer_price_id":self.fixture.offer_id,"currency":"USD","unit_price":"2.35",
-                    "unit":"piece","quantity":"500","validity_date":"2099-12-31",
-                    "delivery_terms":"FOB Karachi"
-                }]
-            })
-        if quote.status_code!=201:
-            self.fail(f"Unable to create quote fixture: {quote.content}")
-        accepted=self.fixture.post_json(self.fixture.buyer,
-            f"/api/businesses/{self.fixture.buyer_id}/rfqs/{rfq_id}/quotes/{quote.json()['quote']['id']}/accept",{})
-        if accepted.status_code!=201:
-            self.fail(f"Unable to create order fixture: {accepted.content}")
-        self.order_id=accepted.json()["trade_order_id"]
-        with patch.dict(os.environ,{"VIZION_API_KEY":""}):
-            created_shipment=self.fixture.post_json(
-                self.fixture.buyer,
-                f"/api/businesses/{self.fixture.buyer_id}/orders/{self.order_id}/shipments",
-                {"containers":["MSCU1234567"],"carrier_scac":"MSCU",
-                 "origin_country":"CN","destination_country":"PK"})
-        if created_shipment.status_code!=201:
-            self.fail(f"Unable to create shipment fixture: {created_shipment.content}")
-        self.shipment_id=created_shipment.json()["shipment"]["id"]
-        self.callback_token=uuid.uuid4().hex+uuid.uuid4().hex
-        self.reference_id="vizion-ref-"+uuid.uuid4().hex
-        self.subscription_id=str(uuid.uuid4())
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """INSERT INTO impex_shipment_provider_subscription
-                   (id,shipment_id,container_id,provider,external_reference_id,organization_id,
-                    callback_token_hash,status)
-                   VALUES (%s,%s,'MSCU1234567','vizion',%s,'org-test',%s,'subscribed')""",
-                [self.subscription_id,self.shipment_id,self.reference_id,
-                 hash_secret(self.callback_token)])
+            self._fixture_atomic.__exit__(None, None, None)
 
     def _send_webhook(self,update_id):
         payload={
