@@ -197,28 +197,32 @@ def contact_role_assignment(request, business_id, contact_id, business_role):
     if error:
         return error
     if request.method == "DELETE":
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """UPDATE impex_business_contact_assignment
-                   SET status='inactive',updated_at=now()
-                   WHERE business_id=%s AND contact_id=%s AND business_role=%s AND status='active'
-                   RETURNING id""",
-                [business_id,contact_id,business_role],
-            )
-            if not cursor.fetchone():
-                return JsonResponse({"detail": "Active contact assignment not found."}, status=404)
-            cursor.execute(
-                """INSERT INTO impex_audit_event
-                   (id,actor_user_id,business_id,action,target_type,target_id,ip_address,metadata)
-                   VALUES (%s,%s,%s,'business.contact_role_unassigned','business_contact_assignment',%s,%s,%s::jsonb)""",
-                [str(uuid.uuid4()),context["actor"]["id"],business_id,contact_id,
-                 request.META.get("REMOTE_ADDR"),json.dumps({"business_role":business_role})],
-            )
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """UPDATE impex_business_contact_assignment
+                       SET status='inactive',updated_at=now()
+                       WHERE business_id=%s AND contact_id=%s AND business_role=%s AND status='active'
+                       RETURNING id""",
+                    [business_id,contact_id,business_role],
+                )
+                assignment = cursor.fetchone()
+                if not assignment:
+                    return JsonResponse({"detail": "Active contact assignment not found."}, status=404)
+                cursor.execute(
+                    """INSERT INTO impex_audit_event
+                       (id,actor_user_id,business_id,action,target_type,target_id,ip_address,metadata)
+                       VALUES (%s,%s,%s,'business.contact_role_unassigned','business_contact_assignment',%s,%s,%s::jsonb)""",
+                    [str(uuid.uuid4()),context["actor"]["id"],business_id,assignment[0],
+                     request.META.get("REMOTE_ADDR"),json.dumps({"business_role":business_role,"contact_id":contact_id})],
+                )
         return JsonResponse({"detail": "Contact assignment deactivated."})
 
     data, error = _json_body(request, 4096)
     if error:
         return error
+    if not data or set(data) - {"responsibility", "visibility", "is_primary", "status"}:
+        return JsonResponse({"detail": "Only responsibility, visibility, is_primary and status are supported."}, status=400)
     responsibility = data.get("responsibility")
     visibility = data.get("visibility", "business")
     is_primary = data.get("is_primary", False)
