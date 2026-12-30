@@ -346,10 +346,9 @@ def sourcing_requirement_detail(request, business_id, requirement_id):
             profile = cursor.fetchone()
             target_status = data.get("status", current[14])
             target_visibility = data.get("visibility", current[15])
-            if not profile or (
-                (target_status == "active" or target_visibility == "shared")
-                and profile[0] != "active"
-            ):
+            activating = data.get("status") == "active" and current[14] != "active"
+            sharing = data.get("visibility") == "shared" and current[15] != "shared"
+            if not profile or (profile[0] != "active" and (activating or sharing)):
                 return JsonResponse({"detail": "Activate the importer profile before making a sourcing requirement active or shared."}, status=409)
             cursor.execute(
                 f"UPDATE impex_importer_sourcing_requirement SET {', '.join(assignments)} "
