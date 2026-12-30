@@ -78,6 +78,26 @@ class ProviderRegistryTests(unittest.TestCase):
             filters={"reporter_code": 276, "partner_code": 586, "period_frequency": "monthly"},
         ))
 
+    def test_census_only_routes_us_monthly_searches_with_four_digit_source_code_and_key(self):
+        env = {
+            "US_CENSUS_API_KEY": "test-key",
+            "IMPEX_PROVIDER_US_CENSUS_ENABLED": "true",
+            "IMPEX_PROVIDER_US_CENSUS_DATA_USE_EVIDENCE": "census-terms-review-2026-01",
+        }
+        selected = select_trade_statistics_provider(
+            environ=env,
+            filters={"reporter_code": 842, "partner_code": 1220, "period_frequency": "monthly"},
+        )
+        self.assertEqual(selected["code"], "us_census_trade")
+        self.assertIsNone(select_trade_statistics_provider(
+            environ=env,
+            filters={"reporter_code": 842, "partner_code": 756, "period_frequency": "monthly"},
+        ))
+        self.assertIsNone(select_trade_statistics_provider(
+            environ=env,
+            filters={"reporter_code": 842, "partner_code": 1220, "period_frequency": "annual"},
+        ))
+
     def test_unimplemented_sources_are_never_selected(self):
         env = {
             "IMPEX_PROVIDER_HMRC_ENABLED": "true",
