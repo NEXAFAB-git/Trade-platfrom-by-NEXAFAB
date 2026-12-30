@@ -71,13 +71,27 @@ def _calculate_tariff_duty(rows,customs_value,quantity,unit,gross_weight,net_wei
     missing=[]
     total=Decimal("0")
     for row in rows:
-        code,name,rate_type,ad_valorem,specific_amount,currency,specific_unit,notes,basis_json=row
+        code,name,component_kind,rate_type,ad_valorem,specific_amount,currency,specific_unit,notes,basis_json=row
         ad_amount=Decimal("0")
         specific_base=Decimal("0")
         specific_converted=Decimal("0")
         fx_rate=None
         fx_metadata=None
         specific_basis=None
+        if component_kind!="customs_duty":
+            missing.append("tariff_component_"+component_kind+"_jurisdiction_rule")
+            results.append({
+                "code":code,"name":name,"component_kind":component_kind,"rate_type":rate_type,
+                "ad_valorem_pct":str(ad_valorem) if ad_valorem is not None else None,
+                "ad_valorem_amount":None,
+                "specific_rate_amount":str(specific_amount) if specific_amount is not None else None,
+                "specific_rate_currency":currency.strip() if currency else None,
+                "specific_unit":specific_unit,"specific_basis":None,
+                "specific_base_amount":None,"specific_duty_base_currency_amount":None,
+                "specific_fx":None,"calculated_amount":None,"source_notes":notes,
+                "calculation_basis":_json_value(basis_json)
+            })
+            continue
         if rate_type in {"ad_valorem","compound"}:
             if customs_value is None:
                 missing.append("customs_value")
@@ -125,7 +139,7 @@ def _calculate_tariff_duty(rows,customs_value,quantity,unit,gross_weight,net_wei
         component_amount=_bounded_money(ad_amount+specific_converted,"tariff_component")
         total=_bounded_money(total+component_amount,"tariff_duty_total")
         results.append({
-            "code":code,"name":name,"rate_type":rate_type,
+            "code":code,"name":name,"component_kind":component_kind,"rate_type":rate_type,
             "ad_valorem_pct":str(ad_valorem) if ad_valorem is not None else None,
             "ad_valorem_amount":str(ad_amount),
             "specific_rate_amount":str(specific_amount) if specific_amount is not None else None,
@@ -299,7 +313,7 @@ def landed_cost_collection(request, business_id):
             if tariff_schedule[10]=="manual_review" or tariff_schedule[14] not in {"public_official","attribution_required"}:
                 return JsonResponse({"detail":"Tariff source or record is not cleared for calculation."},status=409)
             cursor.execute(
-                """SELECT component_code,component_name,rate_type,ad_valorem_pct,
+                """SELECT component_code,component_name,component_kind,rate_type,ad_valorem_pct,
                           specific_amount,specific_currency,specific_unit,source_notes,calculation_basis
                    FROM impex_tariff_component WHERE tariff_schedule_id=%s
                    ORDER BY component_code""",[tariff_schedule_id])
@@ -335,11 +349,11 @@ def landed_cost_collection(request, business_id):
             "data_status":tariff_schedule[10],"coverage_status":tariff_schedule[11],
             "as_of":tariff_as_of.isoformat(),
             "components":[{
-                "code":r[0],"name":r[1],"rate_type":r[2],
-                "ad_valorem_pct":str(r[3]) if r[3] is not None else None,
-                "specific_amount":str(r[4]) if r[4] is not None else None,
-                "specific_currency":r[5].strip() if r[5] else None,
-                "specific_unit":r[6],"source_notes":r[7],"calculation_basis":_json_value(r[8])
+                "code":r[0],"name":r[1],"component_kind":r[2],"rate_type":r[3],
+                "ad_valorem_pct":str(r[4]) if r[4] is not None else None,
+                "specific_amount":str(r[5]) if r[5] is not None else None,
+                "specific_currency":r[6].strip() if r[6] else None,
+                "specific_unit":r[7],"source_notes":r[8],"calculation_basis":_json_value(r[9])
             } for r in tariff_components]
         }
 
@@ -351,8 +365,8 @@ def landed_cost_collection(request, business_id):
     fx_currencies={v["currency"] for v in normalized.values()}
     if tariff_schedule:
         fx_currencies.update(
-            r[5].strip() for r in tariff_components
-            if r[5] and r[2] in {"specific","compound"}
+            r[6].strip() for r in tariff_components
+            if r[6] and r[3] in {"specific","compound"} and r[2]=="customs_duty"
         )
     try:
         for currency in sorted(fx_currencies):
