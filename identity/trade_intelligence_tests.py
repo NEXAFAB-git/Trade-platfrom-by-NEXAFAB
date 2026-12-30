@@ -45,6 +45,37 @@ class TradeIntelligenceValidationTests(unittest.TestCase):
         self.assertEqual(result["flow_code"],"M")
         self.assertEqual(result["origin_country_code"],"PK")
 
+    def test_preserves_operational_filters_as_explicitly_unsupported(self):
+        result=_normalize_search({
+            "origin_country_code":756,"destination_country_code":826,
+            "trade_direction":"import","hs_code":"6302","periods":["2024-01"],
+            "container_id":"ABCD1234567","vessel_name":"EXAMPLE VESSEL",
+            "shipment_status":"in_transit",
+        })
+        self.assertEqual(result["unsupported_filters"],{
+            "container_id":"ABCD1234567",
+            "vessel_name":"EXAMPLE VESSEL",
+            "shipment_status":"in_transit",
+        })
+
+    def test_selection_mode_requires_provider_only_for_explicit_mode(self):
+        base={
+            "origin_country_code":756,"destination_country_code":826,
+            "trade_direction":"import","hs_code":"6302","periods":["2024-01"],
+        }
+        with patch("identity.trade_intelligence.select_trade_statistics_provider"):
+            response=self.client.post(
+                f"/api/businesses/{self.business_id}/trade-intelligence/searches",
+                data=json.dumps({**base,"selection_mode":"explicit"}),
+                content_type="application/json")
+        self.assertEqual(response.status_code,400)
+        with patch("identity.trade_intelligence.select_trade_statistics_provider"):
+            response=self.client.post(
+                f"/api/businesses/{self.business_id}/trade-intelligence/searches",
+                data=json.dumps({**base,"selection_mode":"automatic","provider":"hmrc_uk_trade_info"}),
+                content_type="application/json")
+        self.assertEqual(response.status_code,400)
+
     def test_rejects_mixed_numeric_and_iso_country_code_systems(self):
         with self.assertRaisesRegex(ValueError,"Use matching country-code systems"):
             _normalize_search({
