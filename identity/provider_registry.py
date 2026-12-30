@@ -216,19 +216,16 @@ def is_provider_active(code: str, environ: Mapping[str, str] | None = None) -> b
     return bool(spec and provider_status(spec, environ)["eligible"])
 
 
-def select_trade_statistics_provider(
+def select_trade_statistics_providers(
     requested_code: str | None = None,
     environ: Mapping[str, str] | None = None,
     filters: Mapping[str, object] | None = None,
-) -> dict | None:
-    """Select an eligible adapter whose reporter scope and period granularity fit.
-
-    Automatic mode chooses the highest-priority compatible provider. Explicit
-    selection never silently falls back to a different source.
-    """
+) -> list[dict]:
+    """Return every implemented, enabled provider compatible with the query."""
     candidates = [item for item in PROVIDERS if item.domain == "trade_statistics"]
     if requested_code:
         candidates = [item for item in candidates if item.code == requested_code]
+    selected = []
     for spec in sorted(candidates, key=lambda item: (item.priority, item.code)):
         status = provider_status(spec, environ)
         if not status["eligible"] or spec.readiness != "implemented":
@@ -253,6 +250,7 @@ def select_trade_statistics_provider(
                 or filters.get("period_frequency") != "monthly"
                 or filters.get("reporter_code") not in eu_reporters
                 or not isinstance(filters.get("partner_code"), str)
+                or not (len(filters.get("partner_code")) == 2 and filters.get("partner_code").isalpha())
             ):
                 continue
         elif spec.code == "us_census_trade":
@@ -265,23 +263,25 @@ def select_trade_statistics_provider(
                 or filters.get("period_frequency") != "monthly"
             ):
                 continue
-        elif spec.code == "us_census_trade":
+        elif spec.code == "un_comtrade":
             if (
                 not filters
-                or filters.get("reporter_code") != 842
-                or not isinstance(filters.get("partner_code"), int)
-                or not 1000 <= filters.get("partner_code") <= 9999
-                or filters.get("period_frequency") != "monthly"
-            ):
-                continue
-        elif spec.code == "un_comtrade":
-            if filters and (
-                filters.get("period_frequency") != "annual"
+                or filters.get("period_frequency") != "annual"
                 or not isinstance(filters.get("reporter_code"), int)
                 or not isinstance(filters.get("partner_code"), int)
                 or not 0 <= filters.get("reporter_code") <= 999
                 or not 0 <= filters.get("partner_code") <= 999
             ):
                 continue
-        return status
-    return None
+        selected.append(status)
+    return selected
+
+
+def select_trade_statistics_provider(
+    requested_code: str | None = None,
+    environ: Mapping[str, str] | None = None,
+    filters: Mapping[str, object] | None = None,
+) -> dict | None:
+    """Select the highest-priority compatible provider; explicit selection never falls back."""
+    candidates = select_trade_statistics_providers(requested_code, environ, filters)
+    return candidates[0] if candidates else None

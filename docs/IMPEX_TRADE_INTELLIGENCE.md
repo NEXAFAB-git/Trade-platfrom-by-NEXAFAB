@@ -5,9 +5,10 @@ Trade Intelligence now has four source adapters: HMRC UK Trade Info aggregate OT
 
 ## Provider selection and data access
 - Provider capability and activation state are centralized in `identity/provider_registry.py`.
-- `GET /api/businesses/{business_id}/trade-intelligence/sources` returns business-scoped provider capabilities, coverage, granularity and activation status without exposing credentials.
-- Search requests may include an optional `provider` code. Omitting it uses automatic selection; explicit selection never silently falls back.
-- Annual and monthly periods cannot be mixed in one search. Automatic selection chooses HMRC for UK reporter code 826 with numeric partner codes up to 999 and monthly periods; Eurostat for EU-27 reporter ISO alpha-2 codes with ISO alpha-2 partners and monthly periods; U.S. Census for U.S. reporter code 842 with four-digit Census CTY_CODE partner values and monthly periods; UN Comtrade for numeric country codes up to 999 and annual periods. Explicit provider selection never silently falls back.
+- `GET /api/businesses/{business_id}/trade-intelligence/sources` returns business-scoped provider capabilities, coverage, granularity, activation status and supported selection modes without exposing credentials.
+- `POST /api/businesses/{business_id}/trade-intelligence/searches` accepts `selection_mode` values `automatic`, `explicit` or `all_eligible`. For explicit mode, include `provider`; do not include a provider for automatic or all-eligible mode.
+- Search requests support `selection_mode=automatic`, `selection_mode=explicit` with a `provider` code, or `selection_mode=all_eligible`. If `provider` is supplied without a mode, the API treats it as explicit for backward compatibility. Explicit selection never silently falls back; all-eligible mode queries every compatible active provider.
+- Annual and monthly periods cannot be mixed in one search. Automatic selection chooses HMRC for UK reporter code 826 with numeric partner codes up to 999 and monthly periods; Eurostat for EU-27 reporter ISO alpha-2 codes with ISO alpha-2 partners and monthly periods; U.S. Census for U.S. reporter code 842 paired with a four-digit Census CTY_CODE partner and monthly periods; UN Comtrade for numeric country codes up to 999 and annual periods. All-eligible mode returns every provider matching these capability and licence gates. Current provider scopes are complementary, so most queries match one source.
 - HMRC queries use aggregate OTS rows only, are limited to UK reporter code 826, and map partner countries using HMRC's `CountryCodeNumeric`. Import partner semantics are country of dispatch, not necessarily origin; export partner semantics are destination. Values are GBP and suppression index is preserved.
 - HMRC requires `IMPEX_PROVIDER_HMRC_ENABLED=true` plus an operator review reference after confirming OTS dataset reuse under the Open Government Licence.
 - Eurostat Comext accepts ISO alpha-2 reporter/partner codes and monthly periods for EU-27 reporters only. It stores trade value in EUR and converts the source `QUANTITY_IN_100KG` indicator to kilograms. It preserves JSON-stat status flags and source revision metadata.
@@ -19,6 +20,8 @@ Trade Intelligence now has four source adapters: HMRC UK Trade Info aggregate OT
 - The UN Comtrade public preview is limited to 500 records per request and its annual preview endpoint supports one period and one commodity code per request. The adapter therefore makes one request per selected year and waits between calls to respect the preview fair-use rate.
 - Registered API queries are capped at 100,000 records by the adapter. Results at the cap are marked partial/truncated; do not treat them as exhaustive.
 - Provider authentication, rate-limit, query and availability errors are returned distinctly. Provider credentials remain server-side.
+- Every search response includes filter coverage. HS code, trade direction, reporter, partner and date range are applied when supported by the selected adapter. Container ID, vessel name/IMO and shipment status are operational tracking filters and are not applied by these aggregate trade-statistics providers; they are listed in `filter_coverage.not_applied_filters` and are never silently treated as applied.
+- In all-eligible mode, each observation retains its provider identity and source URL. Cross-provider observations are not merged or deduplicated; reporter/partner direction and source-specific semantics remain distinct.
 
 ## API
 Authenticated members with `procurement.read`:
