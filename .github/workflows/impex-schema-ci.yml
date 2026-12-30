@@ -17,6 +17,7 @@ on:
       - "docs/IMPEX_COMPANY_VERIFICATION.md"
       - "docs/IMPEX_PRODUCT_CATALOG_SUPPLIER_MARKETPLACE.md"
       - "docs/IMPEX_IMPORTER_ENTITY.md"
+      - "docs/IMPEX_BUSINESS_CONTACTS.md"
       - "database/schema/README.md"
       - ".github/workflows/impex-schema-ci.yml"
   pull_request:
