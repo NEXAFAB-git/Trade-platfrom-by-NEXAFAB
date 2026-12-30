@@ -71,15 +71,22 @@ class ImporterEntityTests(unittest.TestCase):
         payload={"importer_type":"wholesaler","importing_countries":["CN","TR"],
                  "destination_markets":["PK"],"preferred_origins":["CN"],
                  "product_categories":["Textiles"],"annual_import_volume_band":"USD 100k-500k",
-                 "preferred_trade_terms":["FOB","CIF"]}
+                 "preferred_trade_terms":["FOB","CIF"],"profile_status":"active"}
         first=self.request_json(self.client,"put",path,payload)
         self.assertEqual(first.status_code,200,first.content)
         second=self.request_json(self.client,"put",path,payload)
         self.assertEqual(second.status_code,200,second.content)
         self.assertEqual(self.client.get(path).json()["profile"]["importer_type"],"wholesaler")
+        self.assertEqual(self.client.get(path).json()["profile"]["profile_status"],"active")
         with connection.cursor() as c:
             c.execute("SELECT count(*) FROM impex_business_trade_role WHERE business_id=%s AND role='importer' AND status='active'",[self.business_id])
             self.assertEqual(c.fetchone()[0],1)
+        suspended=self.request_json(self.client,"put",path,{"profile_status":"suspended"})
+        self.assertEqual(suspended.status_code,200,suspended.content)
+        self.assertEqual(suspended.json()["profile"]["profile_status"],"suspended")
+        with connection.cursor() as c:
+            c.execute("SELECT status FROM impex_business_trade_role WHERE business_id=%s AND role='importer'",[self.business_id])
+            self.assertEqual(c.fetchone()[0],"suspended")
 
     def test_sourcing_requirement_create_list_patch_and_tenant_isolation(self):
         profile=f"/api/businesses/{self.business_id}/importer-profile"
@@ -128,6 +135,8 @@ class ImporterEntityTests(unittest.TestCase):
         self.assertEqual(invalid.status_code,400)
         malformed=self.request_json(self.client,"put",path,{"importer_type":[]})
         self.assertEqual(malformed.status_code,400)
+        invalid_status=self.request_json(self.client,"put",path,{"profile_status":"published"})
+        self.assertEqual(invalid_status.status_code,400)
         outsider=self.request_json(self.outsider,"put",path,{"importer_type":"wholesaler"})
         self.assertEqual(outsider.status_code,404)
 
