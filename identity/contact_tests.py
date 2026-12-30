@@ -55,7 +55,7 @@ class BusinessContactTests(unittest.TestCase):
         self.request_json(self.client,"put",f"/api/businesses/{self.business_id}/importer-profile",
                           {"profile_status":"active"})
         self.request_json(self.client,"put",f"/api/businesses/{self.business_id}/supplier-profile",
-                          {"supplier_type":"exporter","publication_status":"published"})
+                          {"supplier_type":"exporter","publication_status":"published",\n                           "contact_email":"legacy@example.test","contact_phone":"+923009999999"})
 
     def tearDown(self):
         with connection.cursor() as c:
@@ -107,6 +107,12 @@ class BusinessContactTests(unittest.TestCase):
         public=self.client.get(f"/api/businesses/{self.business_id}/supplier-profile")
         self.assertEqual(public.status_code,200,public.content)
         self.assertEqual(public.json()["supplier"]["contact_email"],"bilal@example.test")
+        self.assertEqual(self.request_json(self.client,"patch",f"{base}/{second_id}",{
+            "status":"inactive"}).status_code,200)
+        hidden=self.client.get(f"/api/businesses/{self.business_id}/supplier-profile")
+        self.assertEqual(hidden.status_code,200,hidden.content)
+        self.assertIsNone(hidden.json()["supplier"]["contact_email"])
+        self.assertIsNone(hidden.json()["supplier"]["contact_phone"])
 
     def test_contact_assignment_is_tenant_scoped_and_inactivation_preserves_record(self):
         base=f"/api/businesses/{self.business_id}/contacts"
