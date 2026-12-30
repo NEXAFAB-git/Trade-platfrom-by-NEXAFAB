@@ -123,6 +123,38 @@ class ExporterConfigurationTests(unittest.TestCase):
         self.assertEqual(downloaded.status_code,200)
         self.assertEqual(b"".join(downloaded.streaming_content),b"%PDF-1.4 private permit")
         self.assertEqual(self.outsider.get(evidence_path).status_code,404)
+    def test_pdf_jpeg_png_evidence_signatures_and_invalid_payloads(self):
+        base=f"/api/businesses/{self.business_id}/exporter-credentials"
+        evidence_types=[
+            ("jpeg","image/jpeg",b"\\xff\\xd8\\xff\\xe0\\x00\\x10JFIF"),
+            ("png","image/png",b"\\x89PNG\\r\\n\\x1a\\n\\x00\\x00\\x00\\rIHDR"),
+        ]
+        for label,expected_type,payload in evidence_types:
+            with self.subTest(file_type=label):
+                created=self.request(self.client,"post",base,{
+                    "credential_type":"certificate","name":f"{label.upper()} certificate",
+                    "issuing_country":"PK"})
+                self.assertEqual(created.status_code,201,created.content)
+                evidence_path=f"{base}/{created.json()['credential_id']}/evidence"
+                uploaded=self.client.post(evidence_path,{
+                    "file":SimpleUploadedFile(f"proof.{label}",payload,
+                                               content_type="application/octet-stream")})
+                self.assertEqual(uploaded.status_code,201,uploaded.content)
+                downloaded=self.client.get(evidence_path)
+                self.assertEqual(downloaded.status_code,200)
+                self.assertEqual(downloaded["Content-Type"],expected_type)
+                self.assertEqual(b"".join(downloaded.streaming_content),payload)
+
+        created=self.request(self.client,"post",base,{
+            "credential_type":"certificate","name":"Invalid image",
+            "issuing_country":"PK"})
+        self.assertEqual(created.status_code,201,created.content)
+        invalid_path=f"{base}/{created.json()['credential_id']}/evidence"
+        invalid=self.client.post(invalid_path,{
+            "file":SimpleUploadedFile("fake.png",b"\\\\x89PNG\\\\r\\\\nnot-a-real-signature",
+                                      content_type="image/png")})
+        self.assertEqual(invalid.status_code,400,invalid.content)
+
     def test_invalid_exporter_data_and_tenant_access_are_rejected(self):
         path=f"/api/businesses/{self.business_id}/exporter-profile"
         self.assertEqual(self.client.get("/api/catalog/exporters").json()["pagination"]["total"],0)
