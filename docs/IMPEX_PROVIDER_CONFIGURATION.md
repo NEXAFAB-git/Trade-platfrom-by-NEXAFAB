@@ -32,7 +32,7 @@ The review reference is an operator-controlled pointer to evidence; it is not a 
 |---|---|---|---|
 | HMRC UK Trade Info | Trade statistics | UK-reported aggregate OTS; monthly | Adapter implemented; disabled until OTS dataset/OGL review is recorded |
 | Eurostat Comext | Trade statistics | EU-27 reporting economies; monthly | Adapter implemented; disabled until dataset/reporter commercial-reuse review is recorded |
-| U.S. Census | Trade statistics | U.S.-reported aggregate trade; monthly | Adapter planned; API key and terms review required |
+| U.S. Census | Trade statistics | U.S.-reported aggregate trade; monthly; source-native CTY_CODE | Adapter implemented; disabled until API key and terms review are configured |
 | WTO Tariff & Trade Data | Trade statistics / tariffs | 150+ economies; dataset dimensions vary | Adapter planned; written commercial-use and redistribution approval required |
 | UN Comtrade | Trade statistics | Approx. 200 reporting economies/areas; current IMPEX adapter is annual | Implemented but blocked by default pending written UNSD redistribution permission |
 | Pakistan FBR | Tariffs | Pakistan tariff-line schedules | Controlled/manual import; operator source review required |
@@ -46,6 +46,18 @@ No provider in this registry is claimed to provide global, complete container tr
 ## Environment configuration
 
 Secrets must remain in the deployment secret manager and must never be committed to Git.
+
+### U.S. Census International Trade API
+
+```dotenv
+US_CENSUS_API_KEY=
+IMPEX_PROVIDER_US_CENSUS_ENABLED=false
+IMPEX_PROVIDER_US_CENSUS_DATA_USE_EVIDENCE=
+```
+
+The adapter requires a server-side Census API key and a recorded terms review. It uses the U.S. as reporter (842) and four-digit Census `CTY_CODE` values for partners; retrieve those codes with `GET .../trade-intelligence/reference-countries?provider=us_census_trade`. The API's required non-endorsement notice is returned in result metadata and must be displayed. The adapter queries aggregate trade only and must not be used to identify individual traders or businesses.
+
+For imports, the adapter preserves imports-for-consumption value, CIF value, dutiable value, calculated duty and charges. `CAL_DUT_MO / DUT_VAL_MO` is a historical aggregate effective-duty ratio, not a statutory tariff rate. CIF and charges are aggregate benchmarks, not shipment-specific freight quotes.
 
 ### Eurostat Comext
 
@@ -85,7 +97,7 @@ IMPEX_PROVIDER_VIZION_ENABLED=false
 
 Enable only after the commercial account, supported carrier coverage, webhook security and data-use terms are reviewed. Manual shipment events remain separate from provider-reported events.
 
-U.S. Census and WTO remain unavailable until their adapters, response-schema tests, country/product coverage rules and source-specific reuse reviews are complete. Environment flags cannot make an unimplemented adapter eligible.
+WTO remains unavailable until its adapter, response-schema tests, country/product coverage rules and written commercial-use approval are complete. Environment flags cannot make an unimplemented adapter eligible.
 
 ## Routing contract
 

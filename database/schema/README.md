@@ -41,5 +41,6 @@ The runner applies ordered SQL files, records SHA-256 checksums in `impex_schema
 - `0013_trade_intelligence_statistics.sql` — business-scoped Trade Intelligence searches and source-provenanced annual trade observations.
 - `0014_trade_country_reference.sql` — cached UN Comtrade country/area reference metadata.
 - `0015_trade_statistics_monthly_provider_contract.sql` — monthly/annual period support, provider-native reporter/partner codes, classification and source revision metadata, suppression and valuation semantics.
+- `0016_trade_duty_benchmarks.sql` — optional provider-reported calculated duty, dutiable value, CIF value, charges and historical effective-duty ratio fields.
 
 Importer profile and sourcing API contracts are documented in `docs/IMPEX_IMPORTER_ENTITY.md`.
