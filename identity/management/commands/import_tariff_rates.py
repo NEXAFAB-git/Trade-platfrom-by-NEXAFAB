@@ -19,7 +19,7 @@ REQUIRED={"source_version","jurisdiction_country","hs_code","tariff_line_code","
           "effective_from","component_code","component_name","rate_type","source_url","data_status"}
 ALLOWED=REQUIRED|{"origin_country","effective_until","ad_valorem_pct","specific_amount",
                   "specific_currency","specific_unit","source_record_id","legal_reference","source_notes",
-                  "coverage_status"}
+                  "coverage_status","component_kind"}
 
 
 def _domain(url):
@@ -174,7 +174,7 @@ class Command(BaseCommand):
                     "version":version,"jurisdiction":jurisdiction,"origin":origin,"hs_code":hs,
                     "tariff_line":tariff_line,"description":description,"effective_from":effective_from,
                     "effective_until":effective_until,"component_code":component_code,
-                    "component_name":component_name,"rate_type":rate_type,"ad_valorem":ad_valorem,
+                    "component_name":component_name,"component_kind":component_kind,"rate_type":rate_type,"ad_valorem":ad_valorem,
                     "specific_amount":specific_amount,"currency":currency,"unit":unit,
                     "source_url":source_url,"data_status":data_status,"source_record_id":source_record_id,
                     "legal_reference":legal_reference,"notes":notes,"coverage_status":coverage_status,"raw":row
@@ -219,12 +219,12 @@ class Command(BaseCommand):
                     component_id=str(uuid.uuid4())
                     cursor.execute(
                         """INSERT INTO impex_tariff_component
-                           (id,tariff_schedule_id,component_code,component_name,rate_type,
+                           (id,tariff_schedule_id,component_code,component_name,component_kind,rate_type,
                             ad_valorem_pct,specific_amount,specific_currency,specific_unit,
                             source_notes,calculation_basis)
                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb)
                            ON CONFLICT DO NOTHING RETURNING id""",
-                        [component_id,schedule_id,item["component_code"],item["component_name"],
+                        [component_id,schedule_id,item["component_code"],item["component_name"],item["component_kind"],
                          item["rate_type"],item["ad_valorem"],item["specific_amount"],item["currency"],
                          item["unit"],item["notes"],json.dumps({"source_version":item["version"],
                          "source_record_id":item["source_record_id"]})])
