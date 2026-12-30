@@ -54,11 +54,11 @@ PROVIDERS = (
     ),
     ProviderSpec(
         code="us_census_trade", name="U.S. Census International Trade API",
-        domain="trade_statistics", priority=30, readiness="planned",
+        domain="trade_statistics", priority=30, readiness="implemented",
         data_use_status="terms_review_required",
         coverage="U.S.-reported aggregate imports and exports",
         granularity="monthly",
-        capabilities=("hs_code", "trade_direction", "partner_country", "date_range"),
+        capabilities=("hs_code", "trade_direction", "reporter_country", "partner_country", "date_range", "monthly", "historical_duty_benchmark", "cif_value", "charges", "quantity"),
         enable_env="IMPEX_PROVIDER_US_CENSUS_ENABLED",
         credential_env=("US_CENSUS_API_KEY",),
         evidence_env="IMPEX_PROVIDER_US_CENSUS_DATA_USE_EVIDENCE",
@@ -254,11 +254,22 @@ def select_trade_statistics_provider(
                 or not isinstance(filters.get("partner_code"), str)
             ):
                 continue
+        elif spec.code == "us_census_trade":
+            if (
+                not filters
+                or filters.get("reporter_code") != 842
+                or not isinstance(filters.get("partner_code"), int)
+                or not 1000 <= filters.get("partner_code") <= 9999
+                or filters.get("period_frequency") != "monthly"
+            ):
+                continue
         elif spec.code == "un_comtrade":
             if filters and (
                 filters.get("period_frequency") != "annual"
                 or not isinstance(filters.get("reporter_code"), int)
                 or not isinstance(filters.get("partner_code"), int)
+                or not 0 <= filters.get("reporter_code") <= 999
+                or not 0 <= filters.get("partner_code") <= 999
             ):
                 continue
         return status
