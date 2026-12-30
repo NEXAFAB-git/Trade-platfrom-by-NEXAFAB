@@ -168,7 +168,7 @@ class ExporterConfigurationTests(unittest.TestCase):
         with connection.cursor() as c:
             c.execute("""
                 CREATE OR REPLACE FUNCTION impex_test_fail_credential_audit()
-                RETURNS trigger AS $
+                RETURNS trigger AS $function$
                 BEGIN
                     IF NEW.action IN (
                         'business.exporter_credential_declared',
@@ -178,7 +178,7 @@ class ExporterConfigurationTests(unittest.TestCase):
                     END IF;
                     RETURN NEW;
                 END;
-                $ LANGUAGE plpgsql
+                $function$ LANGUAGE plpgsql
             """)
             c.execute("""
                 CREATE TRIGGER impex_test_fail_credential_audit_trigger
