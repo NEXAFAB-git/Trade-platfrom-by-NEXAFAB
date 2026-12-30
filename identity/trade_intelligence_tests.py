@@ -27,7 +27,7 @@ class TradeIntelligenceValidationTests(unittest.TestCase):
             "hs_code":"6302","periods":["2024","2023"]})
         self.assertEqual(result,{
             "reporter_code":586,"partner_code":756,"flow_code":"X",
-            "hs_code":"6302","periods":["2024","2023"],"period_frequency":"annual"})
+            "hs_code":"6302","periods":["2024","2023"],"period_frequency":"annual","unsupported_filters":{}})
 
     def test_normalizes_monthly_periods_without_mixing_frequencies(self):
         result=_normalize_search({
@@ -57,24 +57,6 @@ class TradeIntelligenceValidationTests(unittest.TestCase):
             "vessel_name":"EXAMPLE VESSEL",
             "shipment_status":"in_transit",
         })
-
-    def test_selection_mode_requires_provider_only_for_explicit_mode(self):
-        base={
-            "origin_country_code":756,"destination_country_code":826,
-            "trade_direction":"import","hs_code":"6302","periods":["2024-01"],
-        }
-        with patch("identity.trade_intelligence.select_trade_statistics_provider"):
-            response=self.client.post(
-                f"/api/businesses/{self.business_id}/trade-intelligence/searches",
-                data=json.dumps({**base,"selection_mode":"explicit"}),
-                content_type="application/json")
-        self.assertEqual(response.status_code,400)
-        with patch("identity.trade_intelligence.select_trade_statistics_provider"):
-            response=self.client.post(
-                f"/api/businesses/{self.business_id}/trade-intelligence/searches",
-                data=json.dumps({**base,"selection_mode":"automatic","provider":"hmrc_uk_trade_info"}),
-                content_type="application/json")
-        self.assertEqual(response.status_code,400)
 
     def test_rejects_mixed_numeric_and_iso_country_code_systems(self):
         with self.assertRaisesRegex(ValueError,"Use matching country-code systems"):
@@ -111,6 +93,9 @@ class TradeIntelligenceValidationTests(unittest.TestCase):
 
 class TradeIntelligenceApiTests(unittest.TestCase):
     def setUp(self):
+        self._rate_limit_patcher=patch("identity.trade_intelligence.enforce_rate_limit")
+        self._rate_limit_patcher.start()
+        self.addCleanup(self._rate_limit_patcher.stop)
         self.user_id=str(uuid.uuid4())
         self.business_id=str(uuid.uuid4())
         self.session="trade-intel-"+uuid.uuid4().hex
@@ -333,6 +318,24 @@ class TradeIntelligenceApiTests(unittest.TestCase):
         self.assertEqual(response.status_code,200,response.content)
         self.assertEqual(response.json()["countries"][0]["code"],"1220")
         self.assertEqual(response.json()["provider"],"us_census_trade")
+
+    def test_selection_mode_requires_provider_only_for_explicit_mode(self):
+        base={
+            "origin_country_code":756,"destination_country_code":826,
+            "trade_direction":"import","hs_code":"6302","periods":["2024-01"],
+        }
+        with patch("identity.trade_intelligence.select_trade_statistics_provider"):
+            response=self.client.post(
+                f"/api/businesses/{self.business_id}/trade-intelligence/searches",
+                data=json.dumps({**base,"selection_mode":"explicit"}),
+                content_type="application/json")
+        self.assertEqual(response.status_code,400)
+        with patch("identity.trade_intelligence.select_trade_statistics_provider"):
+            response=self.client.post(
+                f"/api/businesses/{self.business_id}/trade-intelligence/searches",
+                data=json.dumps({**base,"selection_mode":"automatic","provider":"hmrc_uk_trade_info"}),
+                content_type="application/json")
+        self.assertEqual(response.status_code,400)
 
     def test_all_eligible_mode_fans_out_and_reports_unsupported_shipment_filters(self):
         payload={
