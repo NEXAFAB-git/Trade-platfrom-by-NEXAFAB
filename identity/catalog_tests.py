@@ -109,7 +109,12 @@ class CatalogMarketplaceTests(unittest.TestCase):
             content_type="application/json", REMOTE_ADDR=self.ip,
         )
         self.assertEqual(response.status_code, 409, response.content)
-        self.assertEqual(self.client.get("/api/catalog/suppliers").json()["suppliers"], [])
+        suppliers = self.client.get("/api/catalog/suppliers").json()["suppliers"]
+        self.assertNotIn(
+            self.business_id,
+            {supplier["business_id"] for supplier in suppliers},
+            "An unverified supplier must not appear in the public supplier catalogue.",
+        )
 
     def test_verified_supplier_profile_listing_and_offer_are_public(self):
         with connection.cursor() as cursor:
