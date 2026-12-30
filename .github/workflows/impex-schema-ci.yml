@@ -19,7 +19,9 @@ on:
       - "docs/IMPEX_IMPORTER_ENTITY.md"
       - "docs/IMPEX_BUSINESS_CONTACTS.md"
       - "docs/IMPEX_EXPORTER_CONFIGURATION.md"
+      - "docs/IMPEX_TRADE_INTELLIGENCE_SOURCE_AUDIT.md"
       - "docs/IMPEX_SUPPLIER_DISCOVERY.md"
+      - "docs/IMPEX_TRADE_INTELLIGENCE_SOURCE_AUDIT.md"
       - "database/schema/README.md"
       - ".github/workflows/impex-schema-ci.yml"
   pull_request:
@@ -39,6 +41,7 @@ on:
       - "docs/IMPEX_IMPORTER_ENTITY.md"
       - "docs/IMPEX_BUSINESS_CONTACTS.md"
       - "docs/IMPEX_EXPORTER_CONFIGURATION.md"
+      - "docs/IMPEX_TRADE_INTELLIGENCE_SOURCE_AUDIT.md"
       - "database/schema/README.md"
       - ".github/workflows/impex-schema-ci.yml"
   workflow_dispatch:

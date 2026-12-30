@@ -48,6 +48,7 @@ The canonical IMPEX PostgreSQL schema is maintained under database/schema as ord
 - Authorization test matrix: docs/AUTHORIZATION_TEST_MATRIX.md
 - Implementation backlog: docs/IMPLEMENTATION_BACKLOG.md
 - Reuse audit: docs/REUSE_AUDIT.md
+- Trade Intelligence free-source audit: docs/IMPEX_TRADE_INTELLIGENCE_SOURCE_AUDIT.md
 
 ## Engineering principles
 Build in tested milestones, keep domain modules clearly separated, enforce business-level data isolation on the server, preserve source provenance, and use deterministic calculations for cost estimates. Reuse existing projects only after reviewing source code, license, maintenance status and security implications.
