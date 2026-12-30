@@ -6,6 +6,7 @@ from .provider_registry import (
     is_provider_active,
     list_provider_statuses,
     select_trade_statistics_provider,
+    select_trade_statistics_providers,
 )
 
 
@@ -100,6 +101,17 @@ class ProviderRegistryTests(unittest.TestCase):
             environ=env,
             filters={"reporter_code": 842, "partner_code": "1220", "period_frequency": "annual"},
         ))
+
+    def test_all_eligible_returns_every_compatible_enabled_provider(self):
+        env = {
+            "IMPEX_PROVIDER_HMRC_ENABLED": "true",
+            "IMPEX_PROVIDER_HMRC_DATA_USE_EVIDENCE": "hmrc-review-2026-01",
+        }
+        selected = select_trade_statistics_providers(
+            environ=env,
+            filters={"reporter_code": 826, "partner_code": 756, "period_frequency": "monthly"},
+        )
+        self.assertEqual([item["code"] for item in selected], ["hmrc_uk_trade_info"])
 
     def test_unimplemented_sources_are_never_selected(self):
         env = {
