@@ -3,7 +3,7 @@ name: IMPEX Database Schema CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/supplier-discovery]
     paths:
       - "database/schema/**"
       - "identity/**"

@@ -202,13 +202,21 @@ def supplier_qualification_collection(request, business_id):
     if error:
         return error
     if request.method == "GET":
+        page, size = _page(request)
+        if page is None:
+            return JsonResponse({"detail": "page and page_size must be integers."}, status=400)
         requirement_id = request.GET.get("requirement_id", "").strip()
         clauses = ["q.importer_business_id=%s"]
         params = [business_id]
         if requirement_id:
             clauses.append("q.sourcing_requirement_id=%s")
             params.append(requirement_id)
+        where = " AND ".join(clauses)
         with connection.cursor() as cursor:
+            cursor.execute(
+                f"SELECT count(*) FROM impex_supplier_qualification q WHERE {where}", params,
+            )
+            total = cursor.fetchone()[0]
             cursor.execute(
                 f"""SELECT q.id,q.sourcing_requirement_id,q.supplier_business_id,
                            COALESCE(s.public_name,b.name),q.status,q.notes,q.fit_score,
@@ -216,8 +224,9 @@ def supplier_qualification_collection(request, business_id):
                     FROM impex_supplier_qualification q
                     JOIN impex_buyer_business b ON b.id=q.supplier_business_id
                     LEFT JOIN impex_supplier_profile s ON s.business_id=b.id
-                    WHERE {' AND '.join(clauses)}
-                    ORDER BY q.updated_at DESC,q.id""", params,
+                    WHERE {where}
+                    ORDER BY q.updated_at DESC,q.id LIMIT %s OFFSET %s""",
+                [*params,size,(page-1)*size],
             )
             rows = cursor.fetchall()
         return JsonResponse({"qualifications": [{
@@ -225,7 +234,7 @@ def supplier_qualification_collection(request, business_id):
             "supplier_name": r[3], "status": r[4], "notes": r[5], "fit_score": r[6],
             "match_reasons": _json_value(r[7], []),
             "created_at": r[8].isoformat(), "updated_at": r[9].isoformat(),
-        } for r in rows]})
+        } for r in rows], "pagination": {"page":page,"page_size":size,"total":total}})
 
     data, error = _json_body(request, 8192)
     if error:
