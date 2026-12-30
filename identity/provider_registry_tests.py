@@ -125,8 +125,8 @@ class ProviderRegistryTests(unittest.TestCase):
         self.assertNotIn("UN_COMTRADE_API_KEY", str(comtrade))
         self.assertFalse(comtrade["eligible"])
 
-    def test_frankfurter_is_the_only_always_enabled_provider(self):
-        self.assertTrue(is_provider_active("frankfurter", {}))
+    def test_unported_fx_and_shipment_adapters_are_not_advertised_as_active(self):
+        self.assertFalse(is_provider_active("frankfurter", {}))
         self.assertFalse(is_provider_active("vizion", {}))
 
 
