@@ -369,7 +369,7 @@ def trade_intelligence_searches(request,business_id):
         return JsonResponse({"detail":str(exc)},status=400)
     requested_provider=data.get("provider")
     if requested_provider is not None and (
-        not isinstance(requested_provider,str) or len(requested_provider)>64
+        not isinstance(requested_provider,str) or not requested_provider.strip() or len(requested_provider)>64
     ):
         return JsonResponse({"detail":"provider must be a supported provider code."},status=400)
     selection_mode=data.get("selection_mode")
