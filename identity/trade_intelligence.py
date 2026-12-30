@@ -348,7 +348,10 @@ def trade_intelligence_search_detail(request,business_id,search_id):
                       source_reporter_code,source_partner_code,flow_code,hs_code,
                       classification_system,classification_version,source_dataset,source_revision,
                       commodity_description,trade_value,trade_value_currency,net_weight_kg,quantity,
-                      quantity_unit,estimation_flag,source_url,retrieved_at,suppression_status,valuation_basis
+                      quantity_unit,estimation_flag,source_url,retrieved_at,suppression_status,valuation_basis,
+                      source_partner_name,calculated_duty_amount,dutiable_value,cif_value,charges_amount,
+                      effective_duty_ratio,duty_currency,cif_currency,charges_currency,
+                      duty_measure_basis,charges_measure_basis
                FROM impex_trade_statistic_record WHERE search_id=%s
                ORDER BY period DESC,trade_value DESC NULLS LAST,id LIMIT %s OFFSET %s""",
             [search_id,size,(page-1)*size])
@@ -367,7 +370,16 @@ def trade_intelligence_search_detail(request,business_id,search_id):
         "quantity":str(r[18]) if r[18] is not None else None,
         "quantity_unit":r[19],"estimation_flag":r[20],"source_url":r[21],
         "retrieved_at":r[22].isoformat(),"suppression_status":r[23],
-        "valuation_basis":r[24]
+        "valuation_basis":r[24],"source_partner_name":r[25],
+        "calculated_duty_amount":str(r[26]) if r[26] is not None else None,
+        "dutiable_value":str(r[27]) if r[27] is not None else None,
+        "cif_value":str(r[28]) if r[28] is not None else None,
+        "charges_amount":str(r[29]) if r[29] is not None else None,
+        "effective_duty_ratio":str(r[30]) if r[30] is not None else None,
+        "duty_currency":r[31].strip() if r[31] else None,
+        "cif_currency":r[32].strip() if r[32] else None,
+        "charges_currency":r[33].strip() if r[33] else None,
+        "duty_measure_basis":r[34],"charges_measure_basis":r[35]
     } for r in records]
     return JsonResponse({"search":_search_row(row),"records":items,
                          "pagination":{"page":page,"page_size":size,"total":total}})
