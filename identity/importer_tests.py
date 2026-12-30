@@ -137,6 +137,8 @@ class ImporterEntityTests(unittest.TestCase):
         self.assertEqual(malformed.status_code,400)
         invalid_status=self.request_json(self.client,"put",path,{"profile_status":"published"})
         self.assertEqual(invalid_status.status_code,400)
+        malformed_status=self.request_json(self.client,"put",path,{"profile_status":[]})
+        self.assertEqual(malformed_status.status_code,400)
         outsider=self.request_json(self.outsider,"put",path,{"importer_type":"wholesaler"})
         self.assertEqual(outsider.status_code,404)
 
