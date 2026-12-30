@@ -239,10 +239,14 @@ def sourcing_requirement_collection(request, business_id):
         return JsonResponse({"detail": "Invalid requirement status or visibility."}, status=400)
     product_id = data.get("product_id")
     hs_code_id = data.get("hs_code_id")
-    if product_id is not None and not isinstance(product_id, str):
-        return JsonResponse({"detail": "product_id must be a string."}, status=400)
-    if hs_code_id is not None and not isinstance(hs_code_id, str):
-        return JsonResponse({"detail": "hs_code_id must be a string."}, status=400)
+    if product_id is not None and (
+        not isinstance(product_id, str) or not product_id.strip()
+    ):
+        return JsonResponse({"detail": "product_id must be a non-empty string or null."}, status=400)
+    if hs_code_id is not None and (
+        not isinstance(hs_code_id, str) or not hs_code_id.strip()
+    ):
+        return JsonResponse({"detail": "hs_code_id must be a non-empty string or null."}, status=400)
     requirement_id = str(uuid.uuid4())
     with transaction.atomic():
         with connection.cursor() as cursor:
