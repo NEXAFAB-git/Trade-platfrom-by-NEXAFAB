@@ -354,8 +354,12 @@ def supplier_listing_collection(request, business_id):
     except (InvalidOperation, TypeError, ValueError):
         return JsonResponse({"detail": "Offer price and minimum quantity must be valid decimals."}, status=400)
     currency, unit = price.get("currency"), price.get("unit")
-    if not amount.is_finite() or amount < 0 or not minimum.is_finite() or minimum <= 0:
-        return JsonResponse({"detail": "unit_price must be non-negative and min_quantity positive."}, status=400)
+    maximum = Decimal("999999999999.999999")
+    if (
+        not amount.is_finite() or amount < 0 or amount > maximum
+        or not minimum.is_finite() or minimum <= 0 or minimum > maximum
+    ):
+        return JsonResponse({"detail": "unit_price and min_quantity must fit the supported numeric range."}, status=400)
     if not isinstance(currency, str) or len(currency) != 3 or not currency.isalpha() or not isinstance(unit, str) or not unit.strip() or len(unit) > 40:
         return JsonResponse({"detail": "A three-letter currency and unit basis are required."}, status=400)
     from datetime import date
@@ -559,8 +563,12 @@ def supplier_listing_offer_collection(request, business_id, listing_id):
     except (InvalidOperation, TypeError, ValueError):
         return JsonResponse({"detail": "unit_price and min_quantity must be valid decimals."}, status=400)
     currency, unit = data.get("currency"), data.get("unit")
-    if not amount.is_finite() or amount < 0 or not minimum.is_finite() or minimum <= 0:
-        return JsonResponse({"detail": "unit_price must be non-negative and min_quantity positive."}, status=400)
+    maximum = Decimal("999999999999.999999")
+    if (
+        not amount.is_finite() or amount < 0 or amount > maximum
+        or not minimum.is_finite() or minimum <= 0 or minimum > maximum
+    ):
+        return JsonResponse({"detail": "unit_price and min_quantity must fit the supported numeric range."}, status=400)
     if not isinstance(currency, str) or len(currency) != 3 or not currency.isalpha() or not isinstance(unit, str) or not unit.strip() or len(unit) > 40:
         return JsonResponse({"detail": "A three-letter currency and unit basis are required."}, status=400)
     from datetime import date
