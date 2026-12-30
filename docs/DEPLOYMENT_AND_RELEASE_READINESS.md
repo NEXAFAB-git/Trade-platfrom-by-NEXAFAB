@@ -10,11 +10,11 @@ This repository currently contains:
 - PostgreSQL-backed integration tests for authentication, memberships, verification, marketplace, importer, RFQ/quote acceptance and landed-cost workflows.
 - A separate Python Saleor 3.23.56 integration proof of concept and live GraphQL tests.
 
-It does not yet contain a production Dockerfile, production Compose stack, configured deployment environment or deployable frontend bundle. The Saleor POC is not the IMPEX application server. The Django API code exists, but it has not been packaged or deployed as a production service.
+The feature branch now includes a non-root Django/Gunicorn Docker image, a local-only Compose stack with a separate PostgreSQL service and one-shot migration service, pinned runtime dependencies, liveness/readiness endpoints and JSON request-correlated logs. The container is built in CI but has not been deployed. There is still no configured production environment or deployable frontend bundle. The Saleor POC is not the IMPEX application server.
 
 ## CI behavior
 
-- `.github/workflows/impex-schema-ci.yml` validates canonical migrations against two disposable PostgreSQL databases, checks schema parity and runs PostgreSQL-backed integration tests for implemented backend workflows.
+- `.github/workflows/impex-schema-ci.yml` validates canonical migrations against two disposable PostgreSQL databases, checks schema parity, installs the pinned runtime lock, runs PostgreSQL-backed integration tests and builds the non-root API image.
 - `.github/workflows/saleor-poc.yml` runs PostgreSQL-backed POC tests and a pinned Saleor 3.23.56 live integration against disposable services.
 - The Saleor POC workflow is configured to run for relevant pushes to both `main` and `spike/saleor-commerce-poc`, as well as relevant pull requests targeting `main`.
 
@@ -42,3 +42,22 @@ These workflows validate schema and POC behavior. They do not deploy an applicat
 ## CD activation rule
 
 Do not add a live deploy job until the application runtime, image build, target environment, secrets, health checks, migration/backup procedure and rollback procedure have all been implemented and verified. Oracle Cloud provisioning is a later step and is not assumed to exist.
+
+
+## Local container workflow
+
+The Compose stack is for local development only; it deliberately enables Django debug mode and console email:
+1. Copy `.env.example` to `.env`.
+2. Replace `DJANGO_SECRET_KEY` and `POSTGRES_PASSWORD` with local-only random values. Generate a valid `IMPEX_EMAIL_ENCRYPTION_KEY` using the command shown in `.env.example`.
+3. Run `docker compose up --build`.
+4. Compose starts PostgreSQL, runs the forward-only migration command once, then starts the API and a separate email-outbox worker. The local worker uses console email; queued authentication messages are encrypted at rest with the configured Fernet key.
+5. Check `http://localhost:8000/health/live` for process liveness and `http://localhost:8000/health/ready` for database/schema readiness.
+6. Stop with `docker compose down`. Use `docker compose down -v` only when intentionally deleting the local database and private-document volumes.
+
+The API and email-worker containers run as UID/GID 10001. The API has a read-only root filesystem in Compose, drops Linux capabilities and uses a dedicated private-document volume. The worker polls the transactional email outbox, uses row locks with `SKIP LOCKED`, retries transient delivery failures with exponential backoff and stops after eight attempts; delivery is at-least-once if a process crashes after SMTP accepts a message but before the outbox row is marked sent. Application logs are JSON and include the request ID, HTTP method, resolved route template, status and duration; raw query strings, request headers and bodies are deliberately excluded. Gunicorn access logging is disabled to avoid leaking query-string tokens. Request IDs are returned in `X-Request-ID`; valid caller-supplied IDs are retained, otherwise a random ID is generated. Do not put personal data, credentials or tokens in the request-ID header.
+
+The runtime lock records the exact versions observed in the successful PostgreSQL CI environment plus the pinned WSGI server. The CI image build validates dependency resolution and container assembly. The base image tag is not digest-pinned yet; pin and scan the approved base-image digest before a production release.
+
+## Health endpoints
+- `GET /health/live` — confirms the process is responding; no database dependency.
+- `GET /health/ready` — requires PostgreSQL connectivity and an applied IMPEX schema ledger; returns the latest applied migration identifier. It does not disclose database hostnames or credentials.
