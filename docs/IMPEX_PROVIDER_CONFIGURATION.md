@@ -101,14 +101,18 @@ WTO remains unavailable until its adapter, response-schema tests, country/produc
 
 ## Routing contract
 
-The first routing increment supports:
+The source router supports three selection modes:
 
-- **Automatic selection:** choose the highest-priority implemented and eligible provider for the requested trade-statistics capability.
-- **Explicit selection:** use the requested provider only if it is implemented and eligible; otherwise return an explicit unavailable response. Never silently substitute another provider.
+- **Automatic:** choose the highest-priority implemented, enabled and commercially eligible provider whose reporter/partner code system and period granularity match the query.
+- **Explicit:** use only the requested provider. If it is unavailable, incompatible or not approved, return an explicit unavailable response; never silently fall back.
+- **All eligible:** execute every implemented, enabled and commercially eligible provider compatible with the query. Persist each provider's observations separately with its own provider identity and source URL. Do not deduplicate records across different providers or reporters.
 
-The current implementation has one trade-statistics adapter (UN Comtrade), and it is disabled by default. HMRC, Eurostat, U.S. Census and WTO are catalogued as candidates but are not yet queried. Multi-source fan-out will be added only after adapters share a validated normalized observation contract and their duplicate, reporter/partner direction, revision and provenance semantics are tested.
+The currently implemented sources have complementary reporter/code-system scopes, so most individual queries will match one provider. The all-eligible mode is ready for future overlapping providers such as WTO, once a commercial licence and validated adapter are available.
 
-## Data correctness requirements for future adapters
+The business-scoped source catalog reports capabilities and activation state. Each search records which filters were applied and which were not supported. Trade-statistics providers can apply HS/product, trade direction, reporter, partner and date filters. They do not apply operational container ID, vessel name/IMO or shipment-status filters; those are explicitly reported as not applied rather than silently ignored.
+
+
+## Data correctness requirements
 
 - Preserve reporter, partner, trade flow, product classification and classification version, period, unit, currency, valuation basis, estimation/suppression flags, source record ID, source URL, retrieval timestamp and source revision where available.
 - Never treat missing or suppressed data as zero.
