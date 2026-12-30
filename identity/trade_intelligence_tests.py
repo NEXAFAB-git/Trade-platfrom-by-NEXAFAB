@@ -29,6 +29,19 @@ class TradeIntelligenceValidationTests(unittest.TestCase):
             "reporter_code":586,"partner_code":756,"flow_code":"X",
             "hs_code":"6302","periods":["2024","2023"]})
 
+    def test_normalizes_monthly_periods_without_mixing_frequencies(self):
+        result=_normalize_search({
+            "reporter_code":586,"partner_code":756,"flow_code":"X",
+            "hs_code":"6302","periods":["2024-01","2024-02"]})
+        self.assertEqual(result["period_frequency"],"monthly")
+        self.assertEqual(result["periods"],["2024-01","2024-02"])
+
+    def test_rejects_mixed_annual_and_monthly_periods(self):
+        with self.assertRaisesRegex(ValueError,"Do not mix annual and monthly"):
+            _normalize_search({
+                "reporter_code":586,"partner_code":756,"flow_code":"X",
+                "hs_code":"6302","periods":["2024","2024-01"]})
+
     def test_import_export_filters_map_origin_and_destination_to_reporter_partner(self):
         common={"origin_country_code":586,"destination_country_code":756,
                 "hs_code":"6302","periods":["2024"]}
