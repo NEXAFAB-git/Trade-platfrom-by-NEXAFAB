@@ -114,8 +114,12 @@ def fetch_country_reference() -> dict:
         if not re.fullmatch(r"[0-9]{4}", code) or not name or name.upper() == "TOTAL FOR ALL COUNTRIES":
             continue
         seen[code] = {
+            "code": code,
             "source_country_code": code,
             "name": name,
+            "iso2": None,
+            "iso3": None,
+            "is_reporter": False,
             "provider": "us_census_trade",
         }
     return {
