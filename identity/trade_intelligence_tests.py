@@ -46,7 +46,7 @@ class TradeIntelligenceValidationTests(unittest.TestCase):
         self.assertEqual(result["origin_country_code"],"PK")
 
     def test_rejects_mixed_numeric_and_iso_country_code_systems(self):
-        with self.assertRaisesRegex(ValueError,"Use numeric country codes for both"):
+        with self.assertRaisesRegex(ValueError,"Use matching country-code systems"):
             _normalize_search({
                 "origin_country_code":586,"destination_country_code":"DE",
                 "trade_direction":"import","hs_code":"6302","periods":["2024-01"]})
