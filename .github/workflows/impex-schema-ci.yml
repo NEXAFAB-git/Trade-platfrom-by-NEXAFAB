@@ -167,3 +167,35 @@ jobs:
 
       - name: Build non-root IMPEX API image
         run: docker build --pull --tag impex-api:ci .
+
+      - name: Smoke-test Compose migration, API and email worker
+        run: |
+          cp .env.example .env
+          python - <<'PY'
+          from cryptography.fernet import Fernet
+          from pathlib import Path
+          path = Path(".env")
+          content = path.read_text()
+          content = content.replace("replace-with-a-long-random-secret", "ci-only-local-secret")
+          content = content.replace("change-me-local-only", "ci-only-local-password")
+          content = content.replace("replace-with-fernet-key", Fernet.generate_key().decode("ascii"))
+          path.write_text(content)
+          PY
+          cleanup() { docker compose down -v --remove-orphans; }
+          trap cleanup EXIT
+          docker compose up -d --build
+          ready=0
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent --show-error http://127.0.0.1:8000/health/ready; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            docker compose ps
+            docker compose logs --no-color --tail=100
+            exit 1
+          fi
+          docker compose ps
+          docker compose ps --services --status running | grep -qx "email-worker"
