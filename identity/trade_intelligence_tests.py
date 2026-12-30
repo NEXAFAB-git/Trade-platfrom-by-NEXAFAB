@@ -303,6 +303,78 @@ class TradeIntelligenceApiTests(unittest.TestCase):
         self.assertEqual(response.json()["countries"][0]["code"],"1220")
         self.assertEqual(response.json()["provider"],"us_census_trade")
 
+    def test_all_eligible_mode_fans_out_and_reports_unsupported_shipment_filters(self):
+        payload={
+            "origin_country_code":756,"destination_country_code":826,
+            "trade_direction":"import","hs_code":"6302","periods":["2024-01"],
+            "selection_mode":"all_eligible","container_id":"ABCD1234567",
+            "vessel_imo":"1234567","shipment_status":"in_transit",
+        }
+        hmrc_result={
+            "records":[{
+                "period":"2024-01","reporterCode":826,"reporterISO":"GBR",
+                "partnerCode":756,"partnerISO":"PAK","sourceReporterCode":"826",
+                "sourcePartnerCode":"756","flowCode":"M","cmdCode":"6302",
+                "classificationSystem":"HS","primaryValue":"100","tradeValueCurrency":"GBP",
+                "netWgt":"10","qty":None,"qtyUnitAbbr":None,
+                "suppressionStatus":"none","estimationFlag":False,
+                "valuationBasis":"HMRC monthly trade value",
+            }],
+            "metadata":{
+                "provider":"HMRC UK Trade Info","provider_mode":"OTS_monthly",
+                "source_url":"https://api.uktradeinfo.com/OTS?$filter=sample",
+                "request_urls_by_period":{"2024-01":"https://api.uktradeinfo.com/OTS?$filter=sample"},
+                "truncated":False,
+            },
+        }
+        eurostat_result={
+            "records":[{
+                "period":"2024-01","reporterCode":None,"reporterISO":None,
+                "partnerCode":None,"partnerISO":None,"sourceReporterCode":"DE",
+                "sourcePartnerCode":"PK","flowCode":"M","cmdCode":"6302",
+                "classificationSystem":"HS","primaryValue":"200","tradeValueCurrency":"EUR",
+                "netWgt":"20","qty":None,"qtyUnitAbbr":None,
+                "suppressionStatus":"none","estimationFlag":False,
+                "valuationBasis":"Eurostat Comext trade value (EUR)",
+            }],
+            "metadata":{
+                "provider":"Eurostat Comext","provider_mode":"DS-045409_monthly",
+                "source_url":"https://ec.europa.eu/eurostat/api/comext/sample",
+                "request_urls_by_period":{"2024-01":"https://ec.europa.eu/eurostat/api/comext/sample"},
+                "truncated":False,
+            },
+        }
+        providers=[
+            {"code":"hmrc_uk_trade_info","name":"HMRC UK Trade Info","capabilities":["hs_code","trade_direction","reporter_country","partner_country","date_range"]},
+            {"code":"eurostat_comext","name":"Eurostat Comext","capabilities":["hs_code","trade_direction","reporter_country","partner_country","date_range"]},
+        ]
+        with patch("identity.trade_intelligence.select_trade_statistics_providers",return_value=providers), \
+             patch("identity.trade_intelligence.fetch_hmrc_trade_records",return_value=hmrc_result) as hmrc, \
+             patch("identity.trade_intelligence.fetch_eurostat_trade_records",return_value=eurostat_result) as eurostat:
+            response=self.client.post(
+                f"/api/businesses/{self.business_id}/trade-intelligence/searches",
+                data=json.dumps(payload),content_type="application/json")
+        self.assertEqual(response.status_code,201,response.content)
+        hmrc.assert_called_once()
+        eurostat.assert_called_once()
+        search=response.json()["search"]
+        self.assertEqual(search["provider"],"Multiple providers")
+        self.assertEqual(search["provider_mode"],"all_eligible")
+        self.assertEqual(search["result_count"],2)
+        self.assertEqual(search["source_metadata"]["sources_queried"],[
+            "hmrc_uk_trade_info","eurostat_comext"])
+        coverage=search["source_metadata"]["filter_coverage_by_provider"]["hmrc_uk_trade_info"]
+        self.assertIn("hs_code",coverage["applied_filters"])
+        self.assertTrue(coverage["not_applied_filters"]["container_id"]["requested"])
+        self.assertFalse(coverage["not_applied_filters"]["container_id"]["applied"])
+        detail=self.client.get(
+            f"/api/businesses/{self.business_id}/trade-intelligence/searches/{search['id']}")
+        self.assertEqual(detail.status_code,200,detail.content)
+        self.assertEqual(
+            {record["provider"] for record in detail.json()["records"]},
+            {"HMRC UK Trade Info","Eurostat Comext"},
+        )
+
     def test_census_monthly_search_persists_duty_cif_and_charges_benchmarks(self):
         payload={
             "origin_country_code":1220,"destination_country_code":842,
