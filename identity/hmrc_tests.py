@@ -6,6 +6,7 @@ from unittest.mock import patch
 from .hmrc import (
     HmrcQueryError,
     HmrcRateLimited,
+    HmrcUnavailable,
     fetch_trade_records,
     _fetch_values,
     _suppression_status,
@@ -31,11 +32,13 @@ class HmrcAdapterTests(unittest.TestCase):
         ]
 
     def test_fetches_aggregate_ots_only_and_normalizes_monthly_gbp_observation(self):
-        with patch("identity.hmrc._request_json",side_effect=self._responses()) as request:
+        with patch("identity.hmrc._request_json",side_effect=self._responses()) as request, \
+             patch("identity.hmrc.time.sleep") as sleep:
             result=fetch_trade_records(
                 reporter_code=826,partner_code=756,flow_code="M",
                 hs_code="6302",periods=["2024-01"])
         self.assertEqual(request.call_count,3)
+        self.assertEqual(sleep.call_count,2)
         self.assertIn("CountryCodeNumeric",request.call_args_list[0].args[0])
         self.assertIn("Hs4Code",request.call_args_list[1].args[0])
         self.assertIn("FlowTypeId",request.call_args_list[2].args[0])
@@ -88,7 +91,7 @@ class HmrcAdapterTests(unittest.TestCase):
     def test_odata_pagination_rejects_untrusted_next_link(self):
         payload={"value":[],"@odata.nextLink":"https://example.invalid/steal"}
         with patch("identity.hmrc._request_json",return_value=payload):
-            with self.assertRaisesRegex(Exception,"unexpected pagination link"):
+            with self.assertRaisesRegex(HmrcUnavailable,"unexpected pagination link"):
                 _fetch_values("https://api.uktradeinfo.com/OTS")
 
     def test_odata_rate_limit_is_typed(self):
