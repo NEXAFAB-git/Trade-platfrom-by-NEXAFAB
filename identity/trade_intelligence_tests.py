@@ -16,7 +16,7 @@ from django.db import connection
 from django.test import Client
 
 from .security import hash_secret
-from .comtrade import fetch_trade_records
+from .comtrade import fetch_trade_records, ComtradeUnavailable
 from .trade_intelligence import _normalize_search
 
 
@@ -27,7 +27,20 @@ class TradeIntelligenceValidationTests(unittest.TestCase):
             "hs_code":"6302","periods":["2024","2023"]})
         self.assertEqual(result,{
             "reporter_code":586,"partner_code":756,"flow_code":"X",
-            "hs_code":"6302","periods":["2024","2023"]})
+            "hs_code":"6302","periods":["2024","2023"],"period_frequency":"annual"})
+
+    def test_normalizes_monthly_periods_without_mixing_frequencies(self):
+        result=_normalize_search({
+            "reporter_code":586,"partner_code":756,"flow_code":"X",
+            "hs_code":"6302","periods":["2024-01","2024-02"]})
+        self.assertEqual(result["period_frequency"],"monthly")
+        self.assertEqual(result["periods"],["2024-01","2024-02"])
+
+    def test_rejects_mixed_annual_and_monthly_periods(self):
+        with self.assertRaisesRegex(ValueError,"Do not mix annual and monthly"):
+            _normalize_search({
+                "reporter_code":586,"partner_code":756,"flow_code":"X",
+                "hs_code":"6302","periods":["2024","2024-01"]})
 
     def test_import_export_filters_map_origin_and_destination_to_reporter_partner(self):
         common={"origin_country_code":586,"destination_country_code":756,
@@ -89,7 +102,7 @@ class TradeIntelligenceApiTests(unittest.TestCase):
             "records":[{
                 "period":"2024","reporterCode":586,"reporterISO":None,"partnerCode":756,
                 "partnerISO":"CHE","flowCode":"X","cmdCode":"6302","cmdDesc":"Bed linen",
-                "primaryValue":123456.78,"netWgt":2500,"qty":1000,"qtyUnitAbbr":"kg",
+                "primaryValue":123456.78,"tradeValueCurrency":"USD","netWgt":2500,"qty":1000,"qtyUnitAbbr":"kg",
                 "legacyEstimationFlag":False,"datasetCode":123456
             }],
             "metadata":{"provider":"UN Comtrade","provider_mode":"public_preview",
@@ -97,7 +110,11 @@ class TradeIntelligenceApiTests(unittest.TestCase):
                         "truncated":False,"elapsed_time":["0.1 secs"],
                         "source_url":"https://comtrade.un.org/data/"}
         }
-        with patch("identity.trade_intelligence.fetch_trade_records",return_value=provider_result) as provider:
+        with patch.dict(os.environ,{
+            "UN_COMTRADE_API_KEY":"test-key",
+            "IMPEX_PROVIDER_UN_COMTRADE_ENABLED":"true",
+            "IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE":"test-approval-record",
+        }), patch("identity.trade_intelligence.fetch_trade_records",return_value=provider_result) as provider:
             response=self.client.post(
                 f"/api/businesses/{self.business_id}/trade-intelligence/searches",
                 data=json.dumps(payload),content_type="application/json")
@@ -127,7 +144,11 @@ class TradeIntelligenceApiTests(unittest.TestCase):
             ],
             "metadata":{"source_url":"https://comtradeapi.un.org/files/v1/app/reference/Reporters.json"}
         }
-        with patch("identity.trade_intelligence.fetch_reporter_reference",return_value=reference) as fetch:
+        with patch.dict(os.environ,{
+            "UN_COMTRADE_API_KEY":"test-key",
+            "IMPEX_PROVIDER_UN_COMTRADE_ENABLED":"true",
+            "IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE":"test-approval-record",
+        }), patch("identity.trade_intelligence.fetch_reporter_reference",return_value=reference) as fetch:
             first=self.client.get(f"/api/businesses/{self.business_id}/trade-intelligence/reference-countries")
             second=self.client.get(f"/api/businesses/{self.business_id}/trade-intelligence/reference-countries",{"q":"pak"})
         self.assertEqual(first.status_code,200,first.content)
@@ -137,6 +158,31 @@ class TradeIntelligenceApiTests(unittest.TestCase):
         self.assertEqual(second.json()["countries"][0]["code"],586)
         self.assertEqual(second.json()["countries"][0]["iso3"],"PAK")
         fetch.assert_called_once()
+
+    
+    def test_search_is_blocked_without_recorded_commercial_permission(self):
+        payload={"origin_country_code":586,"destination_country_code":756,"trade_direction":"export","hs_code":"6302","periods":["2024"]}
+        with patch.dict(os.environ,{
+            "IMPEX_PROVIDER_UN_COMTRADE_ENABLED":"",
+            "IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE":"",
+        }), patch("identity.trade_intelligence.fetch_trade_records") as provider:
+            response=self.client.post(
+                f"/api/businesses/{self.business_id}/trade-intelligence/searches",
+                data=json.dumps(payload),content_type="application/json")
+        self.assertEqual(response.status_code,503,response.content)
+        provider.assert_not_called()
+
+    def test_provider_catalog_is_business_scoped_and_reports_capability_state(self):
+        with patch.dict(os.environ,{},clear=True):
+            response=self.client.get(f"/api/businesses/{self.business_id}/trade-intelligence/sources")
+        self.assertEqual(response.status_code,200,response.content)
+        items=response.json()["providers"]
+        comtrade=next(item for item in items if item["code"]=="un_comtrade")
+        hmrc=next(item for item in items if item["code"]=="hmrc_uk_trade_info")
+        self.assertEqual(comtrade["state"],"permission_or_source_review_required")
+        self.assertFalse(comtrade["eligible"])
+        self.assertEqual(hmrc["state"],"adapter_not_implemented")
+        self.assertIn("trade_direction",hmrc["capabilities"])
 
     def test_invalid_search_is_rejected_before_provider_call(self):
         payload={"reporter_code":"PK","partner_code":756,"flow_code":"X","hs_code":"6302","periods":["2024"]}
@@ -149,10 +195,25 @@ class TradeIntelligenceApiTests(unittest.TestCase):
 
 
 class ComtradeAdapterTests(unittest.TestCase):
+    def test_fetch_fails_closed_without_written_permission_reference(self):
+        with patch.dict(os.environ,{
+            "UN_COMTRADE_API_KEY":"test-key",
+            "IMPEX_PROVIDER_UN_COMTRADE_ENABLED":"true",
+            "IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE":"",
+        },clear=False), patch("identity.comtrade._request_json") as request:
+            with self.assertRaises(ComtradeUnavailable) as raised:
+                fetch_trade_records(reporter_code=586,partner_code=756,
+                    flow_code="X",hs_code="6302",periods=["2024"])
+        self.assertIn("written redistribution permission",str(raised.exception))
+        request.assert_not_called()
+
     def test_public_preview_fetches_each_year_with_fair_use_delay(self):
         payload={"data":[{"period":"2024","reporterCode":586,"partnerCode":756}],"elapsedTime":"0.1 secs"}
-        with patch.dict(os.environ,{"UN_COMTRADE_API_KEY":""}), \
-             patch("identity.comtrade._request_json",return_value=payload) as request, \
+        with patch.dict(os.environ,{
+            "UN_COMTRADE_API_KEY":"",
+            "IMPEX_PROVIDER_UN_COMTRADE_ENABLED":"true",
+            "IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE":"test-approval-record",
+        }), patch("identity.comtrade._request_json",return_value=payload) as request, \
              patch("identity.comtrade.time.sleep") as sleep:
             result=fetch_trade_records(reporter_code=586,partner_code=756,
                 flow_code="X",hs_code="6302",periods=["2024","2023"])
@@ -165,8 +226,11 @@ class ComtradeAdapterTests(unittest.TestCase):
 
     def test_registered_api_uses_server_key_and_marks_record_cap_partial(self):
         payload={"data":[{} for _ in range(100000)],"elapsedTime":"1 secs"}
-        with patch.dict(os.environ,{"UN_COMTRADE_API_KEY":"server-secret"}), \
-             patch("identity.comtrade._request_json",return_value=payload) as request:
+        with patch.dict(os.environ,{
+            "UN_COMTRADE_API_KEY":"server-secret",
+            "IMPEX_PROVIDER_UN_COMTRADE_ENABLED":"true",
+            "IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE":"test-approval-record",
+        }), patch("identity.comtrade._request_json",return_value=payload) as request:
             result=fetch_trade_records(reporter_code=586,partner_code=0,
                 flow_code="M",hs_code="TOTAL",periods=["2024"])
         self.assertEqual(result["metadata"]["provider_mode"],"registered_data_api")

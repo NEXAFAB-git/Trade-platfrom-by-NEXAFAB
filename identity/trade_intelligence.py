@@ -18,9 +18,13 @@ from .comtrade import (
     fetch_trade_records, ComtradeUnavailable, ComtradeRateLimited,
     ComtradeAuthenticationError, ComtradeQueryError, fetch_reporter_reference,
 )
+from .provider_registry import (
+    list_provider_statuses, select_trade_statistics_provider, is_provider_active,
+)
 
 FLOW_CODES={"M","X","RX","RM","MIP","XIP","MOP","XOP","MIF","XIF","DX","FM"}
-MAX_PERIODS=5
+MAX_ANNUAL_PERIODS=5
+MAX_MONTHLY_PERIODS=24
 
 
 def _country_code(value,field):
@@ -60,22 +64,39 @@ def _normalize_search(data):
         raise ValueError("hs_code must be TOTAL or a 2, 4 or 6 digit HS code.")
     hs=hs.strip().upper()
     periods=data.get("periods")
-    if not isinstance(periods,list) or not 1<=len(periods)<=MAX_PERIODS:
-        raise ValueError(f"periods must contain between 1 and {MAX_PERIODS} annual years.")
+    if not isinstance(periods,list) or not periods:
+        raise ValueError("periods must be a non-empty list of annual years or monthly YYYY-MM periods.")
     normalized=[]
+    frequency=None
     for value in periods:
-        if isinstance(value,bool) or not str(value).isdigit() or len(str(value))!=4:
-            raise ValueError("Each period must be a four-digit year.")
-        year=int(value)
-        if year<1988 or year>date.today().year:
-            raise ValueError("Each period must be between 1988 and the current year.")
-        if str(year) in normalized:
-            raise ValueError("periods must not contain duplicate years.")
-        normalized.append(str(year))
+        if isinstance(value,bool):
+            raise ValueError("Each period must be YYYY or YYYY-MM.")
+        raw=str(value)
+        if re.fullmatch(r"[0-9]{4}",raw):
+            item_frequency="annual"
+            year=int(raw)
+            if year<1988 or year>date.today().year:
+                raise ValueError("Annual periods must be between 1988 and the current year.")
+        elif re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])",raw):
+            item_frequency="monthly"
+            year,month=map(int,raw.split("-"))
+            if year<1988 or (year,month)>(date.today().year,date.today().month):
+                raise ValueError("Monthly periods must be between 1988-01 and the current month.")
+        else:
+            raise ValueError("Each period must be YYYY or YYYY-MM.")
+        if frequency is not None and item_frequency!=frequency:
+            raise ValueError("Do not mix annual and monthly periods in one search.")
+        frequency=item_frequency
+        if raw in normalized:
+            raise ValueError("periods must not contain duplicates.")
+        normalized.append(raw)
+    maximum=MAX_ANNUAL_PERIODS if frequency=="annual" else MAX_MONTHLY_PERIODS
+    if len(normalized)>maximum:
+        raise ValueError(f"periods may contain at most {maximum} {frequency} periods.")
     return {
         **normalized_countries,
         "reporter_code":reporter,"partner_code":partner,"flow_code":flow,
-        "hs_code":hs,"periods":normalized,
+        "hs_code":hs,"periods":normalized,"period_frequency":frequency,
     }
 
 def _record_value(value):
@@ -98,6 +119,7 @@ def _source_record_id(record):
 def _persist_search(business_id,actor_id,filters,result):
     metadata=result["metadata"]
     rows=result["records"]
+    provider_name=metadata.get("provider","Unknown provider")
     search_id=str(uuid.uuid4())
     retrieved_at=datetime.now(timezone.utc)
     with transaction.atomic():
@@ -106,36 +128,50 @@ def _persist_search(business_id,actor_id,filters,result):
                 """INSERT INTO impex_trade_intelligence_search
                    (id,business_id,created_by_user_id,filters,provider,provider_mode,status,
                     result_count,source_metadata,retrieved_at)
-                   VALUES (%s,%s,%s,%s::jsonb,'UN Comtrade',%s,%s,%s,%s::jsonb,%s)""",
-                [search_id,business_id,actor_id,json.dumps(filters),metadata["provider_mode"],
+                   VALUES (%s,%s,%s,%s::jsonb,%s,%s,%s,%s,%s::jsonb,%s)""",
+                [search_id,business_id,actor_id,json.dumps(filters),provider_name,metadata["provider_mode"],
                  "partial" if metadata.get("truncated") else "complete",len(rows),
                  json.dumps(metadata),retrieved_at])
             for record in rows:
                 period=str(record.get("period") or record.get("refYear") or "")
-                if not re.fullmatch(r"[0-9]{4}",period):
+                if not re.fullmatch(r"(?:[0-9]{4}|[0-9]{4}-(?:0[1-9]|1[0-2]))",period):
                     continue
-                reporter_code=record.get("reporterCode")
-                partner_code=record.get("partnerCode")
-                if reporter_code is None or partner_code is None:
-                    continue
+                reporter_source_code=record.get("sourceReporterCode",record.get("reporterCode"))
+                partner_source_code=record.get("sourcePartnerCode",record.get("partnerCode"))
+                def numeric_code(value):
+                    return int(value) if value is not None and str(value).isdigit() else None
+                reporter_code=numeric_code(reporter_source_code)
+                partner_code=numeric_code(partner_source_code)
                 raw=json.dumps(record,default=str,separators=(",",":"))
                 cursor.execute(
                     """INSERT INTO impex_trade_statistic_record
-                       (id,search_id,provider,source_record_id,period,reporter_code,reporter_iso,
-                        partner_code,partner_iso,flow_code,hs_code,commodity_description,
-                        trade_value,trade_value_currency,net_weight_kg,quantity,quantity_unit,
-                        estimation_flag,publication_date,source_url,raw_record,retrieved_at)
-                       VALUES (%s,%s,'UN Comtrade',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'USD',%s,%s,%s,%s,NULL,
-                               %s,%s::jsonb,%s)
+                       (id,search_id,provider,source_record_id,period,period_frequency,
+                        reporter_code,reporter_iso,partner_code,partner_iso,source_reporter_code,
+                        source_partner_code,flow_code,hs_code,classification_system,classification_version,
+                        source_dataset,source_revision,commodity_description,trade_value,
+                        trade_value_currency,net_weight_kg,quantity,quantity_unit,estimation_flag,
+                        publication_date,source_url,raw_record,retrieved_at,suppression_status,valuation_basis)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
+                               %s,%s,%s,%s,NULL,%s,%s::jsonb,%s,%s,%s)
                        ON CONFLICT (search_id,provider,source_record_id) DO NOTHING""",
-                    [str(uuid.uuid4()),search_id,_source_record_id(record),period,
-                     int(reporter_code),record.get("reporterISO"),int(partner_code),record.get("partnerISO"),
-                     record.get("flowCode") or filters["flow_code"],str(record.get("cmdCode") or filters["hs_code"]),
-                     record.get("cmdDesc"),_record_value(record.get("primaryValue")),
-                     _record_value(record.get("netWgt")),_record_value(record.get("qty")),
-                     record.get("qtyUnitAbbr"),record.get("legacyEstimationFlag") is True or
-                     record.get("isQtyEstimated") is True,
-                     metadata.get("request_urls_by_period",{}).get(period,metadata["source_url"]),raw,retrieved_at])
+                    [str(uuid.uuid4()),search_id,provider_name,_source_record_id(record),period,
+                     "monthly" if len(period)==7 else "annual",reporter_code,record.get("reporterISO"),
+                     partner_code,record.get("partnerISO"),
+                     str(reporter_source_code) if reporter_source_code is not None else None,
+                     str(partner_source_code) if partner_source_code is not None else None,
+                     record.get("flowCode") or filters["flow_code"],
+                     str(record.get("cmdCode") or record.get("productCode") or filters["hs_code"]),
+                     record.get("classificationSystem","HS"),record.get("classificationVersion"),
+                     metadata.get("dataset"),metadata.get("source_revision"),record.get("cmdDesc") or record.get("commodityDescription"),
+                     _record_value(record.get("primaryValue",record.get("tradeValue"))),
+                     record.get("tradeValueCurrency") or record.get("currency"),
+                     _record_value(record.get("netWgt",record.get("netWeightKg"))),
+                     _record_value(record.get("qty",record.get("quantity"))),
+                     record.get("qtyUnitAbbr") or record.get("quantityUnit"),
+                     record.get("legacyEstimationFlag") is True or record.get("isQtyEstimated") is True,
+                     metadata.get("request_urls_by_period",{}).get(period,metadata["source_url"]),
+                     raw,retrieved_at,record.get("suppressionStatus","unknown"),
+                     record.get("valuationBasis")])
     return search_id
 
 
@@ -150,6 +186,22 @@ def _search_row(row):
 
 SEARCH_SELECT="""SELECT id,filters,provider,provider_mode,status,result_count,source_metadata,
  created_at,retrieved_at FROM impex_trade_intelligence_search"""
+
+
+@require_http_methods(["GET"])
+def trade_intelligence_sources(request,business_id):
+    context,error=authorize_request(request,business_id,"procurement.read")
+    if error:
+        return error
+    return JsonResponse({
+        "providers":list_provider_statuses(),
+        "selection":{"default":"automatic","supported":["automatic","explicit"]},
+        "notes":[
+            "Provider availability is capability- and licence-gated.",
+            "A provider with an unimplemented adapter is never selected.",
+            "A missing filter capability is reported; it is never silently treated as applied.",
+        ],
+    })
 
 
 @require_http_methods(["GET","POST"])
@@ -177,6 +229,26 @@ def trade_intelligence_searches(request,business_id):
         filters=_normalize_search(data)
     except ValueError as exc:
         return JsonResponse({"detail":str(exc)},status=400)
+    requested_provider=data.get("provider")
+    if requested_provider is not None and (
+        not isinstance(requested_provider,str) or len(requested_provider)>64
+    ):
+        return JsonResponse({"detail":"provider must be a supported provider code."},status=400)
+    selected_provider=select_trade_statistics_provider(requested_provider)
+    if not selected_provider:
+        return JsonResponse({
+            "detail":"No commercially eligible, implemented trade-statistics provider is currently enabled for this query.",
+            "requested_provider":requested_provider,
+            "providers":list_provider_statuses("trade_statistics"),
+        },status=503)
+    if filters["period_frequency"]=="monthly":
+        return JsonResponse({
+            "detail":"Monthly periods are accepted by the normalized search contract, but no monthly adapter is enabled yet.",
+            "period_frequency":"monthly",
+            "providers":list_provider_statuses("trade_statistics"),
+        },status=503)
+    if selected_provider["code"]!="un_comtrade":
+        return JsonResponse({"detail":"The selected trade-statistics adapter is not available."},status=503)
     try:
         enforce_rate_limit("trade_intelligence_search",request,limit=5,window_seconds=900)
     except RateLimitExceeded as exc:
@@ -218,23 +290,30 @@ def trade_intelligence_search_detail(request,business_id,search_id):
         cursor.execute("SELECT count(*) FROM impex_trade_statistic_record WHERE search_id=%s",[search_id])
         total=cursor.fetchone()[0]
         cursor.execute(
-            """SELECT period,reporter_code,reporter_iso,partner_code,partner_iso,flow_code,
-                      hs_code,commodity_description,trade_value,trade_value_currency,
-                      net_weight_kg,quantity,quantity_unit,estimation_flag,source_url,retrieved_at
+            """SELECT period,period_frequency,reporter_code,reporter_iso,partner_code,partner_iso,
+                      source_reporter_code,source_partner_code,flow_code,hs_code,
+                      classification_system,classification_version,source_dataset,source_revision,
+                      commodity_description,trade_value,trade_value_currency,net_weight_kg,quantity,
+                      quantity_unit,estimation_flag,source_url,retrieved_at,suppression_status,valuation_basis
                FROM impex_trade_statistic_record WHERE search_id=%s
                ORDER BY period DESC,trade_value DESC NULLS LAST,id LIMIT %s OFFSET %s""",
             [search_id,size,(page-1)*size])
         records=cursor.fetchall()
     items=[{
-        "period":r[0],"reporter_code":r[1],"reporter_iso":r[2].strip() if r[2] else None,
-        "partner_code":r[3],"partner_iso":r[4].strip() if r[4] else None,
-        "flow_code":r[5],"hs_code":r[6],"commodity_description":r[7],
-        "trade_value":str(r[8]) if r[8] is not None else None,
-        "trade_value_currency":r[9].strip() if r[9] else None,
-        "net_weight_kg":str(r[10]) if r[10] is not None else None,
-        "quantity":str(r[11]) if r[11] is not None else None,
-        "quantity_unit":r[12],"estimation_flag":r[13],"source_url":r[14],
-        "retrieved_at":r[15].isoformat()
+        "period":r[0],"period_frequency":r[1],
+        "reporter_code":r[2],"reporter_iso":r[3].strip() if r[3] else None,
+        "partner_code":r[4],"partner_iso":r[5].strip() if r[5] else None,
+        "source_reporter_code":r[6],"source_partner_code":r[7],
+        "flow_code":r[8],"hs_code":r[9],"classification_system":r[10],
+        "classification_version":r[11],"source_dataset":r[12],"source_revision":r[13],
+        "commodity_description":r[14],
+        "trade_value":str(r[15]) if r[15] is not None else None,
+        "trade_value_currency":r[16].strip() if r[16] else None,
+        "net_weight_kg":str(r[17]) if r[17] is not None else None,
+        "quantity":str(r[18]) if r[18] is not None else None,
+        "quantity_unit":r[19],"estimation_flag":r[20],"source_url":r[21],
+        "retrieved_at":r[22].isoformat(),"suppression_status":r[23],
+        "valuation_basis":r[24]
     } for r in records]
     return JsonResponse({"search":_search_row(row),"records":items,
                          "pagination":{"page":page,"page_size":size,"total":total}})
@@ -269,7 +348,7 @@ def trade_intelligence_country_reference(request,business_id):
         last_retrieved,total_cached=cursor.fetchone()
     stale=not last_retrieved or (datetime.now(timezone.utc)-last_retrieved).total_seconds()>7*86400
     refreshed=False
-    if stale:
+    if stale and is_provider_active("un_comtrade"):
         try:
             reference=fetch_reporter_reference()
             retrieved_at=datetime.now(timezone.utc)
@@ -303,6 +382,11 @@ def trade_intelligence_country_reference(request,business_id):
             if total_cached==0:
                 return JsonResponse({"detail":"UN Comtrade country reference data is temporarily unavailable."},status=503)
             stale=True
+    elif stale and total_cached==0:
+        return JsonResponse({
+            "detail":"No permitted country-reference provider is enabled and no cached reference data exists.",
+            "providers":list_provider_statuses("trade_statistics"),
+        },status=503)
     clauses=[]
     params=[]
     if include_groups!="true":

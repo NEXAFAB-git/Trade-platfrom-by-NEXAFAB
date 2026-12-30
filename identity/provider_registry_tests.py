@@ -1,0 +1,72 @@
+from __future__ import annotations
+
+import unittest
+
+from .provider_registry import (
+    is_provider_active,
+    list_provider_statuses,
+    select_trade_statistics_provider,
+)
+
+
+class ProviderRegistryTests(unittest.TestCase):
+    def test_un_comtrade_is_blocked_without_written_permission_reference(self):
+        env = {
+            "IMPEX_PROVIDER_UN_COMTRADE_ENABLED": "true",
+            "UN_COMTRADE_API_KEY": "test-key",
+        }
+        self.assertFalse(is_provider_active("un_comtrade", env))
+        self.assertIsNone(select_trade_statistics_provider(environ=env))
+
+    def test_un_comtrade_requires_explicit_enablement_and_permission_reference(self):
+        approved_env = {
+            "IMPEX_PROVIDER_UN_COMTRADE_ENABLED": "true",
+            "IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE": "legal-review-record-2026-001",
+            "UN_COMTRADE_API_KEY": "test-key",
+        }
+        self.assertTrue(is_provider_active("un_comtrade", approved_env))
+        selected = select_trade_statistics_provider(environ=approved_env)
+        self.assertEqual(selected["code"], "un_comtrade")
+        self.assertEqual(selected["state"], "active_after_recorded_review")
+
+    def test_permission_reference_alone_does_not_enable_provider(self):
+        env = {
+            "IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE": "legal-review-record-2026-001",
+            "UN_COMTRADE_API_KEY": "test-key",
+        }
+        self.assertFalse(is_provider_active("un_comtrade", env))
+
+    def test_unimplemented_sources_are_never_selected(self):
+        env = {
+            "IMPEX_PROVIDER_HMRC_ENABLED": "true",
+            "IMPEX_PROVIDER_HMRC_DATA_USE_EVIDENCE": "review-1",
+            "IMPEX_PROVIDER_EUROSTAT_ENABLED": "true",
+            "IMPEX_PROVIDER_EUROSTAT_DATA_USE_EVIDENCE": "review-2",
+            "IMPEX_PROVIDER_US_CENSUS_ENABLED": "true",
+            "IMPEX_PROVIDER_US_CENSUS_DATA_USE_EVIDENCE": "review-3",
+        }
+        self.assertIsNone(select_trade_statistics_provider(environ=env))
+
+    def test_explicit_selection_never_falls_back(self):
+        env = {
+            "IMPEX_PROVIDER_UN_COMTRADE_ENABLED": "true",
+            "IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE": "legal-review-record-2026-001",
+            "UN_COMTRADE_API_KEY": "test-key",
+        }
+        self.assertIsNone(select_trade_statistics_provider("hmrc_uk_trade_info", env))
+
+    def test_catalog_exposes_coverage_and_never_exposes_credentials(self):
+        statuses = list_provider_statuses(environ={})
+        comtrade = next(item for item in statuses if item["code"] == "un_comtrade")
+        self.assertIn("annual", comtrade["granularity"])
+        self.assertIn("trade_direction", comtrade["capabilities"])
+        self.assertNotIn("UN_COMTRADE_API_KEY", str(comtrade))
+        self.assertFalse(comtrade["eligible"])
+
+    def test_frankfurter_is_the_only_always_enabled_provider(self):
+        self.assertTrue(is_provider_active("frankfurter", {}))
+        self.assertFalse(is_provider_active("vizion", {}))
+
+
+if __name__ == "__main__":
+    unittest.main()

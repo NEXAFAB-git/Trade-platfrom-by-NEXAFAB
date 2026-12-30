@@ -24,7 +24,7 @@ on:
       - "database/schema/README.md"
       - ".github/workflows/impex-schema-ci.yml"
   pull_request:
-    branches: [main, feature/importer-entity, feat/rfq-quote-api, feat/quote-acceptance-orders, feat/landed-cost-base, feat/supplier-discovery-base, feat/supplier-discovery, feat/trade-intelligence-base, feat/trade-intelligence]
+    branches: [main, feature/importer-entity, feat/rfq-quote-api, feat/quote-acceptance-orders, feat/landed-cost-base, feat/supplier-discovery-base, feat/supplier-discovery, feat/trade-intelligence-base, feat/trade-intelligence, feat/multi-provider-source-routing]
     paths:
       - "database/schema/**"
       - "identity/**"
@@ -111,7 +111,9 @@ jobs:
           main_ledger=$(psql -h 127.0.0.1 -U postgres -d impex_main -Atc "SELECT concat_ws(chr(124), version, checksum) FROM impex_schema_migrations ORDER BY version")
           spike_ledger=$(psql -h 127.0.0.1 -U postgres -d impex_spike -Atc "SELECT concat_ws(chr(124), version, checksum) FROM impex_schema_migrations ORDER BY version")
           test "$main_ledger" = "$spike_ledger"
-          test "$(psql -h 127.0.0.1 -U postgres -d impex_main -Atc "SELECT count(*) FROM impex_schema_migrations")" = "14"
+          expected_migrations=$(find database/schema/migrations -maxdepth 1 -type f -name '*.sql' | wc -l)
+          actual_migrations=$(psql -h 127.0.0.1 -U postgres -d impex_main -Atc "SELECT count(*) FROM impex_schema_migrations")
+          test "$actual_migrations" = "$expected_migrations"
 
       - name: Verify canonical tables and indexes
         env:

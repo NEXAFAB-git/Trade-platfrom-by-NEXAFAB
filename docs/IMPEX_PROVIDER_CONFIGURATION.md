@@ -1,0 +1,98 @@
+# IMPEX Multi-Provider Configuration
+
+## Purpose
+
+IMPEX owns the source-selection, normalization, provenance and calculation layers. Provider adapters are replaceable integrations; domain services must not depend on one vendor's API shape.
+
+The central capability registry is implemented in `identity/provider_registry.py`. It describes provider domain, supported filters, geographic coverage, granularity, adapter readiness, data-use prerequisites, credential configuration and runtime state. It never returns secret values.
+
+Authenticated business members with `procurement.read` can inspect the current capability catalog:
+
+`GET /api/businesses/{business_id}/trade-intelligence/sources`
+
+The search endpoint accepts an optional `provider` code. When omitted, automatic selection chooses the highest-priority provider that is implemented, explicitly enabled and eligible under its recorded source-use requirements. Explicit selection never silently falls back to another source.
+
+## Provider lifecycle and fail-closed rules
+
+A provider is not eligible merely because its API is free or an API key is configured.
+
+1. `adapter_not_implemented`: no production adapter; it cannot be selected.
+2. `manual_import_only`: source data may only enter through a separately reviewed, controlled import process.
+3. `permission_or_source_review_required`: required written permission or operator review reference is absent.
+4. `credentials_missing`: required server-side credentials are absent.
+5. `disabled`: operator has not explicitly enabled the provider.
+6. `active_after_recorded_review`: the operator has supplied the required review/permission reference and explicitly enabled the provider.
+7. `active`: implemented provider enabled without a special source-use review gate.
+
+The review reference is an operator-controlled pointer to evidence; it is not a legal opinion or an automated verification. Retain the underlying permission, licence and review record outside source control. Do not set an approval reference until the exact commercial display, storage, caching, derived-use and redistribution rights have been confirmed.
+
+## Initial capability matrix
+
+| Provider | Domain | Coverage and granularity | Current state |
+|---|---|---|---|
+| HMRC UK Trade Info | Trade statistics | UK-reported aggregate trade; monthly | Adapter planned; OTS/RTS dataset and OGL eligibility review required |
+| Eurostat Comext | Trade statistics | EU declaring-country trade; monthly | Adapter planned; commercial-use country/dataset exclusions apply |
+| U.S. Census | Trade statistics | U.S.-reported aggregate trade; monthly | Adapter planned; API key and terms review required |
+| WTO Tariff & Trade Data | Trade statistics / tariffs | 150+ economies; dataset dimensions vary | Adapter planned; written commercial-use and redistribution approval required |
+| UN Comtrade | Trade statistics | Approx. 200 reporting economies/areas; current IMPEX adapter is annual | Implemented but blocked by default pending written UNSD redistribution permission |
+| Pakistan FBR | Tariffs | Pakistan tariff-line schedules | Controlled/manual import; operator source review required |
+| Swiss Tares | Tariffs | Swiss tariff-line schedules | Controlled/manual import; operator source review required |
+| Frankfurter | FX | Supported currency pairs; daily reference rates | Existing adapter enabled |
+| Vizion | Shipment tracking | Provider/carrier-specific container milestones | Optional; requires explicit enablement, account key and public HTTPS webhook base |
+| AISHub | Vessel AIS | Community receiver footprint; AIS position reports | Adapter planned; qualifying receiver and derived-use review required |
+
+No provider in this registry is claimed to provide global, complete container tracking for free. Aggregate trade statistics must never be used as a substitute for operational shipment events.
+
+## Environment configuration
+
+Secrets must remain in the deployment secret manager and must never be committed to Git.
+
+### UN Comtrade
+
+```dotenv
+UN_COMTRADE_API_KEY=
+IMPEX_PROVIDER_UN_COMTRADE_ENABLED=false
+IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE=
+```
+
+The adapter refuses requests unless both the explicit enable flag and a permission reference are present. The permission reference must identify written UNSD approval that covers IMPEX's intended commercial use. The API key is optional: without it the adapter uses the restricted public-preview endpoint; with it, it uses the registered API. Neither public preview access nor a subscription key grants redistribution rights.
+
+### Optional shipment tracking
+
+```dotenv
+VIZION_API_KEY=
+IMPEX_PUBLIC_BASE_URL=
+IMPEX_PROVIDER_VIZION_ENABLED=false
+```
+
+Enable only after the commercial account, supported carrier coverage, webhook security and data-use terms are reviewed. Manual shipment events remain separate from provider-reported events.
+
+Other trade-statistics adapters remain unavailable until their implementation, response-schema tests, coverage rules and source-specific reuse review are complete. Environment flags cannot make an unimplemented adapter eligible.
+
+## Routing contract
+
+The first routing increment supports:
+
+- **Automatic selection:** choose the highest-priority implemented and eligible provider for the requested trade-statistics capability.
+- **Explicit selection:** use the requested provider only if it is implemented and eligible; otherwise return an explicit unavailable response. Never silently substitute another provider.
+
+The current implementation has one trade-statistics adapter (UN Comtrade), and it is disabled by default. HMRC, Eurostat, U.S. Census and WTO are catalogued as candidates but are not yet queried. Multi-source fan-out will be added only after adapters share a validated normalized observation contract and their duplicate, reporter/partner direction, revision and provenance semantics are tested.
+
+## Data correctness requirements for future adapters
+
+- Preserve reporter, partner, trade flow, product classification and classification version, period, unit, currency, valuation basis, estimation/suppression flags, source record ID, source URL, retrieval timestamp and source revision where available.
+- Never treat missing or suppressed data as zero.
+- Never merge mirror observations from different reporters as duplicates.
+- Preserve the source's exact meaning of origin, dispatch, consignment and partner country. Do not rename fields to fit the IMPEX filter labels if their semantics differ.
+- Return per-filter coverage and unsupported-filter warnings. A filter must not be claimed as applied when a provider does not support it.
+- Mark capped, stale, estimated or partial results explicitly.
+- Do not derive named traders or company-level exports from aggregate statistics.
+
+## Relationship to other IMPEX domains
+
+- **Trade Intelligence:** selects statistical sources and stores source-provenanced observations.
+- **Landed Cost:** consumes effective-dated tariff schedules, FX references and freight/insurance inputs. Customs rates and tax formulas remain jurisdiction-specific; unsupported duty components keep an estimate partial.
+- **Shipment Management:** consumes carrier/container events and optional vessel AIS. It does not infer a container position from a vessel position.
+- **Freight quotations:** require quote-specific carrier/forwarder integrations; a generic trade-statistics source is not a freight quote provider.
+
+No production database, provider account or customs system is changed by this configuration layer.

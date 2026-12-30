@@ -27,6 +27,14 @@ class ComtradeQueryError(ValueError):
 BASE_URL="https://comtradeapi.un.org"
 
 
+def _require_commercial_permission():
+    from .provider_registry import is_provider_active
+    if not is_provider_active("un_comtrade"):
+        raise ComtradeUnavailable(
+            "UN Comtrade is disabled for customer-facing use until written redistribution permission is recorded and the provider is explicitly enabled."
+        )
+
+
 def _request_json(url, api_key=None):
     headers={"Accept":"application/json","User-Agent":"IMPEX-Trade-Intelligence/1.0"}
     if api_key:
@@ -53,7 +61,8 @@ def _request_json(url, api_key=None):
 
 
 def fetch_trade_records(*, reporter_code, partner_code, flow_code, hs_code, periods):
-    """Fetch annual merchandise statistics. Preview mode is limited to 500 rows/period."""
+    """Fetch annual merchandise statistics only after commercial permission is recorded."""
+    _require_commercial_permission()
     api_key=os.getenv("UN_COMTRADE_API_KEY","").strip()
     records=[]
     elapsed=[]
@@ -105,7 +114,8 @@ def fetch_trade_records(*, reporter_code, partner_code, flow_code, hs_code, peri
 
 
 def fetch_reporter_reference():
-    """Fetch the official UN Comtrade country/area reporter reference table."""
+    """Fetch the official UN Comtrade country/area reporter reference table after permission review."""
+    _require_commercial_permission()
     url="https://comtradeapi.un.org/files/v1/app/reference/Reporters.json"
     payload=_request_json(url)
     return {
