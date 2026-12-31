@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 import os
 import unittest
 import uuid
@@ -71,7 +72,7 @@ class TradeIntelligenceValidationTests(unittest.TestCase):
         base={"reporter_code":586,"partner_code":756,"flow_code":"X","hs_code":"6302","periods":["2024"]}
         for key,value in (
             ("reporter_code","PK"),("flow_code","IMPORT"),("hs_code","6302.10"),
-            ("periods",[]),("periods",["2027"]),("periods",["20A4"]),
+            ("periods",[]),("periods",[str(date.today().year + 1)]),("periods",["20A4"]),
             ("periods",["2024","2024"]),("periods",["2024"]*6)):
             data=dict(base);data[key]=value
             with self.subTest(key=key,value=value):
