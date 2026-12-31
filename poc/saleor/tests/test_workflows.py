@@ -1,6 +1,7 @@
 """PostgreSQL-backed commerce workflow tests; actors are synthetic test context."""
 from datetime import date, timedelta
 from decimal import Decimal
+from uuid import uuid4
 
 import pytest
 import psycopg
@@ -77,7 +78,9 @@ def test_accepted_quote_snapshot_is_immutable(db):
         validity_date=(date.today() + timedelta(days=30)).isoformat(), delivery_terms="FOB")
     accepted = accept_quote(db, buyer_business_id="buyer-a", quote_id=quote,
         buyer_email="buyer@example.test", saleor_channel_id="channel-id")
-    db.execute("UPDATE impex_supplier_quote_item SET unit_price=99 WHERE quote_id=%s", (quote,))
+    with pytest.raises(psycopg.errors.RaiseException, match="immutable"):
+        with db.transaction():
+            db.execute("UPDATE impex_supplier_quote_item SET unit_price=99 WHERE quote_id=%s", (quote,))
     snapshot = db.execute("SELECT accepted_quote_snapshot FROM impex_trade_order_group WHERE id=%s",
         (accepted["trade_order_group_id"],)).fetchone()[0]
     assert snapshot["unit_price"] == "2.10"
@@ -98,7 +101,7 @@ def test_saleor_order_mapping_retains_supplier_and_warehouse(db):
 
     order_id = create_saleor_order_for_accepted_quote(db, accepted=accepted, saleor_client=FakeSaleor())
     assert db.execute("SELECT supplier_business_id,saleor_warehouse_id,status FROM impex_trade_order WHERE saleor_order_id=%s",
-        (order_id,)).fetchone() == ("supplier-y", "warehouse-y", "draft")
+        (order_id,)).fetchone() == ("supplier-y", "warehouse-y", "accepted")
     assert db.execute("SELECT status FROM impex_trade_order_group WHERE id=%s",
         (accepted["trade_order_group_id"],)).fetchone()[0] == "saleor_draft_created"
 
@@ -144,9 +147,25 @@ def test_closed_rfq_rejects_new_supplier_quotes(db):
 
 
 def test_expired_quote_cannot_be_accepted(db):
-    _, _, quote = seed_two_quotes(db)
-    db.execute("UPDATE impex_supplier_quote_item SET validity_date=%s WHERE quote_id=%s",
-        (date.today() - timedelta(days=1), quote))
+    offer = create_supplier_offer(db, supplier_business_id="supplier-x", product_id="cotton-towel",
+        saleor_variant_id="variant-x", saleor_warehouse_id="warehouse-x", sku="TOWEL-X",
+        currency="USD", unit_price=Decimal("2.10"), unit="piece", min_quantity=10)
+    rfq = create_rfq(db, buyer_business_id="buyer-a", product_id="cotton-towel", quantity=20,
+        unit="piece", target_supplier_ids=["supplier-x"], destination_country="CH")
+    # Seed a legacy/imported expired quote directly. The public submission path
+    # correctly rejects past validity dates and quote items are immutable afterwards.
+    rfq_item_id = db.execute("SELECT id FROM impex_rfq_item WHERE rfq_id=%s", (rfq,)).fetchone()[0]
+    listing_id, offer_price_id = db.execute(
+        "SELECT l.id,p.id FROM impex_supplier_listing l JOIN impex_offer_price p ON p.supplier_listing_id=l.id WHERE p.id=%s",
+        (offer,)).fetchone()
+    quote = uuid4().hex
+    quote_item = uuid4().hex
+    db.execute("INSERT INTO impex_supplier_quote (id,rfq_id,supplier_business_id,status) VALUES (%s,%s,'supplier-x','submitted')",
+        (quote, rfq))
+    db.execute("""INSERT INTO impex_supplier_quote_item
+        (id,quote_id,rfq_item_id,supplier_listing_id,offer_price_id,currency,unit_price,unit,quantity,validity_date,delivery_terms)
+        VALUES (%s,%s,%s,%s,%s,'USD',2.10,'piece',20,%s,'FOB')""",
+        (quote_item, quote, rfq_item_id, listing_id, offer_price_id, date.today() - timedelta(days=1)))
     with pytest.raises(ValueError, match="expired"):
         accept_quote(db, buyer_business_id="buyer-a", quote_id=quote,
             buyer_email="buyer@example.test", saleor_channel_id="channel-id")

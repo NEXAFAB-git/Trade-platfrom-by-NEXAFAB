@@ -244,7 +244,7 @@ def create_saleor_order_for_accepted_quote(
     ).fetchone()
     if existing:
         operation_id,order_id,status=existing
-        if status=="draft" and order_id:
+        if status=="accepted" and order_id:
             return order_id
         raise SaleorOrderReconciliationRequired(
             f"Saleor order operation {operation_id} is {status}; reconcile its external reference before retrying")
@@ -254,7 +254,7 @@ def create_saleor_order_for_accepted_quote(
         """INSERT INTO impex_trade_order
         (id,trade_order_group_id,supplier_business_id,saleor_order_id,
          external_reference,saleor_warehouse_id,status)
-        VALUES (%s,%s,%s,NULL,%s,%s,'creating')""",
+        VALUES (%s,%s,%s,NULL,%s,%s,'accepted')""",
         (operation_id,group_id,supplier_id,external_reference,accepted["saleor_warehouse_id"]),
     )
     conn.commit()
@@ -267,15 +267,15 @@ def create_saleor_order_for_accepted_quote(
             external_reference=external_reference)
         saleor_order_id=order["id"]
         conn.execute(
-            """UPDATE impex_trade_order SET saleor_order_id=%s,status='draft',updated_at=now()
-            WHERE id=%s AND status='creating'""",(saleor_order_id,operation_id))
+            """UPDATE impex_trade_order SET saleor_order_id=%s,updated_at=now()
+            WHERE id=%s AND status='accepted'""",(saleor_order_id,operation_id))
         conn.execute("UPDATE impex_trade_order_group SET status='saleor_draft_created' WHERE id=%s",(group_id,))
         conn.commit()
         return saleor_order_id
     except Exception as exc:
         conn.execute(
             """UPDATE impex_trade_order SET status='reconciliation_required',updated_at=now()
-            WHERE id=%s AND status='creating'""",(operation_id,))
+            WHERE id=%s AND status='accepted' AND saleor_order_id IS NULL""",(operation_id,))
         conn.commit()
         raise SaleorOrderReconciliationRequired(
             f"Saleor create attempt {operation_id} has an ambiguous outcome; reconcile {external_reference} before retrying") from exc

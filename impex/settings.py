@@ -24,6 +24,7 @@ CSRF_TRUSTED_ORIGINS = [u.strip() for u in os.getenv("CSRF_TRUSTED_ORIGINS", "")
 INSTALLED_APPS = ["django.contrib.contenttypes", "identity"]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "impex.middleware.RequestIdMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
 ]
@@ -82,3 +83,14 @@ AUTH_SESSION_TTL_SECONDS = int(os.getenv("AUTH_SESSION_TTL_SECONDS", str(14 * 24
 AUTH_TOKEN_TTL_SECONDS = int(os.getenv("AUTH_TOKEN_TTL_SECONDS", str(30 * 60)))
 EMAIL_VERIFICATION_TTL_SECONDS = int(os.getenv("EMAIL_VERIFICATION_TTL_SECONDS", str(24 * 60 * 60)))
 PASSWORD_RESET_TTL_SECONDS = int(os.getenv("PASSWORD_RESET_TTL_SECONDS", str(30 * 60)))
+
+
+IMPEX_LOG_LEVEL = os.getenv("IMPEX_LOG_LEVEL", "INFO").upper()
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"json": {"()": "impex.logging.JsonLogFormatter"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "json"}},
+    "root": {"handlers": ["console"], "level": IMPEX_LOG_LEVEL},
+    "loggers": {"impex.http": {"handlers": ["console"], "level": IMPEX_LOG_LEVEL, "propagate": False}},
+}

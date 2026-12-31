@@ -1,5 +1,7 @@
-Django>=5.2,<6.0
+Django>=5.2.20,<5.3
 argon2-cffi>=23.1,<26
 dj-database-url>=2.3,<3.0
 psycopg[binary]>=3.2,<4.0
 cryptography>=44,<47
+pycountry>=24.6,<26
+gunicorn>=27,<28
