@@ -86,8 +86,10 @@ class RFQWorkflowTests(unittest.TestCase):
                           JOIN impex_trade_order_group g ON g.id=o.trade_order_group_id
                           WHERE g.buyer_business_id=%s LIMIT 1""",[self.buyer_id])
             if c.fetchone():
-                # Accepted orders and their append-only events are retained for this
-                # ephemeral integration database; the database is discarded after CI.
+                # Preserve immutable accepted-order history, but keep this synthetic
+                # supplier out of the public marketplace for later tests in the same DB.
+                c.execute("UPDATE impex_supplier_profile SET publication_status='suspended' WHERE business_id=%s", [self.supplier_id])
+                c.execute("UPDATE impex_business_trade_role SET status='suspended' WHERE business_id=%s AND role='supplier'", [self.supplier_id])
                 return
             c.execute("DELETE FROM impex_audit_event WHERE business_id=ANY(%s)",[[self.buyer_id,self.supplier_id]])
             c.execute("""DELETE FROM impex_trade_order_event WHERE trade_order_id IN
