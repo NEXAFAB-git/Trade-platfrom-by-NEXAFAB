@@ -5,6 +5,7 @@ import io
 import json
 import re
 import uuid
+import unicodedata
 from urllib.parse import urlsplit
 
 from django.db import connection, transaction
@@ -62,7 +63,10 @@ def _source_url_allowed(url,allowed_domains,optional=False):
 
 
 def _normalize_name(value):
-    return re.sub(r"[^a-z0-9]+"," ",value.casefold()).strip()
+    # Keep letters and numbers from every script so non-Latin company names
+    # remain distinguishable during buyer-private duplicate detection.
+    normalized=unicodedata.normalize("NFKC",str(value)).casefold()
+    return re.sub(r"[\W_]+"," ",normalized,flags=re.UNICODE).strip()
 
 
 def _split_values(value,max_items=50,max_length=120):

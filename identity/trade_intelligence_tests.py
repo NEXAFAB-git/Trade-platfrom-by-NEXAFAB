@@ -27,7 +27,8 @@ class TradeIntelligenceValidationTests(unittest.TestCase):
             "hs_code":"6302","periods":["2024","2023"]})
         self.assertEqual(result,{
             "reporter_code":586,"partner_code":756,"flow_code":"X",
-            "hs_code":"6302","periods":["2024","2023"],"period_frequency":"annual"})
+            "hs_code":"6302","periods":["2024","2023"],"period_frequency":"annual",
+            "unsupported_filters":{}})
 
     def test_normalizes_monthly_periods_without_mixing_frequencies(self):
         result=_normalize_search({
@@ -85,6 +86,16 @@ class TradeIntelligenceApiTests(unittest.TestCase):
         self.session="trade-intel-"+uuid.uuid4().hex
         self.client=Client()
         with connection.cursor() as c:
+            c.execute("DELETE FROM impex_trade_country_reference")
+            for rate_key in (
+                "trade_intelligence_search:127.0.0.1",
+                "trade_country_reference_hmrc:127.0.0.1",
+                "trade_country_reference_census:127.0.0.1",
+            ):
+                c.execute(
+                    "DELETE FROM impex_auth_rate_limit WHERE key_hash=%s",
+                    [hash_secret(rate_key)],
+                )
             c.execute(
                 """INSERT INTO impex_user (id,email,status,email_verified_at)
                    VALUES (%s,%s,'active',now())""",
@@ -146,6 +157,62 @@ class TradeIntelligenceApiTests(unittest.TestCase):
         self.assertIsNone(record["reporter_iso"])
         self.assertEqual(record["trade_value_currency"],"USD")
         self.assertEqual(detail.json()["pagination"]["total"],1)
+        with patch.dict(os.environ,{
+            "IMPEX_PROVIDER_UN_COMTRADE_ENABLED":"true",
+            "IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE":"test-approval-record",
+        }):
+            analysis=self.client.get(
+                f"/api/businesses/{self.business_id}/trade-intelligence/searches/{search['id']}/analysis")
+        self.assertEqual(analysis.status_code,200,analysis.content)
+        self.assertEqual(analysis.json()["summary"]["total_trade_value"],"123456.780000")
+        self.assertEqual(analysis.json()["summary"]["trade_value_currency"],"USD")
+
+    def test_all_eligible_search_preserves_provider_identity_and_unsupported_filters(self):
+        payload={
+            "origin_country_code":756,"destination_country_code":826,
+            "trade_direction":"import","hs_code":"6302","periods":["2024-01"],
+            "selection_mode":"all_eligible","container_id":"MSCU1234567","vessel_imo":"1234567",
+        }
+        hmrc={"records":[{
+            "period":"2024-01","reporterCode":826,"reporterISO":"GBR","partnerCode":756,
+            "partnerISO":"CHE","sourceReporterCode":"GB","sourcePartnerCode":"88","flowCode":"M",
+            "cmdCode":"6302","cmdDesc":"Bed linen","primaryValue":100,"tradeValueCurrency":"GBP",
+            "netWgt":10,"qty":None,"qtyUnitAbbr":None,"suppressionStatus":"none",
+        }],"metadata":{"provider":"HMRC UK Trade Info","provider_mode":"OTS_monthly",
+                     "source_url":"https://api.uktradeinfo.com/OTS","request_urls_by_period":{"2024-01":"https://api.uktradeinfo.com/OTS?period=2024-01"}}}
+        eurostat={"records":[{
+            "period":"2024-01","reporterCode":None,"reporterISO":None,"partnerCode":None,"partnerISO":None,
+            "sourceReporterCode":"DE","sourcePartnerCode":"PK","flowCode":"M","cmdCode":"6302",
+            "cmdDesc":"Bed linen","primaryValue":200,"tradeValueCurrency":"EUR","netWgt":20,
+            "qty":None,"qtyUnitAbbr":None,"estimationFlag":False,
+        }],"metadata":{"provider":"Eurostat Comext","provider_mode":"DS-045409_monthly",
+                        "source_url":"https://ec.europa.eu/eurostat/sample"}}
+        selected=[{"code":"hmrc_uk_trade_info","name":"HMRC UK Trade Info"},
+                  {"code":"eurostat_comext","name":"Eurostat Comext"}]
+        with patch("identity.trade_intelligence.select_trade_statistics_providers",return_value=selected), \
+             patch("identity.trade_intelligence.fetch_hmrc_trade_records",return_value=hmrc), \
+             patch("identity.trade_intelligence.fetch_eurostat_trade_records",return_value=eurostat), \
+             patch("identity.trade_intelligence.enforce_rate_limit"):
+            response=self.client.post(
+                f"/api/businesses/{self.business_id}/trade-intelligence/searches",
+                data=json.dumps(payload),content_type="application/json")
+        self.assertEqual(response.status_code,201,response.content)
+        self.assertEqual(response.json()["selection_mode"],"all_eligible")
+        self.assertEqual(response.json()["filter_coverage"]["not_applied_filters"],["container_id","vessel_imo"])
+        search=response.json()["search"]
+        self.assertEqual(search["provider"],"Multiple providers")
+        detail=self.client.get(f"/api/businesses/{self.business_id}/trade-intelligence/searches/{search['id']}")
+        self.assertEqual(detail.status_code,200,detail.content)
+        self.assertEqual({r["provider"] for r in detail.json()["records"]},{"HMRC UK Trade Info","Eurostat Comext"})
+        self.assertEqual({r["trade_value_currency"] for r in detail.json()["records"]},{"GBP","EUR"})
+        with patch.dict(os.environ,{
+            "IMPEX_PROVIDER_UN_COMTRADE_ENABLED":"true",
+            "IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE":"test-approval-record",
+        }):
+            analysis=self.client.get(
+                f"/api/businesses/{self.business_id}/trade-intelligence/searches/{search['id']}/analysis")
+        self.assertEqual(analysis.status_code,422)
+        self.assertIn("only for UN Comtrade",analysis.json()["detail"])
 
     def test_country_reference_refreshes_and_then_uses_cached_official_codes(self):
         reference={
@@ -159,11 +226,21 @@ class TradeIntelligenceApiTests(unittest.TestCase):
             ],
             "metadata":{"source_url":"https://comtradeapi.un.org/files/v1/app/reference/Reporters.json"}
         }
+        partner_reference={
+            "records":[
+                {"partnerCode":586,"partnerDesc":"Pakistan","partnerCodeIsoAlpha2":"PK",
+                 "partnerCodeIsoAlpha3":"PAK","isGroup":False,"entryEffectiveDate":"1947-08-14T00:00:00"},
+                {"partnerCode":756,"partnerDesc":"Switzerland","partnerCodeIsoAlpha2":"CH",
+                 "partnerCodeIsoAlpha3":"CHE","isGroup":False,"entryEffectiveDate":"1900-01-01T00:00:00"},
+            ],
+            "metadata":{"source_url":"https://comtradeapi.un.org/files/v1/app/reference/partnerAreas.json"}
+        }
         with patch.dict(os.environ,{
             "UN_COMTRADE_API_KEY":"test-key",
             "IMPEX_PROVIDER_UN_COMTRADE_ENABLED":"true",
             "IMPEX_PROVIDER_UN_COMTRADE_PERMISSION_REFERENCE":"test-approval-record",
-        }), patch("identity.trade_intelligence.fetch_reporter_reference",return_value=reference) as fetch:
+        }), patch("identity.trade_intelligence.fetch_reporter_reference",return_value=reference) as fetch, \
+             patch("identity.trade_intelligence.fetch_partner_reference",return_value=partner_reference) as partner_fetch:
             first=self.client.get(f"/api/businesses/{self.business_id}/trade-intelligence/reference-countries")
             second=self.client.get(f"/api/businesses/{self.business_id}/trade-intelligence/reference-countries",{"q":"pak"})
         self.assertEqual(first.status_code,200,first.content)
@@ -173,6 +250,7 @@ class TradeIntelligenceApiTests(unittest.TestCase):
         self.assertEqual(second.json()["countries"][0]["code"],586)
         self.assertEqual(second.json()["countries"][0]["iso3"],"PAK")
         fetch.assert_called_once()
+        partner_fetch.assert_called_once()
 
     
     def test_uk_monthly_search_routes_to_hmrc_and_persists_currency_and_suppression(self):

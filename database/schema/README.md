@@ -47,3 +47,11 @@ The runner applies ordered SQL files, records SHA-256 checksums in `impex_schema
 - `0019_supplier_discovery_candidates.sql` — buyer-private external supplier candidates, source registry and append-only review events.
 
 Supplier Discovery and qualification are documented in `docs/IMPEX_SUPPLIER_DISCOVERY.md`; external directory intake is documented in `docs/IMPEX_EXTERNAL_SUPPLIER_DISCOVERY.md`; Trade Intelligence is documented in `docs/IMPEX_TRADE_INTELLIGENCE.md` and `docs/IMPEX_PROVIDER_CONFIGURATION.md`.
+
+- 0020_trade_orders_and_events.sql — supplier-specific accepted order snapshots and append-only trade-order events.
+- 0021_shipment_tracking.sql — provider-neutral shipments, containers, append-only shipment milestones, subscriptions and webhook deliveries.
+- 0022_supplier_quote_revisions.sql — immutable numbered quote revisions and supersession history.
+- 0023_landed_cost_engine.sql — versioned landed-cost scenarios, component snapshots and calculation provenance.
+- 0024_official_tariff_engine.sql — reviewed tariff source registry, effective-dated schedules, duty components and immutable tariff snapshots.
+
+Migrations 0020–0024 were restored and applied only to disposable test databases during local validation. Production database impex_main was not modified.

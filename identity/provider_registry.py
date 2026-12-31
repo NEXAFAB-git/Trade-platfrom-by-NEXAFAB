@@ -216,19 +216,16 @@ def is_provider_active(code: str, environ: Mapping[str, str] | None = None) -> b
     return bool(spec and provider_status(spec, environ)["eligible"])
 
 
-def select_trade_statistics_provider(
+def select_trade_statistics_providers(
     requested_code: str | None = None,
     environ: Mapping[str, str] | None = None,
     filters: Mapping[str, object] | None = None,
-) -> dict | None:
-    """Select an eligible adapter whose reporter scope and period granularity fit.
-
-    Automatic mode chooses the highest-priority compatible provider. Explicit
-    selection never silently falls back to a different source.
-    """
+) -> list[dict]:
+    """Return every implemented, enabled provider compatible with the query."""
     candidates = [item for item in PROVIDERS if item.domain == "trade_statistics"]
     if requested_code:
         candidates = [item for item in candidates if item.code == requested_code]
+    selected = []
     for spec in sorted(candidates, key=lambda item: (item.priority, item.code)):
         status = provider_status(spec, environ)
         if not status["eligible"] or spec.readiness != "implemented":
@@ -243,36 +240,50 @@ def select_trade_statistics_provider(
             ):
                 continue
         elif spec.code == "eurostat_comext":
-            eu_reporters = {
-                "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "EL", "ES",
-                "FI", "FR", "HR", "HU", "IE", "IT", "LT", "LU", "LV", "MT",
-                "NL", "PL", "PT", "RO", "SE", "SI", "SK",
-            }
+            partner = filters.get("partner_code") if filters else None
             if (
                 not filters
                 or filters.get("period_frequency") != "monthly"
-                or filters.get("reporter_code") not in eu_reporters
-                or not isinstance(filters.get("partner_code"), str)
+                or filters.get("reporter_code") not in {
+                    "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "EL", "ES",
+                    "FI", "FR", "HR", "HU", "IE", "IT", "LT", "LU", "LV", "MT",
+                    "NL", "PL", "PT", "RO", "SE", "SI", "SK",
+                }
+                or not isinstance(partner, str)
+                or len(partner) != 2
+                or not partner.isalpha()
             ):
                 continue
         elif spec.code == "us_census_trade":
+            partner = filters.get("partner_code") if filters else None
             if (
                 not filters
                 or filters.get("reporter_code") != 842
-                or not isinstance(filters.get("partner_code"), str)
-                or len(filters.get("partner_code")) != 4
-                or not filters.get("partner_code").isdigit()
+                or not isinstance(partner, str)
+                or len(partner) != 4
+                or not partner.isdigit()
                 or filters.get("period_frequency") != "monthly"
             ):
                 continue
         elif spec.code == "un_comtrade":
-            if filters and (
-                filters.get("period_frequency") != "annual"
+            if (
+                not filters
+                or filters.get("period_frequency") != "annual"
                 or not isinstance(filters.get("reporter_code"), int)
                 or not isinstance(filters.get("partner_code"), int)
                 or not 0 <= filters.get("reporter_code") <= 999
                 or not 0 <= filters.get("partner_code") <= 999
             ):
                 continue
-        return status
-    return None
+        selected.append(status)
+    return selected
+
+
+def select_trade_statistics_provider(
+    requested_code: str | None = None,
+    environ: Mapping[str, str] | None = None,
+    filters: Mapping[str, object] | None = None,
+) -> dict | None:
+    """Select the highest-priority compatible provider; explicit selection never falls back."""
+    candidates = select_trade_statistics_providers(requested_code, environ, filters)
+    return candidates[0] if candidates else None

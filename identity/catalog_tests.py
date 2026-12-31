@@ -20,6 +20,21 @@ from .security import hash_secret
 class CatalogMarketplaceTests(unittest.TestCase):
     def setUp(self):
         self.client = Client()
+        if connection.settings_dict.get("NAME", "").startswith("impex_test"):
+            with connection.cursor() as cleanup:
+                cleanup.execute(
+                    "UPDATE impex_supplier_candidate SET linked_supplier_business_id=NULL "
+                    "WHERE linked_supplier_business_id IN "
+                    "(SELECT id FROM impex_buyer_business WHERE name IN ('Punjab Ceramics Works','RFQ Supplier'))"
+                )
+                cleanup.execute(
+                    "DELETE FROM impex_supplier_profile WHERE business_id IN "
+                    "(SELECT id FROM impex_buyer_business WHERE name IN ('Punjab Ceramics Works','RFQ Supplier'))"
+                )
+                cleanup.execute(
+                    "DELETE FROM impex_business_trade_role WHERE business_id IN "
+                    "(SELECT id FROM impex_buyer_business WHERE name IN ('Punjab Ceramics Works','RFQ Supplier'))"
+                )
         self.user_id = str(uuid.uuid4())
         self.business_id = str(uuid.uuid4())
         self.session = "catalog-session-" + uuid.uuid4().hex

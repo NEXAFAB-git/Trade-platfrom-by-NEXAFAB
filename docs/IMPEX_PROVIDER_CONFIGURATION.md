@@ -10,7 +10,7 @@ Authenticated business members with `procurement.read` can inspect the current c
 
 `GET /api/businesses/{business_id}/trade-intelligence/sources`
 
-The search endpoint accepts an optional `provider` code. When omitted, automatic selection chooses the highest-priority provider that is implemented, explicitly enabled and eligible under its recorded source-use requirements. Explicit selection never silently falls back to another source.
+The search endpoint supports automatic, explicit and all-eligible selection modes. Automatic selection chooses the highest-priority compatible provider that is implemented, explicitly enabled and eligible under its recorded source-use requirements. Explicit selection never silently falls back. All-eligible selection queries every compatible enabled provider and preserves separate source identity/provenance for each result.
 
 ## Provider lifecycle and fail-closed rules
 
@@ -37,11 +37,11 @@ The review reference is an operator-controlled pointer to evidence; it is not a 
 | UN Comtrade | Trade statistics | Approx. 200 reporting economies/areas; current IMPEX adapter is annual | Implemented but blocked by default pending written UNSD redistribution permission |
 | Pakistan FBR | Tariffs | Pakistan tariff-line schedules | Controlled/manual import; operator source review required |
 | Swiss Tares | Tariffs | Swiss tariff-line schedules | Controlled/manual import; operator source review required |
-| Frankfurter | FX | Supported currency pairs; daily reference rates | Adapter planned; not included in this mainline milestone |
-| Vizion | Shipment tracking | Provider/carrier-specific container milestones | Adapter planned; not included in this mainline milestone |
+| Frankfurter | FX | Supported currency pairs; daily reference rates | Separate FX v2 adapter implemented; each rate is timestamped and snapshotted; not a trade-statistics provider |
+| Vizion | Shipment tracking | Provider/carrier-specific container milestones | Separate container-reference adapter and authenticated webhook intake implemented; requires API key and callback configuration |
 | AISHub | Vessel AIS | Community receiver footprint; AIS position reports | Adapter planned; qualifying receiver and derived-use review required |
 
-No provider in this registry is claimed to provide global, complete container tracking for free. Aggregate trade statistics must never be used as a substitute for operational shipment events.
+The trade-statistics registry is intentionally separate from the FX and shipment adapters. No provider is claimed to provide global, complete container tracking for free. Aggregate trade statistics must never be used as a substitute for operational shipment events.
 
 ## Environment configuration
 
@@ -95,18 +95,19 @@ IMPEX_PUBLIC_BASE_URL=
 IMPEX_PROVIDER_VIZION_ENABLED=false
 ```
 
-These are configuration placeholders only; no Vizion adapter is included in this milestone. Do not treat these settings as an available integration. Manual shipment events remain a separate future domain.
+The optional Vizion container-reference adapter and authenticated webhook intake are implemented. Keep the provider disabled until a commercial account, API key and public callback URL are configured. Manual shipment events remain available independently.
 
 WTO remains unavailable until its adapter, response-schema tests, country/product coverage rules and written commercial-use approval are complete. Environment flags cannot make an unimplemented adapter eligible.
 
 ## Routing contract
 
-The first routing increment supports:
+The routing contract supports three selection modes:
 
-- **Automatic selection:** choose the highest-priority implemented and eligible provider for the requested trade-statistics capability.
-- **Explicit selection:** use the requested provider only if it is implemented and eligible; otherwise return an explicit unavailable response. Never silently substitute another provider.
+- **Automatic:** choose the highest-priority compatible implemented and eligible provider.
+- **Explicit:** use only the requested provider; if unavailable, incompatible or unapproved, return an explicit unavailable response.
+- **All eligible:** query every implemented, enabled and compatible provider. Preserve separate provider identity, source URL, source-native codes and provider-specific semantics; do not deduplicate or merge observations across providers.
 
-The current implementation has one trade-statistics adapter (UN Comtrade), and it is disabled by default. HMRC, Eurostat, U.S. Census and WTO are catalogued as candidates but are not yet queried. Multi-source fan-out will be added only after adapters share a validated normalized observation contract and their duplicate, reporter/partner direction, revision and provenance semantics are tested.
+The current implementation includes four trade-statistics adapters: HMRC UK Trade Info, Eurostat Comext, U.S. Census and UN Comtrade. All remain disabled by default until their source-use prerequisites are recorded and each provider is explicitly enabled. All-eligible mode returns partial results with per-provider failures when at least one selected provider succeeds. Unsupported operational filters such as container ID, vessel name/IMO and shipment status are reported as not applied by aggregate statistics providers.
 
 ## Data correctness requirements for future adapters
 

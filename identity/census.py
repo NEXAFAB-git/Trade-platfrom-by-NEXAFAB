@@ -102,6 +102,7 @@ def fetch_country_reference() -> dict:
     params = {
         "get": "CTY_CODE,CTY_NAME,ALL_VAL_MO",
         "time": COUNTRY_REFERENCE_PERIOD,
+        "SUMMARY_LVL": "DET",
         "key": key,
     }
     url = f"{BASE_URL}/exports/hs?{urlencode(params)}"

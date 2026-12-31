@@ -60,7 +60,7 @@ class CensusAdapterTests(unittest.TestCase):
             ["1220","CANADA","6302","Bed linen","HS4","250000","400","KG","2026-04-01","DET","2024-01"],
         ]
         with patch.dict("os.environ",{"US_CENSUS_API_KEY":"test-key"}), \
-             patch("identity.census._request_json",return_value=payload):
+             patch("identity.census._request_json",return_value=payload) as request:
             result=fetch_trade_records(
                 reporter_code=842,partner_code=1220,flow_code="X",
                 hs_code="6302",periods=["2024-01"])
@@ -77,12 +77,13 @@ class CensusAdapterTests(unittest.TestCase):
             ["1220","CANADA","100"],
         ]
         with patch.dict("os.environ",{"US_CENSUS_API_KEY":"secret-test-key"}), \
-             patch("identity.census._request_json",return_value=payload):
+             patch("identity.census._request_json",return_value=payload) as request:
             result=fetch_country_reference()
         self.assertEqual(result["items"],[{
             "code":"1220","source_country_code":"1220","name":"CANADA",
             "iso2":None,"iso3":None,"is_reporter":False,"provider":"us_census_trade"
         }])
+        self.assertIn("SUMMARY_LVL=DET",request.call_args.args[0])
         self.assertNotIn("secret-test-key",result["source_url"])
 
     def test_rejects_non_us_reporter_and_non_census_partner_code_before_network(self):

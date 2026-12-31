@@ -31,6 +31,18 @@ class SupplierCandidateImportTests(unittest.TestCase):
         self.client=Client()
         self.outsider=Client()
         with connection.cursor() as c:
+            if connection.settings_dict.get("NAME", "").startswith("impex_test"):
+                c.execute("DELETE FROM impex_supplier_profile WHERE public_name='Punjab Ceramics Works'")
+                c.execute(
+                    "DELETE FROM impex_business_trade_role WHERE business_id IN "
+                    "(SELECT id FROM impex_buyer_business WHERE name='Verified Candidate Supplier')"
+                )
+            c.execute(
+                """UPDATE impex_supplier_source_registry
+                   SET data_use_status='not_reviewed',terms_evidence_url=NULL,
+                       terms_reviewed_at=NULL,terms_reviewed_by=NULL
+                   WHERE code='tdap_hems_exhibitors_2025'"""
+            )
             c.execute(
                 """INSERT INTO impex_user (id,email,status,email_verified_at)
                    VALUES (%s,%s,'active',now()),(%s,%s,'active',now())""",
@@ -59,6 +71,16 @@ class SupplierCandidateImportTests(unittest.TestCase):
         duplicate='Punjab Ceramics Works,PK,Punjab,Gujranwala,manufacturer,https://candidate.example.test,sales@candidate.example.test,true,40,2005,ISO 9001;CE,ceramics;sanitary ware,6910;6907,"Ceramic sanitary ware producer",HEMS-001,https://hems.tdap.gov.pk/exhibitors-directory/,https://hems.tdap.gov.pk/exhibitors-directory/\n'
         invalid='Wrong Source Ltd,PK,Punjab,Lahore,manufacturer,https://wrong.example.test,info@wrong.example.test,true,10,2010,,,,"Wrong source",HEMS-002,https://malicious.example.test/listing,https://malicious.example.test/listing\n'
         return (header+valid+duplicate+invalid).encode("utf-8")
+
+    def tearDown(self):
+        with connection.cursor() as c:
+            c.execute(
+                "UPDATE impex_supplier_candidate SET linked_supplier_business_id=NULL "
+                "WHERE linked_supplier_business_id=%s",
+                [self.supplier_id],
+            )
+            c.execute("DELETE FROM impex_supplier_profile WHERE business_id=%s",[self.supplier_id])
+            c.execute("DELETE FROM impex_business_trade_role WHERE business_id=%s",[self.supplier_id])
 
     def test_private_import_review_and_verified_supplier_link(self):
         upload=SimpleUploadedFile("tdap-hems.csv",self._csv(),content_type="text/csv")
@@ -155,3 +177,14 @@ class SupplierCandidateImportTests(unittest.TestCase):
         self.assertEqual(response.status_code,201,response.content)
         self.assertEqual(response.json()["accepted"],1,response.content)
         self.assertEqual(response.json()["initial_status"],"internal_research")
+
+
+class SupplierCandidateNormalizationTests(unittest.TestCase):
+    def test_non_latin_company_names_are_preserved_and_distinct(self):
+        from identity.supplier_candidates import _normalize_name
+        self.assertEqual(_normalize_name("株式会社東京"), "株式会社東京")
+        self.assertNotEqual(_normalize_name("株式会社東京"), _normalize_name("東京株式会社"))
+
+    def test_ascii_company_name_normalization_remains_stable(self):
+        from identity.supplier_candidates import _normalize_name
+        self.assertEqual(_normalize_name("  Acme, Inc. "), "acme inc")
