@@ -293,6 +293,22 @@ class BusinessInvitationFlowTests(unittest.TestCase):
         self.assertEqual(resent.status_code, 200, resent.content)
         new_token = self._raw_token()
         self.assertNotEqual(old_token, new_token)
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT payload_ciphertext FROM impex_email_outbox WHERE recipient=%s ORDER BY created_at DESC",
+                [self.invitee_email],
+            )
+            resend_rows = cursor.fetchall()
+        cipher = Fernet(settings.IMPEX_EMAIL_ENCRYPTION_KEY.encode("ascii"))
+        resend_body = ""
+        for row in resend_rows:
+            payload = json.loads(cipher.decrypt(bytes(row[0])).decode("utf-8"))
+            if "Any previously issued invitation link is no longer valid." in payload["body"]:
+                resend_body = payload["body"]
+                break
+        self.assertTrue(resend_body)
+        self.assertIn("\n\n", resend_body)
+        self.assertNotIn("\\n", resend_body)
         old_link = self._post(self.invitee_client, "/api/auth/invitations/accept", {"token": old_token})
         self.assertEqual(old_link.status_code, 400)
         new_link = self._post(self.invitee_client, "/api/auth/invitations/accept", {"token": new_token})

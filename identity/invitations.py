@@ -460,9 +460,9 @@ def resend_invitation(request, business_id, invitation_id):
                 link = f"{settings.IMPEX_PUBLIC_BASE_URL}/accept-invitation?token={raw_token}"
                 subject = "Reminder: your IMPEX business invitation"
                 body = (
-                    f"You have been invited to join a business on IMPEX as {role.replace('_', ' ')}.\\n\\n"
-                    f"Sign in or create an account with {email}, then accept the invitation here:\\n\\n"
-                    f"{link}\\n\\nThis invitation expires in {max(1, ttl // 3600)} hours. "
+                    f"You have been invited to join a business on IMPEX as {role.replace('_', ' ')}.\n\n"
+                    f"Sign in or create an account with {email}, then accept the invitation here:\n\n"
+                    f"{link}\n\nThis invitation expires in {max(1, ttl // 3600)} hours. "
                     "Any previously issued invitation link is no longer valid."
                 )
                 from cryptography.fernet import Fernet
